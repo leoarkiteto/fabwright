@@ -175,7 +175,7 @@ function subagentReportProblems(ctx, input) {
       errors.push({ path: "$.attempt", message: `report attempt ${report.attempt} does not match the task's attempt ${task.attempts} (copy it from the brief)` });
     }
   } else {
-    errors = contracts.checkReviewReport(report);
+    errors = contracts.checkReviewReport(report, { criterionIds: contracts.criterionIds(m?.tasks), taskIds: m ? m.tasks.map((t) => t.id) : null });
     if (!errors.length && m && m.status !== "planning") errors.push(...S.reviewIndependenceErrors(m, report));
   }
   return errors.length ? { kind, list: errors.map((e) => `${e.path} ${e.message}`) } : null;

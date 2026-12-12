@@ -327,14 +327,14 @@ It does not replace tests. A criterion that a test can check gets a test, and an
 
 ### Who decides
 
-You do not ask for it. The orchestrator decides while planning, and marks a criterion `verified by verifier: <start path>; <steps>; expect <state>` only when all of these hold:
+You do not ask for it. The orchestrator decides while planning, and marks a criterion `verified by verifier: <start path>; <steps>; expect <state>` when all of these hold:
 
 - the `verifier` role is enabled (it is by default);
 - its session has the Playwright MCP browser tools;
 - the criterion is about what a user sees or does on a web page;
-- no test can check it.
+- no unit, component or e2e test in the plan checks it.
 
-Without the server installed, nothing changes. The plan's *Validation strategy* says which criteria the verifier checks.
+When they hold, every such criterion goes to the verifier, not a sample: a request that names several pages gets one criterion per page. A test of a hook or provider does not count for a page it never renders. Without the server installed, nothing changes. The plan's *Validation strategy* says which criteria the verifier checks.
 
 ### Installing the server
 
