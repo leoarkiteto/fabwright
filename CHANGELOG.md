@@ -6,6 +6,8 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+## [0.11.1-beta] - 2026-12-12
+
 ### Added
 
 - Review findings have a `test-coverage` category, for a requirement or criterion that no test checks ([ADR-0028](docs/adr/0028-severity-floor-for-untested-criteria.md)).
@@ -178,7 +180,8 @@ First tagged release: the QUICK, STANDARD and FULL-SPEC workflows, delegated wor
 - A workflow can be cancelled, with your approval.
 - Review findings that do not block completion are recorded as open issues.
 
-[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.11.0-beta...HEAD
+[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.11.1-beta...HEAD
+[0.11.1-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.11.0-beta...v0.11.1-beta
 [0.11.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.10.0-beta...v0.11.0-beta
 [0.10.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.9.0-beta...v0.10.0-beta
 [0.9.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.7.0-beta...v0.9.0-beta
