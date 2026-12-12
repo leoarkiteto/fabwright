@@ -99,6 +99,8 @@ flowchart TD
 - The round limit is `review.maxIterations`, 3 by default.
 - An approved change can go back once to fix non-required findings, so that you do not need a second workflow for them. `review.fixNonRequired` controls it ([configuration](configuration.md)).
 - An acceptance criterion that is not met blocks completion unless you accept it.
+- **A bug fix's regression test is proven before the review.** `fabwright-state red-check` runs it in a scratch copy of the base commit, with the change (it must pass) and without it (it must fail). Your checkout is not touched. A test that passes without the fix blocks completion.
+- **In `integrating`, the order is:** final validation except `build` and `e2e` → the verifier, when the plan has criteria for it → `build` and `e2e` → the final report. A check that already passed on the same code is not run again.
 
 ## 4. FULL-SPEC
 
@@ -172,6 +174,7 @@ flowchart TD
 - A failed task is retried up to `execution.maxTaskAttempts` times, 2 by default. After that its dependants are blocked and `next` asks for a replan.
 - Rework reopens a task's completed dependants too (for example the QA task that tested it). They run again after it, and their brief says what changed (ADR-0019).
 - A worker that hits a "Fabwright andon" denial stops and reports `blocked`. It never works around the denial.
+- A review report is rejected and sent back once when it breaks a rule `fabwright-state` checks. One such rule: a missing test for a criterion of the workflow is at least `medium` and must name the task and the test to add, so the extra round can fix it (ADR-0028).
 
 ## 6. Status model
 

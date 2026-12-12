@@ -50,7 +50,12 @@ Por padrão usam Sonnet. Os **revisores** (`fabwright:code-reviewer`, `fabwright
 
 Para desligar, defina `"roles": { "design-worker": { "enabled": false } }`; os designs citados passam a ser lidos de PNGs exportados pelo próprio orquestrador.
 
-**Conferindo o app rodando.** Se você tem o servidor Playwright MCP, o orquestrador pode planejar critérios que o `fabwright:verifier` confere no seu app web rodando: estados que nenhum teste cobre, como uma lista vazia ou uma mensagem de erro, e os estados de um design citado. Você não pede; o plano diz quais critérios ele cobre. No fim, o verifier abre o app num navegador headless, segue os passos do plano e salva um snapshot e um screenshot por critério. É a observação de um modelo, não um teste, e o relatório final diz isso. Um critério que ele não observou bloqueia a conclusão até ser corrigido ou você aceitá-lo. O Fabwright nunca inicia o seu app: suba o servidor de desenvolvimento você mesmo, ou o orquestrador vai pedir. Instalação, flags e limites: [Configuração](configuration.pt-br.md#verifier-conferindo-o-app-rodando).
+**Conferindo o app rodando.** Se você tem o servidor Playwright MCP, o orquestrador pode planejar critérios que o `fabwright:verifier` confere no seu app web rodando: estados que nenhum teste cobre, como uma lista vazia ou uma mensagem de erro, e os estados de um design citado. Você não pede; o plano manda para ele todo critério de página que nenhum teste cobre, um por página. No fim, o verifier abre o app num navegador headless, segue os passos do plano e salva um snapshot e um screenshot por critério. É a observação de um modelo, não um teste, e o relatório final diz isso. Um critério que ele não observou bloqueia a conclusão até ser corrigido ou você aceitá-lo. O Fabwright nunca inicia o seu app: suba o servidor de desenvolvimento você mesmo, ou o orquestrador vai pedir.
+- **Páginas com login.** O navegador do verifier não é o seu: a sua sessão não é herdada. A aprovação do plano pergunta como ele vai ter uma, normalmente um storage state de uma conta de teste configurado no servidor Playwright MCP. Nunca cole credenciais na conversa: o workflow as recusa.
+- **Cada execução começa com um preflight.** A página precisa renderizar, e a verificação de login do plano precisa passar. Se não, a execução para como `blocked`, com o motivo, antes de qualquer critério. Depois de duas execuções seguidas que não observaram nada, o orquestrador para e pergunta a você.
+- **Ordem.** O `build` e o `e2e` finais rodam depois do verifier, para que um build de produção não derrube o servidor de desenvolvimento que ele está olhando.
+
+Instalação, flags e limites: [Configuração](configuration.pt-br.md#verifier-conferindo-o-app-rodando).
 
 ## Pausar e retomar
 
@@ -102,10 +107,13 @@ Quando uma mudança abrange vários componentes, ou altera uma interface, uma m�
 
 `.fabwright/workflows/<id>/final-report.md`, que cobre:
 - o que mudou, arquivo por arquivo;
-- os resultados de validação: cada comando como passou, falhou ou foi pulado, com o motivo. "Não configurado" nunca aparece como passou;
+- os resultados de validação: cada comando como passou, falhou ou foi pulado, com o motivo. "Não configurado" nunca aparece como passou. Uma verificação que já passou no mesmo código não roda de novo, e uma verificação rodada com os placeholders de `validation.env` diz isso. Numa correção de bug, uma linha `regression` diz se o novo teste falha sem o fix (`red-check`);
 - os resultados das revisões, e se cada revisão foi independente;
 - issues em aberto com sua severidade;
-- qualquer coisa que o orquestrador precisou fazer por conta própria.
+- qualquer coisa que o orquestrador precisou fazer por conta própria;
+- **When you open the PR**: as verificações de CI a acompanhar, os critérios que ninguém conferiu num app rodando, e as issues em aberto que vale apontar para quem revisar o PR.
+
+O relatório precisa bater com o estado do workflow: o Fabwright se recusa a concluir um workflow cujo relatório foi escrito antes da última decisão, ou que deixa de fora uma issue em aberto.
 
 O workflow nunca faz commit, push ou deploy, e permanece na branch em que você está, a menos que você ou o `CLAUDE.md` do repositório peçam outra. Se arquivos rastreados tiverem mudanças não commitadas no início, ele avisa, porque a revisão as leria como parte da mudança. Ele diz o que está pronto e deixa isso com você.
 

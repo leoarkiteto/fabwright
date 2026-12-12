@@ -99,6 +99,8 @@ flowchart TD
 - O limite de rodadas é `review.maxIterations`, 3 por padrão.
 - Uma mudança aprovada pode voltar uma vez para corrigir achados não obrigatórios, para que você não precise de um segundo workflow só para isso. `review.fixNonRequired` controla esse comportamento ([configuração](configuration.pt-br.md)).
 - Um critério de aceite não atendido bloqueia a conclusão, a menos que você o aceite.
+- **O teste de regressão de uma correção de bug é provado antes da revisão.** O `fabwright-state red-check` o roda numa cópia temporária do commit base, com a mudança (precisa passar) e sem ela (precisa falhar). O seu checkout não é tocado. Um teste que passa sem o fix bloqueia a conclusão.
+- **Em `integrating`, a ordem é:** validação final menos `build` e `e2e` → o verifier, quando o plano tem critérios para ele → `build` e `e2e` → o relatório final. Uma verificação que já passou no mesmo código não roda de novo.
 
 ## 4. FULL-SPEC
 
@@ -172,6 +174,7 @@ flowchart TD
 - Uma tarefa que falhou é tentada de novo até `execution.maxTaskAttempts` vezes, 2 por padrão. Depois disso suas dependentes ficam bloqueadas e o `next` pede um replanejamento.
 - O rework reabre também as dependentes já concluídas da tarefa (por exemplo, a tarefa de QA que a testou). Elas rodam de novo depois dela, e o brief diz o que mudou (ADR-0019).
 - Um worker que recebe uma negação do "Fabwright andon" para e reporta `blocked`. Ele nunca contorna a negação.
+- Um relatório de revisão é rejeitado e devolvido uma vez quando quebra uma regra que o `fabwright-state` confere. Uma delas: um teste faltando para um critério do workflow é no mínimo `medium` e precisa indicar a tarefa e o teste a adicionar, para que a rodada extra possa corrigi-lo (ADR-0028).
 
 ## 6. Modelo de status
 
