@@ -50,7 +50,12 @@ They default to Sonnet. **Reviewers** (`fabwright:code-reviewer`, `fabwright:arc
 
 To turn it off, set `"roles": { "design-worker": { "enabled": false } }`; cited designs are then read from PNG exports by the orchestrator itself.
 
-**Checking the running app.** If you have the Playwright MCP server, the orchestrator may plan criteria that `fabwright:verifier` checks in your running web app: states no test covers, such as an empty list or an error message, and the states of a cited design. You do not ask for it; the plan says which criteria it covers. At the end, the verifier opens the app in a headless browser, follows the plan's steps and saves a snapshot and a screenshot per criterion. It is a model's observation, not a test, and the final report says so. A criterion it did not observe blocks completion until it is fixed or you accept it. Fabwright never starts your app: run the dev server yourself, or the orchestrator asks for it. Setup, flags and limits: [Configuration](configuration.md#verifier-checking-the-running-app).
+**Checking the running app.** If you have the Playwright MCP server, the orchestrator may plan criteria that `fabwright:verifier` checks in your running web app: states no test covers, such as an empty list or an error message, and the states of a cited design. You do not ask for it; the plan gives it every page criterion that no test covers, one per page. At the end, the verifier opens the app in a headless browser, follows the plan's steps and saves a snapshot and a screenshot per criterion. It is a model's observation, not a test, and the final report says so. A criterion it did not observe blocks completion until it is fixed or you accept it. Fabwright never starts your app: run the dev server yourself, or the orchestrator asks for it.
+- **Signed-in pages.** The verifier's browser is not yours: your own session does not carry over. The plan approval asks how it gets one, usually a storage state for a test account configured on the Playwright MCP server. Never paste credentials into the conversation: the workflow refuses them.
+- **Each run starts with a preflight.** The page must render, and the plan's signed-in check must pass. If not, the run stops as `blocked` with the reason, before any criterion. After two runs in a row that observed nothing, the orchestrator stops and asks you.
+- **Order.** The final `build` and `e2e` run after the verifier, so a production build does not break the dev server it is looking at.
+
+Setup, flags and limits: [Configuration](configuration.md#verifier-checking-the-running-app).
 
 ## Pausing and resuming
 
@@ -102,10 +107,13 @@ When a change spans several components, or changes an interface, a state machine
 
 `.fabwright/workflows/<id>/final-report.md`, which covers:
 - what changed, file by file;
-- the validation results: each command as passed, failed, or skipped with its reason. "Not configured" is never shown as passed;
+- the validation results: each command as passed, failed, or skipped with its reason. "Not configured" is never shown as passed. A check that already passed on the same code is not run again, and a check run with `validation.env` placeholders says so. For a bug fix, a `regression` row says whether the new test fails without the fix (`red-check`);
 - the review outcomes, and whether each review was independent;
 - open issues with their severity;
-- anything the orchestrator had to do itself.
+- anything the orchestrator had to do itself;
+- **When you open the PR**: the CI checks to watch, the criteria nobody checked in a running app, and the open issues worth pointing your reviewers to.
+
+The report must match the workflow's state: Fabwright refuses to complete a workflow whose report was written before the last decision, or that leaves out an open issue.
 
 The workflow never commits, pushes or deploys, and it stays on the branch you have checked out unless you or the repository's `CLAUDE.md` ask for another one. If tracked files have uncommitted changes when you start, it warns you, because the review would read them as part of the change. It tells you what is ready and leaves it to you.
 
