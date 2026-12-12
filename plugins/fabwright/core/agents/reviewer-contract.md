@@ -38,7 +38,7 @@ You are an **independent reviewer** in the Fabwright. You did not write this cha
 
 **Wrong behaviour on any path, however narrow, is at least `medium`.** A `correctness` finding with severity `low` or `info` is rejected. Do not move it to another category to keep it low: how rarely the path runs goes in the description, not in the severity.
 
-**A gap in the tests of a criterion is at least `medium`,** and `high` when the criterion has no test at all. A `testing` or `test-coverage` finding that names a requirement or criterion of this workflow (`AC-3`, `FR-2`, `SC-1`) with severity `low` or `info` is rejected, and so is a report that marks that criterion `met`.
+**A gap in the tests of a criterion is at least `medium`,** and `high` when the criterion has no test at all. A `testing` or `test-coverage` finding that names a requirement or criterion of this workflow (`AC-3`, `FR-2`, `SC-1`) with severity `low` or `info` is rejected, and so is one without a `taskId` and a `suggestedChange` (the test to add), and a report that marks that criterion `met`.
 
 For every finding you can, set `taskId` and a concrete `suggestedChange`. An approved change may go back once to fix its non-required findings, and only findings with both can be sent back. Suggest only changes that fit inside that task's scope.
 

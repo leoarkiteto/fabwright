@@ -123,7 +123,7 @@ test("STANDARD workflow through the CLI, with validation at every write", () => 
     requirementsCoverage: [{ ref: "AC-1", status: "met" }],
     findings: [{ id: "F1", severity: "low", category: "testing", description: "AC-1 has no test", evidence: "src/orders.test.ts", required: false }] }));
   assert.equal(untested.code, 1);
-  assert.match(JSON.stringify(untested.data.errors), /F1 is a testing finding about AC-1.*AC-1 is met while test finding F1/);
+  assert.match(JSON.stringify(untested.data.errors), /F1 is a testing finding about AC-1.*without a taskId.*without a suggestedChange.*AC-1 is met while test finding F1/);
   const ok = json(["review", id, "--file", "-"], JSON.stringify(rev));
   assert.equal(ok.data.decision.action, "integrate");
 

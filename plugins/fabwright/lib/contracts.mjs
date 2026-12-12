@@ -136,13 +136,20 @@ export function resolveEffort(config, roleName, mode, { priorAttempts = 0 } = {}
 
 // --------------------------------------------------------------- reports
 
-const CRITERION_ID = /\b(?:AC|FR|SC)-[0-9]+\b/g;
+const CRITERION_ID = /\b(?:N?FR|AC|SC)-[0-9]+\b/g;
 const TEST_CATEGORIES = new Set(["testing", "test-coverage"]);
 
-/** Requirement and criterion IDs (AC-n, FR-n, SC-n) named in the tasks' acceptance criteria. */
+/**
+ * Requirement and criterion IDs of the workflow: each task's `requirementRefs`,
+ * and the IDs (AC-n, FR-n, NFR-n, SC-n) named in its acceptance criteria.
+ * IDs are compared as written: FR-1 and FR-001 are different IDs.
+ */
 export function criterionIds(tasks) {
   const ids = new Set();
-  for (const t of tasks ?? []) for (const c of t.acceptanceCriteria ?? []) for (const id of String(c).match(CRITERION_ID) ?? []) ids.add(id);
+  for (const t of tasks ?? []) {
+    for (const r of t.requirementRefs ?? []) ids.add(r);
+    for (const c of t.acceptanceCriteria ?? []) for (const id of String(c).match(CRITERION_ID) ?? []) ids.add(id);
+  }
   return ids;
 }
 
@@ -151,10 +158,11 @@ const namedIds = (text, ids) => (String(text ?? "").match(CRITERION_ID) ?? []).f
 
 /**
  * Rules tying the review outcome to its findings. `criterionIds` (from
- * `criterionIds(m.tasks)`) enables the floor for test findings about a
- * named criterion (ADR-0028); without it those rules do not run.
+ * `criterionIds(m.tasks)`) enables the rules for test findings about a
+ * named criterion (ADR-0028); without it they do not run. `taskIds`, when
+ * given, is the set such a finding's `taskId` must belong to.
  */
-export function checkReviewReport(report, { criterionIds: ids = new Set() } = {}) {
+export function checkReviewReport(report, { criterionIds: ids = new Set(), taskIds = null } = {}) {
   const errors = schemas().validate(schemaId("review-report"), report);
   if (errors.length) return errors;
   const testedIds = new Map(); // criterion ID -> finding IDs of test findings that name it
@@ -168,6 +176,15 @@ export function checkReviewReport(report, { criterionIds: ids = new Set() } = {}
     for (const id of named) testedIds.set(id, [...(testedIds.get(id) ?? []), f.id]);
     if (named.length && low) {
       errors.push({ path: `$.findings[${i}].severity`, message: `${f.id} is a ${f.category} finding about ${named.join(", ")} with severity ${f.severity}: a gap in the tests of a criterion of this workflow is at least medium (missing required coverage is high)` });
+    }
+    // Without both, the polish round cannot send it back (ADR-0024), and the gap ends up a follow-up.
+    if (named.length && !f.taskId) {
+      errors.push({ path: `$.findings[${i}].taskId`, message: `${f.id} is a ${f.category} finding about ${named.join(", ")} without a taskId: name the task whose scope holds the test, so the gap can be sent back to it` });
+    } else if (named.length && taskIds && !new Set(taskIds).has(f.taskId)) {
+      errors.push({ path: `$.findings[${i}].taskId`, message: `${f.id} names task ${f.taskId}, which is not a task of this workflow (${[...taskIds].join(", ")})` });
+    }
+    if (named.length && !f.suggestedChange?.trim()) {
+      errors.push({ path: `$.findings[${i}].suggestedChange`, message: `${f.id} is a ${f.category} finding about ${named.join(", ")} without a suggestedChange: describe the test to add, so the gap can be sent back to its task` });
     }
   });
   (report.requirementsCoverage ?? []).forEach((c, i) => {

@@ -303,7 +303,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const m0 = load(requireId());
         if (m0.status !== "planning") throw new S.StateError(`plan reviews happen while planning (current: ${m0.status})`);
         const report = readInput(need(flags, "file"));
-        const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks) });
+        const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks), taskIds: m0.tasks.map((t) => t.id) });
         if (report.kind !== "architecture") errors.push({ path: "$.kind", message: "plan review must be kind architecture" });
         if (errors.length) throw new S.StateError("plan review rejected", errors);
         const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/plan-review.json`;
@@ -442,7 +442,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
       case "review": {
         const m0 = load(requireId());
         const report = readInput(need(flags, "file"));
-        const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks) });
+        const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks), taskIds: m0.tasks.map((t) => t.id) });
         if (!errors.length) errors.push(...S.reviewIndependenceErrors(m0, report));
         if (errors.length) throw new S.StateError("review report rejected", errors);
         const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/reviews/${report.attempt}-${report.kind}.json`;

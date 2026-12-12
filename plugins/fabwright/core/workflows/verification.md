@@ -17,6 +17,7 @@ You decide whether to use the verifier, while planning. The user does not ask fo
 - A request criterion that names several pages ("`/subscription`, `/profile` and the other pages show no error") becomes one plan criterion per page, each with its own steps. The plan states why any page the request names is left out.
 - A test of a hook, a provider or a function does not cover what a page shows: it never renders the page. Keep that test for its own criterion, and give the page its own criterion, checked by an e2e test or by the verifier.
 - A criterion that says a page still works after the change ("`/meal-planner` still loads the saved plan") is about what the user sees. It goes to the verifier unless an e2e test opens that page.
+- A criterion took about 8 browser calls in a real run. When the criteria need more than `verification.callBudget` (`fabwright-state config`), say so with the plan approval and offer to raise it: past the budget, the remaining criteria are `not_verifiable`.
 
 When a design note exists (`design/D<n>.md`) and the conditions hold, add one criterion per note covering the states the change implements, for example `D1: the list matches design/D1.md in the default and empty states, verified by verifier: …`.
 

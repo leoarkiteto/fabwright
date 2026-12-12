@@ -165,7 +165,8 @@ test("a test finding about a criterion of the workflow is at least medium (ADR-0
   // F1 of the SPK-988 replay (0.11.0-beta), as recorded.
   const spk988 = { id: "F1", severity: "low", category: "testing", required: false, taskId: "T2",
     description: "AC-5 (StrictMode mount -> unmount -> remount leaves mountedRef true) has no test. Reverting meal-plan-context.tsx:75 would leave every test green because no test renders under React.StrictMode.",
-    evidence: "client/src/context/__tests__/meal-plan-context.test.tsx:49-57 renders without StrictMode; no StrictMode usage in the file." };
+    evidence: "client/src/context/__tests__/meal-plan-context.test.tsx:49-57 renders without StrictMode; no StrictMode usage in the file.",
+    suggestedChange: "Add a test that renders `<React.StrictMode>{ui()}</React.StrictMode>` and asserts hasLoaded becomes true." };
   const ac5Met = { ref: "AC-5", status: "met", evidence: "Verified by code only, no StrictMode test (see F1)." };
   const report = (findings, coverage = []) => ({ ...base, outcome: "APPROVED_WITH_WARNINGS", findings, requirementsCoverage: coverage });
   const msgs = (r, opts = { criterionIds: ids }) => checkReviewReport(r, opts).map((e) => `${e.path} ${e.message}`);
@@ -188,6 +189,30 @@ test("a test finding about a criterion of the workflow is at least medium (ADR-0
   // A met criterion not named by a test finding is fine; partial with a low finding is still a floor error only.
   assert.deepEqual(msgs(report([{ ...spk988, severity: "medium" }], [{ ref: "AC-7", status: "met" }, { ref: "AC-5: mountedRef …", status: "partial" }])), []);
   assert.equal(msgs(report([{ ...spk988, severity: "medium" }], [{ ref: "AC-5: mountedRef is true after a remount", status: "met" }])).length, 1, "a ref with the criterion text after the ID");
+
+  // Without taskId and suggestedChange the polish round cannot send it back (ADR-0024).
+  const { taskId, ...noTask } = { ...spk988, severity: "medium" };
+  assert.match(msgs(report([noTask])).join("\n"), /findings\[0\]\.taskId F1 .*without a taskId/);
+  assert.match(msgs(report([{ ...spk988, severity: "medium", suggestedChange: " " }])).join("\n"), /findings\[0\]\.suggestedChange F1 .*without a suggestedChange/);
+  assert.match(msgs(report([{ ...spk988, severity: "medium", taskId: "T9" }]), { criterionIds: ids, taskIds: ["T1", "T2"] }).join("\n"), /T9, which is not a task of this workflow/);
+  assert.deepEqual(msgs(report([{ ...spk988, severity: "medium" }]), { criterionIds: ids, taskIds: ["T1", "T2"] }), []);
+  assert.deepEqual(msgs(report([{ ...noTask, description: "no test renders under StrictMode", evidence: "a.test.tsx:1" }])), [], "a finding that names no criterion keeps the old rules");
+});
+
+test("criterion IDs include each task's requirementRefs, compared as written (ADR-0028)", () => {
+  const base = load(join(FIXTURES, "valid", "review-report.needs-changes.json"));
+  const tasks = [
+    { id: "T1", requirementRefs: ["FR-001", "NFR-002"], acceptanceCriteria: ["Types exported; route returns 501"] },
+    { id: "T2", requirementRefs: ["FR-003"], acceptanceCriteria: ["All AC covered by tests"] },
+  ];
+  const ids = criterionIds(tasks);
+  assert.deepEqual([...ids].sort(), ["FR-001", "FR-003", "NFR-002"]);
+  const finding = (description) => ({ id: "F1", severity: "low", category: "test-coverage", description, evidence: "tests/refunds/", required: false, taskId: "T2", suggestedChange: "add a test" });
+  const report = (f) => ({ ...base, outcome: "APPROVED_WITH_WARNINGS", findings: [f] });
+  assert.equal(checkReviewReport(report(finding("FR-001 has no test")), { criterionIds: ids }).length, 1, "FR-001 is only in requirementRefs");
+  assert.equal(checkReviewReport(report(finding("NFR-002 has no test")), { criterionIds: ids }).length, 1);
+  assert.deepEqual(checkReviewReport(report(finding("FR-1 has no test")), { criterionIds: ids }), [], "FR-1 is not FR-001");
+  assert.deepEqual(checkReviewReport(report(finding("NFR-003 has no test")), { criterionIds: ids }), [], "FR-003 inside NFR-003 is not FR-003");
 });
 
 test("a reviewer that also implemented cannot claim independence", () => {
