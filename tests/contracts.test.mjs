@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { SchemaRegistry, SchemaError, formatErrors } from "../plugins/fabwright/lib/schema.mjs";
 import {
   schemas, schemaId, SCHEMA_DIR, loadDefaults, resolveConfig, resolveModel, resolveEffort,
-  checkReviewReport, checkWorkerReport, deepMerge,
+  checkReviewReport, checkWorkerReport, criterionIds, deepMerge,
 } from "../plugins/fabwright/lib/contracts.mjs";
 
 const FIXTURES = new URL("./fixtures/contracts/", import.meta.url).pathname;
@@ -152,6 +152,42 @@ test("a correctness finding is at least medium", () => {
   for (const s of ["low", "info"]) assert.match(JSON.stringify(checkReviewReport(report("correctness", s))), /F1 is a correctness finding.*at least medium/, s);
   assert.deepEqual(checkReviewReport(report("correctness", "medium")), []);
   assert.deepEqual(checkReviewReport(report("conventions", "low")), []);
+});
+
+test("a test finding about a criterion of the workflow is at least medium (ADR-0028)", () => {
+  const base = load(join(FIXTURES, "valid", "review-report.needs-changes.json"));
+  const tasks = [
+    { id: "T1", acceptanceCriteria: ["AC-5 (FR-3): mountedRef is true after a StrictMode remount", "AC-7: /subscription shows no update-depth error, verified by verifier: …"] },
+    { id: "T2", acceptanceCriteria: ["Regression: a.test.tsx fails without the fix, verified by red-check"] },
+  ];
+  const ids = criterionIds(tasks);
+  assert.deepEqual([...ids].sort(), ["AC-5", "AC-7", "FR-3"]);
+  // F1 of the SPK-988 replay (0.11.0-beta), as recorded.
+  const spk988 = { id: "F1", severity: "low", category: "testing", required: false, taskId: "T2",
+    description: "AC-5 (StrictMode mount -> unmount -> remount leaves mountedRef true) has no test. Reverting meal-plan-context.tsx:75 would leave every test green because no test renders under React.StrictMode.",
+    evidence: "client/src/context/__tests__/meal-plan-context.test.tsx:49-57 renders without StrictMode; no StrictMode usage in the file." };
+  const ac5Met = { ref: "AC-5", status: "met", evidence: "Verified by code only, no StrictMode test (see F1)." };
+  const report = (findings, coverage = []) => ({ ...base, outcome: "APPROVED_WITH_WARNINGS", findings, requirementsCoverage: coverage });
+  const msgs = (r, opts = { criterionIds: ids }) => checkReviewReport(r, opts).map((e) => `${e.path} ${e.message}`);
+
+  const got = msgs(report([spk988], [ac5Met]));
+  assert.ok(got.some((m) => /findings\[0\]\.severity F1 is a testing finding about AC-5 .*at least medium/.test(m)), got.join("\n"));
+  assert.ok(got.some((m) => /requirementsCoverage\[0\]\.status AC-5 is met while test finding F1/.test(m)), got.join("\n"));
+  assert.deepEqual(msgs(report([{ ...spk988, severity: "medium" }], [{ ...ac5Met, status: "partial" }])), [], "the fixed report passes");
+
+  for (const s of ["low", "info"]) assert.equal(msgs(report([{ ...spk988, category: "test-coverage", severity: s }])).length, 1, `test-coverage ${s}`);
+  assert.deepEqual(msgs(report([{ ...spk988, category: "test-coverage", severity: "high" }])), []);
+  assert.equal(msgs(report([{ ...spk988, description: "FR-3 is only checked by AC-5's test", evidence: "a.test.tsx:1" }])).length, 1, "an FR named only in the criteria counts");
+
+  // Not this workflow's criterion, not a test category, or no IDs given: the rule does not apply.
+  assert.deepEqual(msgs(report([{ ...spk988, description: "AC-9 has no test", evidence: "a.test.tsx:1" }])), [], "AC-9 is not a criterion of the tasks");
+  assert.deepEqual(msgs(report([{ ...spk988, description: "AC-50 has no test", evidence: "a.test.tsx:1" }])), [], "AC-50 is not AC-5");
+  assert.deepEqual(msgs(report([{ ...spk988, description: "redundant assertion in a.test.tsx", evidence: "a.test.tsx:117" }])), [], "untested behaviour that names no criterion is not covered");
+  assert.deepEqual(msgs(report([{ ...spk988, category: "maintainability" }], [ac5Met])), []);
+  assert.deepEqual(msgs(report([spk988], [ac5Met]), {}), [], "without criterion IDs the rule is off");
+  // A met criterion not named by a test finding is fine; partial with a low finding is still a floor error only.
+  assert.deepEqual(msgs(report([{ ...spk988, severity: "medium" }], [{ ref: "AC-7", status: "met" }, { ref: "AC-5: mountedRef …", status: "partial" }])), []);
+  assert.equal(msgs(report([{ ...spk988, severity: "medium" }], [{ ref: "AC-5: mountedRef is true after a remount", status: "met" }])).length, 1, "a ref with the criterion text after the ID");
 });
 
 test("a reviewer that also implemented cannot claim independence", () => {

@@ -6,12 +6,17 @@ What the verifier returns is a model's observation, not a test result. Report it
 
 ## When the plan uses it (your decision)
 
-You decide whether to use the verifier, while planning. The user does not ask for it. Mark a criterion `verified by verifier` only when **all** of these hold:
+You decide whether to use the verifier, while planning. The user does not ask for it. When **all** of these hold, a criterion goes to the verifier, marked `verified by verifier`; when any does not, it does not:
 
 - `fabwright-state route verifier <id>` succeeds, so the role is enabled;
 - your session has Playwright MCP browser tools (`mcp__<server>__browser_navigate` among your tools). Look at your tool list; do not call the tools;
 - the criterion is about what a user sees or does on a **web** page (React Native/Expo is out of scope);
-- no test can check it. Prefer an e2e test when `validation.commands.e2e` is configured (`workflows/decomposition`, "UI changes get an e2e criterion"), and a unit or component test when one fits. Use the verifier for what is left: states nobody tests (empty, error, long text), layouts, and the states in a design note.
+- no unit, component or e2e test in the plan checks it. Prefer an e2e test when `validation.commands.e2e` is configured (`workflows/decomposition`, "UI changes get an e2e criterion"), and a unit or component test when one fits. Use the verifier for what is left: states nobody tests (empty, error, long text), layouts, and the states in a design note.
+
+**Every such criterion, not a sample.** When the conditions hold, each criterion about a web page that no test covers goes to the verifier. Do not pick one page as representative of the others.
+- A request criterion that names several pages ("`/subscription`, `/profile` and the other pages show no error") becomes one plan criterion per page, each with its own steps. The plan states why any page the request names is left out.
+- A test of a hook, a provider or a function does not cover what a page shows: it never renders the page. Keep that test for its own criterion, and give the page its own criterion, checked by an e2e test or by the verifier.
+- A criterion that says a page still works after the change ("`/meal-planner` still loads the saved plan") is about what the user sees. It goes to the verifier unless an e2e test opens that page.
 
 When a design note exists (`design/D<n>.md`) and the conditions hold, add one criterion per note covering the states the change implements, for example `D1: the list matches design/D1.md in the default and empty states, verified by verifier: …`.
 

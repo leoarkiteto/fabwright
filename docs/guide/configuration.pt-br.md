@@ -327,14 +327,14 @@ Ele não substitui testes. Um critério que um teste consegue verificar ganha um
 
 ### Quem decide
 
-Você não pede. O orquestrador decide durante o planejamento e marca um critério `verified by verifier: <caminho inicial>; <passos>; expect <estado>` só quando todas estas condições valem:
+Você não pede. O orquestrador decide durante o planejamento e marca um critério `verified by verifier: <caminho inicial>; <passos>; expect <estado>` quando todas estas condições valem:
 
 - a role `verifier` está ligada (ela vem ligada por padrão);
 - a sessão dele tem as ferramentas de navegador do Playwright MCP;
 - o critério é sobre o que um usuário vê ou faz numa página web;
-- nenhum teste consegue verificá-lo.
+- nenhum teste unitário, de componente ou e2e do plano o verifica.
 
-Sem o servidor instalado, nada muda. A *Validation strategy* do plano diz quais critérios o verifier confere.
+Quando valem, todo critério assim vai para o verifier, não uma amostra: um pedido que cita várias páginas ganha um critério por página. Um teste de hook ou provider não conta para uma página que ele nunca renderiza. Sem o servidor instalado, nada muda. A *Validation strategy* do plano diz quais critérios o verifier confere.
 
 ### Instalando o servidor
 

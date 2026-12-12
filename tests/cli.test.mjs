@@ -73,7 +73,7 @@ test("STANDARD workflow through the CLI, with validation at every write", () => 
   assert.match(r1.err, /cycle/);
 
   const tasks = [
-    { id: "T1", title: "api", role: "backend-worker", dependsOn: [], status: "pending", scope: { files: ["src/**"] }, acceptanceCriteria: ["filter param"] },
+    { id: "T1", title: "api", role: "backend-worker", dependsOn: [], status: "pending", scope: { files: ["src/**"] }, acceptanceCriteria: ["AC-1: filter param"] },
     { id: "T2", title: "ui", role: "frontend-worker", dependsOn: [], status: "pending", scope: { files: ["web/**"] }, acceptanceCriteria: ["dropdown"] },
   ];
   // Scope warnings go to stderr and do not refuse the plan.
@@ -118,6 +118,12 @@ test("STANDARD workflow through the CLI, with validation at every write", () => 
   const hidden = json(["review", id, "--file", "-"], JSON.stringify({ ...rev, reviewer: "fabwright:frontend-worker", independence: { independent: true, implementedBy: ["fabwright:backend-worker"] } }));
   assert.equal(hidden.code, 1);
   assert.match(JSON.stringify(hidden.data.errors), /ran a reviewed task/);
+  // A testing finding about a criterion of the tasks is at least medium, and that criterion is not met (ADR-0028).
+  const untested = json(["review", id, "--file", "-"], JSON.stringify({ ...rev, outcome: "APPROVED_WITH_WARNINGS",
+    requirementsCoverage: [{ ref: "AC-1", status: "met" }],
+    findings: [{ id: "F1", severity: "low", category: "testing", description: "AC-1 has no test", evidence: "src/orders.test.ts", required: false }] }));
+  assert.equal(untested.code, 1);
+  assert.match(JSON.stringify(untested.data.errors), /F1 is a testing finding about AC-1.*AC-1 is met while test finding F1/);
   const ok = json(["review", id, "--file", "-"], JSON.stringify(rev));
   assert.equal(ok.data.decision.action, "integrate");
 

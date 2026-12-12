@@ -6,6 +6,15 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Added
+
+- Review findings have a `test-coverage` category, for a requirement or criterion that no test checks ([ADR-0028](docs/adr/0028-severity-floor-for-untested-criteria.md)).
+
+### Changed
+
+- A review report is rejected when a `testing` or `test-coverage` finding names a criterion of the workflow (`AC-n`, `FR-n`, `SC-n` from the tasks) with severity `low` or `info`, or when that criterion is marked `met` while such a finding names it. In the SPK-988 replay, "AC-5 has no test" was rated `low` and became a follow-up instead of being fixed. Untested behaviour that is not a named criterion is not checked ([ADR-0028](docs/adr/0028-severity-floor-for-untested-criteria.md)).
+- Planning gives the verifier every criterion about a web page that no unit, component or e2e test covers, not a sample: one criterion per page the request names. A hook or provider test no longer counts for a page it never renders. In the same replay, the plan sent only `/subscription` to the verifier; `/profile` and `/meal-planner` were not checked in the browser.
+
 ## [0.11.0-beta] - 2026-12-12
 
 ### Added

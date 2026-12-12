@@ -136,13 +136,45 @@ export function resolveEffort(config, roleName, mode, { priorAttempts = 0 } = {}
 
 // --------------------------------------------------------------- reports
 
-/** Rules tying the review outcome to its findings. */
-export function checkReviewReport(report) {
+const CRITERION_ID = /\b(?:AC|FR|SC)-[0-9]+\b/g;
+const TEST_CATEGORIES = new Set(["testing", "test-coverage"]);
+
+/** Requirement and criterion IDs (AC-n, FR-n, SC-n) named in the tasks' acceptance criteria. */
+export function criterionIds(tasks) {
+  const ids = new Set();
+  for (const t of tasks ?? []) for (const c of t.acceptanceCriteria ?? []) for (const id of String(c).match(CRITERION_ID) ?? []) ids.add(id);
+  return ids;
+}
+
+/** The workflow's criterion IDs that `text` names. */
+const namedIds = (text, ids) => (String(text ?? "").match(CRITERION_ID) ?? []).filter((id) => ids.has(id));
+
+/**
+ * Rules tying the review outcome to its findings. `criterionIds` (from
+ * `criterionIds(m.tasks)`) enables the floor for test findings about a
+ * named criterion (ADR-0028); without it those rules do not run.
+ */
+export function checkReviewReport(report, { criterionIds: ids = new Set() } = {}) {
   const errors = schemas().validate(schemaId("review-report"), report);
   if (errors.length) return errors;
+  const testedIds = new Map(); // criterion ID -> finding IDs of test findings that name it
   report.findings.forEach((f, i) => {
-    if (f.category === "correctness" && (f.severity === "low" || f.severity === "info")) {
+    const low = f.severity === "low" || f.severity === "info";
+    if (f.category === "correctness" && low) {
       errors.push({ path: `$.findings[${i}].severity`, message: `${f.id} is a correctness finding with severity ${f.severity}: wrong behaviour on any path, however narrow, is at least medium. If no behaviour is wrong, use the category that fits` });
+    }
+    if (!TEST_CATEGORIES.has(f.category)) return;
+    const named = [...new Set([...namedIds(f.description, ids), ...namedIds(f.evidence, ids)])];
+    for (const id of named) testedIds.set(id, [...(testedIds.get(id) ?? []), f.id]);
+    if (named.length && low) {
+      errors.push({ path: `$.findings[${i}].severity`, message: `${f.id} is a ${f.category} finding about ${named.join(", ")} with severity ${f.severity}: a gap in the tests of a criterion of this workflow is at least medium (missing required coverage is high)` });
+    }
+  });
+  (report.requirementsCoverage ?? []).forEach((c, i) => {
+    if (c.status !== "met") return;
+    for (const id of namedIds(c.ref, ids)) {
+      const by = testedIds.get(id);
+      if (by) errors.push({ path: `$.requirementsCoverage[${i}].status`, message: `${id} is met while test finding ${by.join(", ")} names it: a criterion whose test is missing or does not check it is partial` });
     }
   });
   const required = report.findings.filter((f) => f.required);
