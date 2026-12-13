@@ -509,6 +509,25 @@ test("browser guard: only the verifier, allowed origins, evidence files, no excl
   assert.equal(g("browser_fill_form", { fields: [{ name: "Name", type: "textbox", ref: "e1", value: "Mouse" }, { name: "Spin speed", type: "slider", ref: "e2", value: "3" }] }), null);
 });
 
+test("browser guard: a secret field takes only a configured secret name (ADR-0029)", async () => {
+  const { originAllowed } = await import("../plugins/fabwright/lib/verification.mjs");
+  const withNames = { ...config, verification: { ...config.verification, secretNames: ["TEST_USER_EMAIL", "TEST_USER_PASSWORD"] } };
+  const g = (tool, input, cfg = withNames) =>
+    guardBrowser(`mcp__playwright__${tool}`, input, cfg, "/repo", { agentType: "fabwright:verifier", workflowId: "wf-1", originAllowed })?.rule ?? null;
+  const form = (password) => ({ fields: [{ name: "Email", type: "textbox", target: "e1", value: "TEST_USER_EMAIL" }, { name: "Password", type: "textbox", target: "e2", value: password }] });
+  assert.equal(g("browser_fill_form", form("TEST_USER_PASSWORD")), null);
+  assert.equal(g("browser_type", { element: "Password", target: "e2", text: "TEST_USER_PASSWORD" }), null);
+  assert.equal(g("browser_type", { element: "Senha", target: "e2", text: "TEST_USER_EMAIL" }), null, "any configured name");
+  assert.equal(g("browser_fill_form", form("Hunter22-test")), "browser-credential", "a value is still denied");
+  assert.equal(g("browser_type", { element: "Password", target: "e2", text: "test_user_password" }), "browser-credential", "exact name only");
+  assert.equal(g("browser_type", { element: "Password", target: "e2", text: " TEST_USER_PASSWORD" }), "browser-credential", "exact name only");
+  assert.equal(g("browser_type", { element: "Password", target: "e2", text: "TEST_USER_PASSWORD" }, config), "browser-credential", "no names configured");
+  assert.equal(g("browser_type", { element: "Password", target: "e2" }), "browser-credential", "no text is not a name");
+  const reason = guardBrowser("mcp__playwright__browser_type", { element: "Password", target: "e2", text: "x" }, withNames, "/repo", { agentType: "fabwright:verifier", workflowId: "wf-1", originAllowed }).reason;
+  assert.match(reason, /TEST_USER_EMAIL, TEST_USER_PASSWORD/);
+  assert.doesNotMatch(reason, /"x"/, "the denied text is not echoed");
+});
+
 test("verifier brief guard refuses briefs that carry credentials", () => {
   const g = (prompt, subagent_type = "fabwright:verifier", tool = "Agent") => guardVerifierBrief(tool, { subagent_type, prompt }, config)?.rule ?? null;
   assert.equal(g("## Session\nSign in as qa-user@example.com with password Hunter22 first."), "verifier-credentials");
@@ -522,6 +541,15 @@ test("verifier brief guard refuses briefs that carry credentials", () => {
   assert.equal(g("- Protected paths (never read): .env, .env.*, **/secrets/**, **/credentials*"), null);
   assert.equal(g("### AC-3\n- Steps: open /login; expect Email and Password fields and a Sign in button"), null);
   assert.equal(g(`The header shows ana@example.com.${" Other steps follow.".repeat(10)} AC-5: the change-password link is visible.`), null, "far apart: not an account");
+  // Secret names configured for the server are not credentials (ADR-0029); values still are.
+  const withNames = { ...config, verification: { ...config.verification, secretNames: ["TEST_USER_EMAIL", "TEST_USER_PASSWORD"] } };
+  const n = (prompt) => guardVerifierBrief("Agent", { subagent_type: "fabwright:verifier", prompt }, withNames)?.rule ?? null;
+  assert.equal(n("## Sign-in\n- Path: /login\n- Type TEST_USER_EMAIL in \"Email\" and TEST_USER_PASSWORD in \"Password\", then click \"Sign in\""), null);
+  assert.equal(n("- Password: TEST_USER_PASSWORD."), null);
+  assert.equal(n("Email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD"), null);
+  assert.equal(g("- Password: TEST_USER_PASSWORD"), "verifier-credentials", "a name not configured looks like a value");
+  assert.equal(n("Email TEST_USER_EMAIL, password: Hunter22-test"), "verifier-credentials");
+  assert.equal(n("Sign in as qa-user@example.com with TEST_USER_PASSWORD as the password"), "verifier-credentials", "a real address is still an account");
 });
 
 test("verifier brief guard runs through the PreToolUse hook only while a workflow is active", async () => {

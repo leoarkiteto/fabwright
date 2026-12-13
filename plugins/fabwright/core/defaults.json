@@ -50,7 +50,7 @@
     "timeoutSeconds": 600,
     "env": {}
   },
-  "verification": { "baseUrl": null, "allowedOrigins": ["http://localhost:*", "http://127.0.0.1:*"], "callBudget": 30 },
+  "verification": { "baseUrl": null, "allowedOrigins": ["http://localhost:*", "http://127.0.0.1:*"], "callBudget": 30, "secretNames": [] },
   "hooks": { "sessionResume": true, "commandGuard": true, "manifestValidation": true, "postEditFormat": false, "reportValidation": true, "contractInjection": true },
   "security": {
     "protectedPaths": [".env", ".env.*", "**/*.pem", "**/*.key", "**/secrets/**", "**/credentials*"],
