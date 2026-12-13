@@ -14,6 +14,7 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 - The credential hook lets the verifier type into a field labelled as a password only when the text is exactly one of `verification.secretNames`. Any other text is still denied, and so is a test account pasted into the conversation. The brief guard no longer treats those names as credentials ([ADR-0025](docs/adr/0025-verifier-credential-ban-enforced-by-hooks.md), amended).
 - The guides say Fabwright was tested with `@playwright/mcp@0.0.87` (was 0.0.86).
+- The orchestrator checks each diagram against the text before recording a plan or spec, and shows the diagrams when it asks for your approval.
 
 ## [0.11.1-beta] - 2026-12-12
 

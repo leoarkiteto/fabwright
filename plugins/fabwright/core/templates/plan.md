@@ -31,7 +31,7 @@ Workflow: `<id>` · Mode: <STANDARD|FULL-SPEC> · Spec: <link, or "inline below"
 <APIs, types or schemas that other tasks depend on. These are defined first.>
 
 ## Diagrams (optional)
-<Include this section when the change spans several components, or changes an interface between them, a state machine or a data model. Otherwise delete it. One to three fenced `mermaid` blocks, each showing only what changes, using only `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `erDiagram` or `classDiagram`. Name nodes as in "Components affected" and "Interfaces and contracts". No styling (`style`, `classDef`, themes). Keep the next line as written.>
+<Include this section when the change spans several components, or changes an interface between them, a state machine or a data model. Otherwise delete it. One to three fenced `mermaid` blocks, each showing only what changes, using only `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `erDiagram` or `classDiagram`. Name nodes as in "Components affected" and "Interfaces and contracts". No styling (`style`, `classDef`, themes). Before recording the plan, check each diagram against those two sections and the task scopes, and fix or drop any diagram that disagrees with them. Keep the next line as written.>
 Illustrative only: the text of this plan is the plan of record. If a diagram disagrees with it, the text wins and the diagram is fixed.
 
 ## Tasks

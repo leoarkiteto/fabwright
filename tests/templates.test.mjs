@@ -1,7 +1,8 @@
 // The plan and spec templates carry an optional `## Diagrams` section. These
-// checks keep its rules in step across both templates and the guides: the same
-// Mermaid diagram types everywhere, and the fixed "text wins" line that stays
-// in every filled-in document.
+// checks keep its rules in step across the templates, the workflows and the
+// guides: the same Mermaid diagram types everywhere, the self-check before
+// recording, and the fixed "text wins" line that stays in every filled-in
+// document.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -21,6 +22,14 @@ test("plan and spec templates have an optional Diagrams section with the same ru
     assert.deepEqual(typesIn(body), TYPES, `${file}: diagram types`);
     assert.match(body, /^Illustrative only: .+ the text wins and the diagram is fixed\.$/m, `${file}: fixed "text wins" line`);
     assert.match(body, /No styling|without styling/, `${file}: no-styling rule`);
+    assert.match(body, /check each diagram against .+ and fix or drop any diagram that disagrees/, `${file}: self-check before recording`);
+  }
+});
+
+test("STANDARD and FULL-SPEC show the diagrams at approval", () => {
+  for (const file of ["plugins/fabwright/core/workflows/standard.md", "plugins/fabwright/core/workflows/full-spec.md"]) {
+    const text = read(file);
+    assert.match(text, /`## Diagrams` section/, `${file}: diagrams shown at approval`);
   }
 });
 

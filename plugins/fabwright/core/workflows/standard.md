@@ -23,7 +23,7 @@ Decompose the work into tasks (`workflows/decomposition`, loaded above) and writ
 
 ## 4. Approval
 
-Show the user the plan summary and the task table, then `block --kind user_approval`. If criteria are marked `verified by verifier`, ask in the same message for what they need (`workflows/verification`): the URL when `verification.baseUrl` is not set, and, for a signed-in page, how the verifier's browser gets a session ("Signed-in pages"). When they approve: `fabwright-state transition <id> executing --reason "plan approved by user"`. If they request changes, revise and ask again.
+Show the user the plan summary, the task table and the plan's `## Diagrams` section, if it has one, then `block --kind user_approval`. If criteria are marked `verified by verifier`, ask in the same message for what they need (`workflows/verification`): the URL when `verification.baseUrl` is not set, and, for a signed-in page, how the verifier's browser gets a session ("Signed-in pages"). When they approve: `fabwright-state transition <id> executing --reason "plan approved by user"`. If they request changes, revise and ask again.
 
 ## 5. Execute
 

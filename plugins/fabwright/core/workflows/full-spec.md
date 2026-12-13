@@ -20,7 +20,7 @@ Follow `fabwright-state guide workflows/discovery`. It covers detecting `/grill-
 
 `fabwright-state transition <id> specifying --reason "discovery completed via <provider>"`
 
-Follow `fabwright-state guide workflows/specification`. Choose a provider (Spec Kit or local), produce the spec, and run the completeness check. Show the user the spec summary (FR, AC, scope) and get their approval (`block --kind user_approval`).
+Follow `fabwright-state guide workflows/specification`. Choose a provider (Spec Kit or local), produce the spec, and run the completeness check. Show the user the spec summary (FR, AC, scope) and the spec's `## Diagrams` section, if it has one, and get their approval (`block --kind user_approval`).
 
 ## 4. Planning (`planning`)
 
@@ -31,7 +31,7 @@ Follow `fabwright-state guide workflows/specification`. Choose a provider (Spec 
 - Load `fabwright-state guide templates/plan workflows/decomposition workflows/review` in one call. Write `plan.md` from the template. With Spec Kit, extend the `plan.md` you started in specification and keep its supplements and mapping sections. Define interfaces and contracts **before** the tasks that use them, so that parallel tasks have a stable contract.
 - Decompose the plan (`workflows/decomposition`). Every `FR` must be referenced by at least one task.
 - **Plan review:** follow "Plan review" in `workflows/review` (`fabwright-state plan-review`). Resolve required findings before asking for approval.
-- Get the user's approval of the plan (if it has verifier criteria, ask in the same message for what they need: the URL when `verification.baseUrl` is not set, and how the verifier's browser gets a session for a signed-in page; `workflows/verification`, "No `baseUrl` yet" and "Signed-in pages"), then `transition executing --reason "plan approved by user"`.
+- Get the user's approval of the plan, showing its `## Diagrams` section if it has one (if it has verifier criteria, ask in the same message for what they need: the URL when `verification.baseUrl` is not set, and how the verifier's browser gets a session for a signed-in page; `workflows/verification`, "No `baseUrl` yet" and "Signed-in pages"), then `transition executing --reason "plan approved by user"`.
 
 ## 5. Execute
 

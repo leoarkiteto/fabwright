@@ -93,7 +93,8 @@ A espera é registrada como `blockedOn` no manifest.
 
 Quando uma mudança abrange vários componentes, ou altera uma interface, uma máquina de estados ou um modelo de dados, o `plan.md` e o `spec.md` local ganham uma seção opcional `## Diagrams` com um a três diagramas [Mermaid](https://mermaid.js.org/). O GitHub, o VS Code e a maioria dos visualizadores de Markdown os exibem já desenhados. Mudanças pequenas não têm diagramas, e o QUICK não tem plano.
 
-- Os diagramas são ilustrativos. O texto continua sendo o plano oficial: se um diagrama discordar dele, o texto vale e o diagrama é corrigido. No FULL-SPEC, o revisor de arquitetura confere cada diagrama com o texto durante a revisão do plano.
+- Os diagramas são ilustrativos. O texto continua sendo o plano oficial: se um diagrama discordar dele, o texto vale e o diagrama é corrigido. O orquestrador confere cada diagrama com o texto antes de registrar o plano ou a spec. No FULL-SPEC, o revisor de arquitetura os confere de novo durante a revisão do plano.
+- Quando você é chamado a aprovar a spec ou o plano, os diagramas aparecem junto com o resumo, para que você pegue um diagrama errado antes de qualquer código ser escrito.
 - Só são usados `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `erDiagram` e `classDiagram`, sem estilização, para que os diagramas também sirvam de entrada para outras ferramentas.
 
 **Versão interativa (opcional).** O [Archify](https://github.com/tt-a1i/archify) é uma skill de agente que transforma Mermaid em HTML interativo e autocontido. O kit não o instala nem o chama. Se você o tiver instalado, peça ao Claude **fora de um workflow ativo** (depois que o workflow terminar, ou antes de retomar um pausado), para que os arquivos dele não entrem na mudança do workflow. Por exemplo: "Use o Archify para transformar o diagrama de sequência de `.fabwright/workflows/<id>/plan.md` em um diagrama interativo." Antes disso:
