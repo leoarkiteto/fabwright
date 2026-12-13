@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "workflowId": "wf-20261211-welcome-banner-once-per-login",
+  "taskId": "T1",
+  "attempt": 1,
+  "agent": "fabwright:backend-worker",
+  "status": "completed",
+  "summary": "createWelcome remembers the last welcomed user and skips repeated events for them; two tests added.",
+  "filesChanged": [
+    {
+      "path": "src/welcome.js",
+      "change": "modified"
+    },
+    {
+      "path": "test/welcome.test.js",
+      "change": "added"
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "criterion": "the banner shows on login",
+      "status": "met",
+      "evidence": "test/welcome.test.js"
+    },
+    {
+      "criterion": "a token refresh for the same user does not show it again",
+      "status": "met",
+      "evidence": "test/welcome.test.js"
+    },
+    {
+      "criterion": "when another user logs in, the banner shows for them",
+      "status": "met",
+      "evidence": "test/welcome.test.js"
+    },
+    {
+      "criterion": "node --test passes",
+      "status": "met",
+      "evidence": "node --test"
+    }
+  ],
+  "tests": [
+    {
+      "kind": "test",
+      "command": "node --test",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": "3 passed"
+    }
+  ],
+  "validation": [],
+  "scopeDeviations": [],
+  "limitations": [],
+  "remainingIssues": [],
+  "recommendations": []
+}

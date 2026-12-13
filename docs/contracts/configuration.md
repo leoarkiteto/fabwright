@@ -23,12 +23,12 @@ A repo config needs only `{ "schemaVersion": 1 }` plus the keys it changes.
 | `models.tiers` | alias per tier | `reasoning: opus`, `efficient: sonnet`, `light: haiku` |
 | `effort` | effort level per role kind and workflow mode | workers `low` / `medium` / `high`, researchers `low` / `medium` / `medium`, reviewers `medium` / `high` / `high` (QUICK / STANDARD / FULL-SPEC); `design-worker` has its own map in `roles` |
 | `roles` | role → agent, kind, model (tier, alias or `null`), effort (per-mode map or `null`), enabled | the built-in roles |
-| `review` | iteration limit, per-mode policy, independence requirement | `maxIterations: 3` |
+| `review` | iteration limit, per-mode policy, independence requirement, which non-required findings get one extra round (ADR-0024) | `maxIterations: 3`, `fixNonRequired: with_suggested_change` |
 | `execution` | parallelism, concurrency, worktree policy, task retries, effort on retry | parallel on, 3 concurrent, worktrees opt-in, 2 attempts, raise effort on retry |
 | `discovery` | provider, behaviour when unavailable | `grill-with-docs`, `ask` |
 | `specification` | provider | `auto` |
-| `validation` | repo commands and when they run | all commands `null` (unconfigured) |
-| `verification` | the verifier's app URL, allowed origins and browser call budget (ADR-0023) | `baseUrl: null` (asked when needed), `allowedOrigins` loopback on any port, `callBudget: 30`. With `roles.verifier` enabled, `baseUrl` must match an allowed origin |
+| `validation` | repo commands and when they run; `env`: placeholder variables per kind that `run-validation` sets (never secrets) | all commands `null` (unconfigured), `env: {}`. Commands and `env` are copied into the manifest when a workflow starts; `run-validation` refuses a later change unless the user approves (ADR-0026) |
+| `verification` | the verifier's app URL, allowed origins, browser call budget (ADR-0023) and the secret names it may type into sign-in fields (ADR-0029) | `baseUrl: null` (asked with the plan approval, or when needed in QUICK), `allowedOrigins` loopback on any port, `callBudget: 30`, `secretNames: []` (names of the Playwright MCP server's `--secrets` file, `^[A-Z][A-Z0-9_]{2,63}$`, at most 10; never values). With `roles.verifier` enabled, `baseUrl` must match an allowed origin |
 | `hooks` | per-hook toggles (see [hooks.md](hooks.md)) | resume, command guard and manifest validation on; post-edit format off. The format hook runs `validation.commands.format`, with `{file}` replaced by the edited path when present |
 | `security` | protected paths, extra blocked commands, push policy | `.env*`, keys, secrets; `allowGitPush: false` |
 | `artifacts` | whether workflows are committed | `false` |

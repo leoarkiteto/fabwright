@@ -3,8 +3,8 @@
 - Workflow: `<workflowId>` · Task: `<taskId>` · Attempt: `<attempt>` · Your agent name: `<agent>`
 - Base commit: `<baseRef>`
 
-## Original request (verbatim, for context only; your assignment is this task)
-> <request>
+## Original request (for context only; your assignment is this task)
+Read `.fabwright/workflows/<workflowId>/request.md`: the request exactly as the user gave it. (Give this path; do not paste the request here.)
 
 ## Task
 <description>

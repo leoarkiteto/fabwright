@@ -19,11 +19,11 @@ Write `.fabwright/workflows/<id>/inbox/tasks.json`:
 ```json
 [{ "id": "T1", "title": "<imperative, ≤ 80 chars>", "role": "<closest worker role, e.g. backend-worker>",
    "dependsOn": [], "status": "pending",
-   "scope": { "files": ["<paths or globs you will modify>"] },
+   "scope": { "files": ["<paths or globs you will modify: **, * and ? only; brackets are literal, so app/[slug]/page.tsx is written as it is>"] },
    "acceptanceCriteria": ["<observable outcome 1>", "..."] }]
 ```
 
-If the classification recorded `securityAreas`, add one criterion `Security (<area>): …` per area (`fabwright-state guide rubric`, "Security areas").
+If the classification recorded `securityAreas`, add one criterion `Security (<area>): …` per area (the rubric, "Security areas").
 
 If `validation.commands.e2e` is configured and the change creates or changes a page or a user flow, add a criterion verified by an e2e test written in this task, as `workflows/decomposition` says ("UI changes get an e2e criterion").
 
@@ -34,7 +34,7 @@ Then run each of these as a separate command:
 ```bash
 fabwright-state tasks <id> --file .fabwright/workflows/<id>/inbox/tasks.json
 fabwright-state transition <id> executing --reason "quick task defined: <title>"
-fabwright-state task <id> T1 --status running --agent orchestrator --model null --effort null
+fabwright-state start <id> T1 --orchestrator
 ```
 
 ## 3. Implement (main thread, no delegation)
@@ -44,7 +44,7 @@ fabwright-state task <id> T1 --status running --agent orchestrator --model null 
 
 ## 4. Validate
 
-- Run the relevant configured commands (`fabwright-state config` → `validation.commands`), usually `test` and `lint`. Run each one as its own Bash call. For unconfigured kinds, you may run an obvious, safe, read-only test command (for example `npm test` when `package.json` defines it). Record whatever you run:
+- Run the configured checks with `fabwright-state run-validation <id> --set preReview` (one call; see "Validation commands" in the operating rules). For unconfigured kinds, you may run an obvious, safe, read-only test command yourself (for example `npm test` when `package.json` defines it), and record it:
   `fabwright-state validation <id> --kind test --command "<cmd>" --status passed|failed --exit <code> --summary "<one line>"`
 - If tests fail because of your change, fix and re-run. If they fail for unrelated, pre-existing reasons, record that in `--summary` and the final report. Do not "fix" unrelated tests.
 - `fabwright-state task <id> T1 --status completed --result "<one line>"`
@@ -62,16 +62,20 @@ fabwright-state task <id> T1 --status running --agent orchestrator --model null 
 fabwright-state transition <id> integrating --reason "..."
 ```
 
-- Run any `validation.final` commands that are configured and not yet run since the last change. Record them, with `--artifact` for the evidence files a command wrote (an e2e report, for example).
+- Run the final checks with `fabwright-state run-validation <id> --set final`, adding `--artifact <path>` for the evidence files an e2e suite writes (a report folder, for example). Kinds that already passed on the same working tree are not run again. When the verifier is owed, it runs the kinds that come before the verifier and says which wait; after the verifier, run the same command again. When you report a failed check, cite the evidence it lists (an e2e report folder) and the cause from its output.
 - A criterion whose check is an e2e test is `met` only if the `e2e` result recorded after the last code change passed. If e2e is not configured or did not run, the criterion is `not_verifiable`, never `met` on the strength of unit tests.
 - If `fabwright-state next <id>` says `verify`, follow `fabwright-state guide workflows/verification` before the final report. A criterion whose check is the verifier is `met` when the run observed it, with the evidence paths.
 - **A failure that predates this workflow** (the failing test and the code it exercises are outside `git diff <baseRef>`) blocks completion until the user decides. Record it with `fabwright-state issue`, show the evidence, and offer two options:
   - **fix it here**: a scope extension the user approves. Add a task, re-validate, then `fabwright-state issue-status <id> I<n> --status resolved --resolution 'fixed in T<k>'`;
   - **accept it**: `fabwright-state issue-status <id> I<n> --status accepted_risk --resolution 'user accepted: <their words>'`, then complete with `--user-approved`. The CLI refuses completion with failing validation unless both are done.
+- **A failure that comes only from the local environment** (a variable the command needs is set in an untracked env file this checkout lacks, or in CI only): say so plainly, with the evidence, for example "the build fails here because `NEXT_PUBLIC_API` is not set; CI sets a placeholder in `.github/workflows/ci.yml`". Never read `.env` files to find out. Offer, as options that cannot be misread:
+  - **CI parity**: the user adds the CI's placeholder values to `validation.env.<kind>` in `.fabwright/config.json` (they edit it; you cannot during a workflow), then `run-validation … --user-approved` adopts and runs it;
+  - **I added the env file**: run the kind again;
+  - **accept it** as above. The final report then says "fails locally on the environment; passes with the CI's variables" when that was observed.
 - Mark every issue this workflow fixed as `resolved` (`issue-status … --resolution '<task or file>'`), so the manifest matches the final report.
-- Write `.fabwright/workflows/<id>/final-report.md` from `fabwright-state guide templates/final-report`. Keep it short for QUICK.
+- Write `.fabwright/workflows/<id>/final-report.md` from `fabwright-state guide templates/final-report` only once every decision above is made: no failing validation waiting for the user, no open verifier question. Keep it short for QUICK.
 - `fabwright-state artifact <id> finalReport .fabwright/workflows/<id>/final-report.md`
-- `fabwright-state transition <id> completed --reason "<validation summary>"`
+- `fabwright-state transition <id> completed --reason "<validation summary>"`. If it is refused, the report is out of date: after the decision, rewrite it and record the artifact again. The CLI refuses a report older than the last issue, validation or verifier change, or one that leaves out an unresolved issue ID.
 - Give the user a 3–6 line summary: what changed, files, validation results, anything not verified.
 
 ## Escalation

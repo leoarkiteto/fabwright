@@ -1,0 +1,234 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Workflow status model",
+    "output": "workflow-states.en.html",
+    "animation": "trace",
+    "visual_preset": "classic",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "mainPath": [
+    "classifying",
+    "planning",
+    "executing",
+    "reviewing",
+    "integrating",
+    "completed"
+  ],
+  "states": [
+    {
+      "id": "classifying",
+      "type": "start",
+      "label": "classifying",
+      "sublabel": "choose the mode",
+      "step": "01"
+    },
+    {
+      "id": "planning",
+      "type": "active",
+      "label": "planning",
+      "sublabel": "plan and task DAG",
+      "step": "02"
+    },
+    {
+      "id": "executing",
+      "type": "active",
+      "label": "executing",
+      "sublabel": "workers run tasks",
+      "step": "03"
+    },
+    {
+      "id": "reviewing",
+      "type": "decision",
+      "label": "reviewing",
+      "sublabel": "independent review",
+      "step": "04"
+    },
+    {
+      "id": "integrating",
+      "type": "active",
+      "label": "integrating",
+      "sublabel": "final validation",
+      "step": "05"
+    },
+    {
+      "id": "completed",
+      "type": "success",
+      "label": "completed",
+      "sublabel": "final",
+      "tag": "terminal",
+      "step": "06"
+    },
+    {
+      "id": "discovering",
+      "type": "active",
+      "label": "discovering",
+      "sublabel": "FULL-SPEC discovery"
+    },
+    {
+      "id": "specifying",
+      "type": "active",
+      "label": "specifying",
+      "sublabel": "write the spec"
+    },
+    {
+      "id": "replanning",
+      "type": "active",
+      "label": "replanning",
+      "sublabel": "revise plan or tasks"
+    },
+    {
+      "id": "failed",
+      "type": "failure",
+      "label": "failed",
+      "sublabel": "could not be done",
+      "tag": "terminal"
+    },
+    {
+      "id": "cancelled",
+      "type": "neutral",
+      "label": "cancelled",
+      "sublabel": "abandoned, --user-approved",
+      "tag": "terminal"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "classifying-executing",
+      "from": "classifying",
+      "to": "executing",
+      "label": "QUICK"
+    },
+    {
+      "id": "classifying-planning",
+      "from": "classifying",
+      "to": "planning",
+      "label": "STANDARD",
+      "variant": "emphasis"
+    },
+    {
+      "id": "classifying-discovering",
+      "from": "classifying",
+      "to": "discovering",
+      "label": "FULL-SPEC"
+    },
+    {
+      "id": "discovering-specifying",
+      "from": "discovering",
+      "to": "specifying"
+    },
+    {
+      "id": "specifying-discovering",
+      "from": "specifying",
+      "to": "discovering"
+    },
+    {
+      "id": "specifying-planning",
+      "from": "specifying",
+      "to": "planning"
+    },
+    {
+      "id": "planning-specifying",
+      "from": "planning",
+      "to": "specifying"
+    },
+    {
+      "id": "planning-executing",
+      "from": "planning",
+      "to": "executing",
+      "variant": "emphasis"
+    },
+    {
+      "id": "executing-reviewing",
+      "from": "executing",
+      "to": "reviewing",
+      "variant": "emphasis"
+    },
+    {
+      "id": "executing-integrating",
+      "from": "executing",
+      "to": "integrating"
+    },
+    {
+      "id": "executing-replanning",
+      "from": "executing",
+      "to": "replanning"
+    },
+    {
+      "id": "reviewing-executing",
+      "from": "reviewing",
+      "to": "executing",
+      "label": "rework or polish"
+    },
+    {
+      "id": "reviewing-replanning",
+      "from": "reviewing",
+      "to": "replanning"
+    },
+    {
+      "id": "reviewing-integrating",
+      "from": "reviewing",
+      "to": "integrating",
+      "variant": "emphasis"
+    },
+    {
+      "id": "replanning-discovering",
+      "from": "replanning",
+      "to": "discovering",
+      "label": "escalated to FULL-SPEC"
+    },
+    {
+      "id": "replanning-planning",
+      "from": "replanning",
+      "to": "planning"
+    },
+    {
+      "id": "replanning-executing",
+      "from": "replanning",
+      "to": "executing"
+    },
+    {
+      "id": "integrating-executing",
+      "from": "integrating",
+      "to": "executing"
+    },
+    {
+      "id": "integrating-replanning",
+      "from": "integrating",
+      "to": "replanning"
+    },
+    {
+      "id": "integrating-completed",
+      "from": "integrating",
+      "to": "completed",
+      "variant": "emphasis"
+    },
+    {
+      "id": "failed-replanning",
+      "from": "failed",
+      "to": "replanning",
+      "label": "resume (user-approved)",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "slate",
+      "title": "Omitted edges",
+      "items": [
+        "Every open status can also move to failed or cancelled; those edges are left out for readability"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Terminal states",
+      "items": [
+        "failed: the work could not be done; it can be resumed into replanning with your approval",
+        "cancelled: you abandoned the workflow; it needs --user-approved and is final",
+        "completed is final; follow-ups start a new workflow"
+      ]
+    }
+  ]
+}

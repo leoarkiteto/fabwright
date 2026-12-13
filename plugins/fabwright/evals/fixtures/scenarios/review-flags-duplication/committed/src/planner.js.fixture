@@ -1,0 +1,4 @@
+// Ingredients to buy for the week's meals.
+export function shoppingList(meals) {
+  return meals.flatMap((m) => m.ingredients ?? []);
+}

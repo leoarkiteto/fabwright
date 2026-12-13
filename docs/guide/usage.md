@@ -50,7 +50,12 @@ They default to Sonnet. **Reviewers** (`fabwright:code-reviewer`, `fabwright:arc
 
 To turn it off, set `"roles": { "design-worker": { "enabled": false } }`; cited designs are then read from PNG exports by the orchestrator itself.
 
-**Checking the running app.** If you have the Playwright MCP server, the orchestrator may plan criteria that `fabwright:verifier` checks in your running web app: states no test covers, such as an empty list or an error message, and the states of a cited design. You do not ask for it; the plan says which criteria it covers. At the end, the verifier opens the app in a headless browser, follows the plan's steps and saves a snapshot and a screenshot per criterion. It is a model's observation, not a test, and the final report says so. A criterion it did not observe blocks completion until it is fixed or you accept it. Fabwright never starts your app: run the dev server yourself, or the orchestrator asks for it. Setup, flags and limits: [Configuration](configuration.md#verifier-checking-the-running-app).
+**Checking the running app.** If you have the Playwright MCP server, the orchestrator may plan criteria that `fabwright:verifier` checks in your running web app: states no test covers, such as an empty list or an error message, and the states of a cited design. You do not ask for it; the plan gives it every page criterion that no test covers, one per page. At the end, the verifier opens the app in a headless browser, follows the plan's steps and saves a snapshot and a screenshot per criterion. It is a model's observation, not a test, and the final report says so. A criterion it did not observe blocks completion until it is fixed or you accept it. Fabwright never starts your app: run the dev server yourself, or the orchestrator asks for it.
+- **Signed-in pages.** The verifier's browser is not yours: your own session does not carry over. The plan approval asks how it gets one, usually a test account in a secrets file the Playwright MCP server reads: the verifier types only the secrets' names, and the server fills in the values. Never paste credentials into the conversation: the workflow refuses them.
+- **Each run starts with a preflight.** The page must render, and the plan's signed-in check must pass. If not, the run stops as `blocked` with the reason, before any criterion. After two runs in a row that observed nothing, the orchestrator stops and asks you.
+- **Order.** The final `build` and `e2e` run after the verifier, so a production build does not break the dev server it is looking at.
+
+Setup, flags and limits: [Configuration](configuration.md#verifier-checking-the-running-app).
 
 ## Pausing and resuming
 
@@ -90,7 +95,6 @@ When a change spans several components, or changes an interface, a state machine
 
 - The diagrams are illustrative. The text stays the plan of record: if a diagram disagrees with it, the text wins and the diagram is fixed. The orchestrator checks each diagram against the text before recording the plan or the spec. In FULL-SPEC, the architecture reviewer checks them again during plan review.
 - When you are asked to approve the spec or the plan, the diagrams are shown with the summary, so you can catch a wrong one before any code is written.
-- At the end, the final report has an optional "As built" section. If the code still matches the plan's diagrams, it says so. If an interface, a component, a state or a relationship changed during execution or rework, it shows one diagram of the final state with what changed and why. It appears only in STANDARD and FULL-SPEC, only when the plan had diagrams and only when the workflow completed.
 - Only `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `erDiagram` and `classDiagram` are used, without styling, so the diagrams also work as input for other tools.
 
 **Interactive version (optional).** [Archify](https://github.com/tt-a1i/archify) is an agent skill that turns Mermaid into explorable standalone HTML. The kit does not install or call it. If you have it installed, ask Claude for it **outside an active workflow** (after the workflow completes, or before you resume a paused one), so its files do not end up in the workflow's change. For example: "Use Archify to turn the sequence diagram in `.fabwright/workflows/<id>/plan.md` into an interactive diagram." Before you do:
@@ -104,20 +108,22 @@ When a change spans several components, or changes an interface, a state machine
 
 `.fabwright/workflows/<id>/final-report.md`, which covers:
 - what changed, file by file;
-- when the plan had diagrams, whether the code still matches them, with an "as built" diagram if it does not;
-- the validation results: each command as passed, failed, or skipped with its reason. "Not configured" is never shown as passed;
+- the validation results: each command as passed, failed, or skipped with its reason. "Not configured" is never shown as passed. A check that already passed on the same code is not run again, and a check run with `validation.env` placeholders says so. For a bug fix, a `regression` row says whether the new test fails without the fix (`red-check`);
 - the review outcomes, and whether each review was independent;
 - open issues with their severity;
-- anything the orchestrator had to do itself.
+- anything the orchestrator had to do itself;
+- **When you open the PR**: the CI checks to watch, the criteria nobody checked in a running app, and the open issues worth pointing your reviewers to.
 
-The workflow never commits, pushes or deploys. It tells you what is ready and leaves it to you.
+The report must match the workflow's state: Fabwright refuses to complete a workflow whose report was written before the last decision, or that leaves out an open issue.
+
+The workflow never commits, pushes or deploys, and it stays on the branch you have checked out unless you or the repository's `CLAUDE.md` ask for another one. If tracked files have uncommitted changes when you start, it warns you, because the review would read them as part of the change. It tells you what is ready and leaves it to you.
 
 ## After completion: follow-ups
 
-A workflow can complete with open issues, for example review findings that were not required. They are recorded in the manifest (`fabwright-state show <id>`) and listed in the final report with a ready-to-paste request.
+A workflow can complete with open issues, for example review findings that were not required and were not fixed in the extra round ([configuration](configuration.md)). They are recorded in the manifest (`fabwright-state show <id>`) and listed in the final report with a ready-to-paste request.
 
 - A `completed` workflow is final. `/fabwright:resume` does not reopen it.
-- **To fix the follow-ups with the Fabwright**, commit (or stash) the finished change first, so the new workflow's diff holds only the fixes. Then start a new workflow that names them, for example `/fabwright:start Corrigir as issues I1, I2 do workflow wf-…: …`. It is classified like any request, usually QUICK. You get validation, the guards and, when risk calls for it, a review.
+- **To fix the follow-ups with the Fabwright**, commit (or stash) the finished change first, so the new workflow's diff holds only the fixes. Then start a new workflow that names them, for example `/fabwright:start Fix issues I1, I2 from workflow wf-…: …`. It is classified like any request, usually QUICK. You get validation, the guards and, when risk calls for it, a review.
 - **To fix them without the Fabwright**, ask Claude directly, without a slash command. That is fine for small changes, but no workflow is active, so nothing is tracked, the guards are inactive, and there is no independent review.
 
 ## Running a workflow in its own worktree

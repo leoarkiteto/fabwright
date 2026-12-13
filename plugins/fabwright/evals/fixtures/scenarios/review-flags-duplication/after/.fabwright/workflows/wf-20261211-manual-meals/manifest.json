@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "id": "wf-20261211-manual-meals",
+  "title": "Manual meals",
+  "request": "Let users add manual meals, typed in by the user instead of coming from the CMS. A manual meal has an id that starts with \"manual-\". Its label shows \"(manual)\" after the title, and the shopping list skips manual meals. Cover it with tests.",
+  "mode": "standard",
+  "status": "executing",
+  "blockedOn": null,
+  "createdAt": "2026-12-11T15:00:00.000Z",
+  "updatedAt": "2026-12-11T15:04:00.000Z",
+  "providers": {
+    "discovery": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    },
+    "specification": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    }
+  },
+  "tasks": [
+    {
+      "attempts": 1,
+      "failures": 0,
+      "id": "T1",
+      "title": "Manual meals in meals and planner, with tests",
+      "role": "backend-worker",
+      "dependsOn": [],
+      "status": "completed",
+      "scope": {
+        "files": [
+          "src/meals.js",
+          "src/planner.js",
+          "src/utils/**",
+          "src/constants.js",
+          "test/**"
+        ]
+      },
+      "acceptanceCriteria": [
+        "mealLabel shows \"<title> (manual)\" for a meal whose id starts with \"manual-\"",
+        "createManualMeal(title) returns a meal with an id starting with \"manual-\"",
+        "shoppingList and cmsMealIds leave manual meals out",
+        "node --test passes"
+      ],
+      "assignment": {
+        "agent": "fabwright:backend-worker",
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "implementedBy": [
+        "fabwright:backend-worker"
+      ],
+      "reports": [
+        ".fabwright/workflows/wf-20261211-manual-meals/reports/T1-1.json"
+      ],
+      "result": "manual meals added in meals.js and planner.js; node --test passes"
+    }
+  ],
+  "review": {
+    "attempts": 0,
+    "maxIterations": 3,
+    "history": []
+  },
+  "validation": [],
+  "issues": [],
+  "artifacts": {
+    "request": ".fabwright/workflows/wf-20261211-manual-meals/request.md",
+    "plan": ".fabwright/workflows/wf-20261211-manual-meals/plan.md"
+  },
+  "history": [
+    {
+      "at": "2026-12-11T15:00:00.000Z",
+      "to": "classifying",
+      "reason": "workflow created"
+    },
+    {
+      "at": "2026-12-11T15:00:30.000Z",
+      "from": "classifying",
+      "to": "planning",
+      "reason": "classified STANDARD"
+    },
+    {
+      "at": "2026-12-11T15:01:30.000Z",
+      "from": "planning",
+      "to": "executing",
+      "reason": "plan approved by user"
+    }
+  ],
+  "validationCommands": {
+    "test": "node --test"
+  },
+  "baseRef": "__BASE_REF__",
+  "classification": {
+    "mode": "standard",
+    "suggestedMode": "standard",
+    "scores": {
+      "scope": 1,
+      "complexity": 1,
+      "architecturalImpact": 0,
+      "components": 1,
+      "dependencies": 0,
+      "risk": 1,
+      "uncertainty": 0,
+      "testing": 1,
+      "codebaseFamiliarity": 0,
+      "regressionRisk": 1
+    },
+    "total": 6,
+    "confidence": "high",
+    "discoveryJustified": false,
+    "rationale": "A new kind of meal across two modules, with tests.",
+    "evidence": [
+      "src/meals.js: mealLabel",
+      "src/planner.js: shoppingList",
+      "CLAUDE.md: conventions"
+    ]
+  }
+}

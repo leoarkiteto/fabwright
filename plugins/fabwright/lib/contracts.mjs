@@ -136,10 +136,64 @@ export function resolveEffort(config, roleName, mode, { priorAttempts = 0 } = {}
 
 // --------------------------------------------------------------- reports
 
-/** Rules tying the review outcome to its findings. */
-export function checkReviewReport(report) {
+const CRITERION_ID = /\b(?:N?FR|AC|SC)-[0-9]+\b/g;
+const TEST_CATEGORIES = new Set(["testing", "test-coverage"]);
+
+/**
+ * Requirement and criterion IDs of the workflow: each task's `requirementRefs`,
+ * and the IDs (AC-n, FR-n, NFR-n, SC-n) named in its acceptance criteria.
+ * IDs are compared as written: FR-1 and FR-001 are different IDs.
+ */
+export function criterionIds(tasks) {
+  const ids = new Set();
+  for (const t of tasks ?? []) {
+    for (const r of t.requirementRefs ?? []) ids.add(r);
+    for (const c of t.acceptanceCriteria ?? []) for (const id of String(c).match(CRITERION_ID) ?? []) ids.add(id);
+  }
+  return ids;
+}
+
+/** The workflow's criterion IDs that `text` names. */
+const namedIds = (text, ids) => (String(text ?? "").match(CRITERION_ID) ?? []).filter((id) => ids.has(id));
+
+/**
+ * Rules tying the review outcome to its findings. `criterionIds` (from
+ * `criterionIds(m.tasks)`) enables the rules for test findings about a
+ * named criterion (ADR-0028); without it they do not run. `taskIds`, when
+ * given, is the set such a finding's `taskId` must belong to.
+ */
+export function checkReviewReport(report, { criterionIds: ids = new Set(), taskIds = null } = {}) {
   const errors = schemas().validate(schemaId("review-report"), report);
   if (errors.length) return errors;
+  const testedIds = new Map(); // criterion ID -> finding IDs of test findings that name it
+  report.findings.forEach((f, i) => {
+    const low = f.severity === "low" || f.severity === "info";
+    if (f.category === "correctness" && low) {
+      errors.push({ path: `$.findings[${i}].severity`, message: `${f.id} is a correctness finding with severity ${f.severity}: wrong behaviour on any path, however narrow, is at least medium. If no behaviour is wrong, use the category that fits` });
+    }
+    if (!TEST_CATEGORIES.has(f.category)) return;
+    const named = [...new Set([...namedIds(f.description, ids), ...namedIds(f.evidence, ids)])];
+    for (const id of named) testedIds.set(id, [...(testedIds.get(id) ?? []), f.id]);
+    if (named.length && low) {
+      errors.push({ path: `$.findings[${i}].severity`, message: `${f.id} is a ${f.category} finding about ${named.join(", ")} with severity ${f.severity}: a gap in the tests of a criterion of this workflow is at least medium (missing required coverage is high)` });
+    }
+    // Without both, the polish round cannot send it back (ADR-0024), and the gap ends up a follow-up.
+    if (named.length && !f.taskId) {
+      errors.push({ path: `$.findings[${i}].taskId`, message: `${f.id} is a ${f.category} finding about ${named.join(", ")} without a taskId: name the task whose scope holds the test, so the gap can be sent back to it` });
+    } else if (named.length && taskIds && !new Set(taskIds).has(f.taskId)) {
+      errors.push({ path: `$.findings[${i}].taskId`, message: `${f.id} names task ${f.taskId}, which is not a task of this workflow (${[...taskIds].join(", ")})` });
+    }
+    if (named.length && !f.suggestedChange?.trim()) {
+      errors.push({ path: `$.findings[${i}].suggestedChange`, message: `${f.id} is a ${f.category} finding about ${named.join(", ")} without a suggestedChange: describe the test to add, so the gap can be sent back to its task` });
+    }
+  });
+  (report.requirementsCoverage ?? []).forEach((c, i) => {
+    if (c.status !== "met") return;
+    for (const id of namedIds(c.ref, ids)) {
+      const by = testedIds.get(id);
+      if (by) errors.push({ path: `$.requirementsCoverage[${i}].status`, message: `${id} is met while test finding ${by.join(", ")} names it: a criterion whose test is missing or does not check it is partial` });
+    }
+  });
   const required = report.findings.filter((f) => f.required);
   const severe = report.findings.filter((f) => f.severity === "critical" || f.severity === "high");
   switch (report.outcome) {
@@ -179,7 +233,10 @@ export function checkWorkerReport(report, task) {
     const declared = new Set(report.scopeDeviations.map((d) => d.path));
     for (const f of report.filesChanged) {
       if (!matchesAny(f.path, task.scope.files) && !declared.has(f.path)) {
-        errors.push({ path: "$.filesChanged", message: `${f.path} is outside task scope and not declared in scopeDeviations` });
+        // A scope written with glob escapes ("[[]slug]") matches nothing: say so, since the worker did nothing wrong.
+        const unescaped = task.scope.files.map((p) => p.replace(/\[\[\]/g, "[").replace(/\[\]\]/g, "]"));
+        const hint = matchesAny(f.path, unescaped) ? " (the task scope escapes brackets, which are literal in scope patterns: fix the scope, not the report)" : "";
+        errors.push({ path: "$.filesChanged", message: `${f.path} is outside task scope and not declared in scopeDeviations${hint}` });
       }
     }
   }

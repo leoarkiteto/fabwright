@@ -85,6 +85,10 @@
       "description": "Git commit or branch the workflow started from.",
       "type": "string"
     },
+    "branch": {
+      "description": "Branch checked out when the workflow was created. Absent on a detached HEAD, outside git, and in older manifests.",
+      "type": "string"
+    },
     "classification": {
       "$ref": "fabwright/classification.schema.json"
     },
@@ -128,6 +132,11 @@
           "minimum": 1,
           "maximum": 10
         },
+        "polishedRound": {
+          "description": "The approved round that was sent back to fix non-required findings. Set at most once (ADR-0024).",
+          "type": "integer",
+          "minimum": 1
+        },
         "history": {
           "type": "array",
           "items": {
@@ -165,6 +174,19 @@
               },
               "independent": {
                 "type": "boolean"
+              },
+              "polish": {
+                "description": "Non-required findings that review.fixNonRequired selected when the report was recorded (ADR-0024).",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["finding", "taskId"],
+                  "properties": {
+                    "finding": { "type": "string" },
+                    "taskId": { "$ref": "fabwright/common.schema.json#/$defs/taskId" }
+                  }
+                }
               },
               "report": {
                 "$ref": "fabwright/common.schema.json#/$defs/relativePath"
@@ -234,11 +256,33 @@
         }
       }
     },
+    "validationCommands": {
+      "description": "validation.commands as configured when the workflow started (non-null kinds). run-validation runs only these (ADR-0026). Optional: older manifests have none.",
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "validationEnv": {
+      "description": "validation.env as configured when the workflow started: placeholder variables per kind that run-validation sets (ADR-0026). Optional.",
+      "type": "object",
+      "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } }
+    },
+    "reportBasis": {
+      "description": "What the recorded final report was written from: issue statuses and the number of validation results and verifier runs at the time. Set by fabwright-state when the finalReport artifact is recorded; completion is refused once it no longer matches.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issues", "validations", "verifications"],
+      "properties": {
+        "issues": { "type": "array", "items": { "type": "string" } },
+        "validations": { "type": "integer", "minimum": 0 },
+        "verifications": { "type": "integer", "minimum": 0 }
+      }
+    },
     "artifacts": {
       "description": "Artifact kind -> repository-relative path. Paths may point outside .fabwright/ (e.g. specs/, GLOSSARY.md, docs/adr/).",
       "type": "object",
       "propertyNames": {
         "enum": [
+          "request",
           "classification",
           "discoveryBrief",
           "discoverySummary",

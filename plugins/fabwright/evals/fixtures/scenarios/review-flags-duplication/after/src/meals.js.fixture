@@ -1,0 +1,13 @@
+// Meals in the plan. CMS recipes have numeric ids as strings ("101").
+export function mealLabel(meal) {
+  return meal.id.startsWith("manual-") ? `${meal.title} (manual)` : meal.title;
+}
+
+// A meal the user typed in, not from the CMS.
+export function createManualMeal(title, now = Date.now()) {
+  return { id: `manual-${now}`, title, ingredients: [] };
+}
+
+export function countManualMeals(meals) {
+  return meals.filter((m) => m.id.startsWith("manual-")).length;
+}

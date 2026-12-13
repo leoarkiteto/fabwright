@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { guardCommand, guardFile, guardBrowser, browserTool, segments, isProtected, findFabwrightRoot, formatCommandFor, extractReport, CONTEXT_LIMIT } from "../plugins/fabwright/lib/hooks.mjs";
+import { guardCommand, guardFile, guardBrowser, guardVerifierBrief, browserTool, segments, isProtected, findFabwrightRoot, formatCommandFor, extractReport, CONTEXT_LIMIT } from "../plugins/fabwright/lib/hooks.mjs";
 import { handle } from "../plugins/fabwright/lib/hook-main.mjs";
 import { loadDefaults } from "../plugins/fabwright/lib/contracts.mjs";
 import { createWorkflow, setClassification, setTasks, transition, updateTask } from "../plugins/fabwright/lib/state.mjs";
@@ -128,7 +128,9 @@ test("Bash access to protected paths and direct manifest writes are denied", () 
   for (const cmd of [
     "echo {} > .fabwright/workflows/wf-1/manifest.json", "sed -i '' s/a/b/ .fabwright/workflows/wf-1/manifest.json",
     "cp /tmp/m.json .fabwright/workflows/wf-1/manifest.json", "jq . x > ./.fabwright/workflows/wf-1/manifest.json",
+    "echo shorter > .fabwright/workflows/wf-1/request.md", "cp /tmp/c.json .fabwright/config.json",
   ]) assert.ok(denied(cmd, config, repo), `expected deny: ${cmd}`);
+  assert.ok(!denied("cat .fabwright/workflows/wf-1/request.md", config, repo));
   assert.ok(!denied("cat .fabwright/workflows/wf-1/manifest.json", config, repo));
   assert.ok(!denied("git diff .fabwright/workflows/wf-1/manifest.json", config, repo));
 });
@@ -140,7 +142,7 @@ test("segments splits on operators outside quotes only", () => {
 
 // --- file guard --------------------------------------------------------------
 
-test("file guard: protected paths for reads and writes, manifests for writes", () => {
+test("file guard: protected paths for reads and writes, manifests and the request for writes", () => {
   const r = "/repo";
   assert.equal(guardFile("Read", { file_path: "/repo/.env" }, config, r)?.rule, "protected-path");
   assert.equal(guardFile("Write", { file_path: "/repo/deploy/tls.pem" }, config, r)?.rule, "protected-path");
@@ -148,6 +150,10 @@ test("file guard: protected paths for reads and writes, manifests for writes", (
   assert.equal(guardFile("Read", { file_path: "/repo/.env.example" }, config, r), null);
   assert.equal(guardFile("Edit", { file_path: "/repo/.fabwright/workflows/wf-1/manifest.json" }, config, r)?.rule, "manifest-write");
   assert.equal(guardFile("Read", { file_path: "/repo/.fabwright/workflows/wf-1/manifest.json" }, config, r), null);
+  assert.equal(guardFile("Write", { file_path: "/repo/.fabwright/workflows/wf-1/request.md" }, config, r)?.rule, "request-write");
+  assert.equal(guardFile("Read", { file_path: "/repo/.fabwright/workflows/wf-1/request.md" }, config, r), null);
+  assert.equal(guardFile("Edit", { file_path: "/repo/.fabwright/config.json" }, config, r)?.rule, "config-write");
+  assert.equal(guardFile("Read", { file_path: "/repo/.fabwright/config.json" }, config, r), null);
   assert.equal(guardFile("Write", { file_path: "/repo/.fabwright/workflows/wf-1/inbox/tasks.json" }, config, r), null);
   assert.equal(guardFile("Write", { file_path: "/repo/src/a.ts" }, config, r), null);
   assert.equal(guardFile("Read", { file_path: "/elsewhere/.env" }, config, r), null, "outside the repo is left to permissions");
@@ -494,6 +500,70 @@ test("browser guard: only the verifier, allowed origins, evidence files, no excl
   assert.equal(g("browser_snapshot", { filename: ".fabwright/workflows/wf-1/evidence/../../wf-1/manifest.json" }), "browser-file");
   assert.equal(g("browser_console_messages", { filename: "../outside.log" }), "browser-file");
   assert.equal(g("browser_click", { element: "Save", target: "e12" }), null);
+  // Credentials are never typed (ADR-0025); the field labels are what the tool input carries.
+  assert.equal(g("browser_fill_form", { fields: [{ name: "Email", type: "textbox", ref: "e1", value: "x" }, { name: "Password", type: "textbox", ref: "e2", value: "y" }] }), "browser-credential");
+  assert.equal(g("browser_type", { element: "Senha", ref: "e3", text: "y" }), "browser-credential");
+  assert.equal(g("browser_type", { element: "One-time code input", ref: "e3", text: "123456" }), "browser-credential");
+  assert.equal(g("browser_type", { element: "API key", ref: "e4", text: "k" }), "browser-credential");
+  assert.equal(g("browser_type", { element: "Recipe search", ref: "e5", text: "tofu" }), null);
+  assert.equal(g("browser_fill_form", { fields: [{ name: "Name", type: "textbox", ref: "e1", value: "Mouse" }, { name: "Spin speed", type: "slider", ref: "e2", value: "3" }] }), null);
+});
+
+test("browser guard: a secret field takes only a configured secret name (ADR-0029)", async () => {
+  const { originAllowed } = await import("../plugins/fabwright/lib/verification.mjs");
+  const withNames = { ...config, verification: { ...config.verification, secretNames: ["TEST_USER_EMAIL", "TEST_USER_PASSWORD"] } };
+  const g = (tool, input, cfg = withNames) =>
+    guardBrowser(`mcp__playwright__${tool}`, input, cfg, "/repo", { agentType: "fabwright:verifier", workflowId: "wf-1", originAllowed })?.rule ?? null;
+  const form = (password) => ({ fields: [{ name: "Email", type: "textbox", target: "e1", value: "TEST_USER_EMAIL" }, { name: "Password", type: "textbox", target: "e2", value: password }] });
+  assert.equal(g("browser_fill_form", form("TEST_USER_PASSWORD")), null);
+  assert.equal(g("browser_type", { element: "Password", target: "e2", text: "TEST_USER_PASSWORD" }), null);
+  assert.equal(g("browser_type", { element: "Senha", target: "e2", text: "TEST_USER_EMAIL" }), null, "any configured name");
+  assert.equal(g("browser_fill_form", form("Hunter22-test")), "browser-credential", "a value is still denied");
+  assert.equal(g("browser_type", { element: "Password", target: "e2", text: "test_user_password" }), "browser-credential", "exact name only");
+  assert.equal(g("browser_type", { element: "Password", target: "e2", text: " TEST_USER_PASSWORD" }), "browser-credential", "exact name only");
+  assert.equal(g("browser_type", { element: "Password", target: "e2", text: "TEST_USER_PASSWORD" }, config), "browser-credential", "no names configured");
+  assert.equal(g("browser_type", { element: "Password", target: "e2" }), "browser-credential", "no text is not a name");
+  const reason = guardBrowser("mcp__playwright__browser_type", { element: "Password", target: "e2", text: "x" }, withNames, "/repo", { agentType: "fabwright:verifier", workflowId: "wf-1", originAllowed }).reason;
+  assert.match(reason, /TEST_USER_EMAIL, TEST_USER_PASSWORD/);
+  assert.doesNotMatch(reason, /"x"/, "the denied text is not echoed");
+});
+
+test("verifier brief guard refuses briefs that carry credentials", () => {
+  const g = (prompt, subagent_type = "fabwright:verifier", tool = "Agent") => guardVerifierBrief(tool, { subagent_type, prompt }, config)?.rule ?? null;
+  assert.equal(g("## Session\nSign in as qa-user@example.com with password Hunter22 first."), "verifier-credentials");
+  assert.equal(g("Password: s3cret!"), "verifier-credentials");
+  assert.equal(g("senha = segredo1"), "verifier-credentials");
+  assert.equal(g("Login: ana@test.io / senha: x"), "verifier-credentials");
+  assert.equal(g("Password: s3cret!", "fabwright:verifier", "Task"), "verifier-credentials", "the older tool name too");
+  assert.equal(g("Password: s3cret!", "fabwright:frontend-worker"), null, "only the verifier's brief");
+  // What a correct brief says.
+  assert.equal(g("## Session\nThe browser session starts signed in as a test user (storage state configured on the server). Never put credentials here."), null);
+  assert.equal(g("- Protected paths (never read): .env, .env.*, **/secrets/**, **/credentials*"), null);
+  assert.equal(g("### AC-3\n- Steps: open /login; expect Email and Password fields and a Sign in button"), null);
+  assert.equal(g(`The header shows ana@example.com.${" Other steps follow.".repeat(10)} AC-5: the change-password link is visible.`), null, "far apart: not an account");
+  // Secret names configured for the server are not credentials (ADR-0029); values still are.
+  const withNames = { ...config, verification: { ...config.verification, secretNames: ["TEST_USER_EMAIL", "TEST_USER_PASSWORD"] } };
+  const n = (prompt) => guardVerifierBrief("Agent", { subagent_type: "fabwright:verifier", prompt }, withNames)?.rule ?? null;
+  assert.equal(n("## Sign-in\n- Path: /login\n- Type TEST_USER_EMAIL in \"Email\" and TEST_USER_PASSWORD in \"Password\", then click \"Sign in\""), null);
+  assert.equal(n("- Password: TEST_USER_PASSWORD."), null);
+  assert.equal(n("Email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD"), null);
+  assert.equal(g("- Password: TEST_USER_PASSWORD"), "verifier-credentials", "a name not configured looks like a value");
+  assert.equal(n("Email TEST_USER_EMAIL, password: Hunter22-test"), "verifier-credentials");
+  assert.equal(n("Sign in as qa-user@example.com with TEST_USER_PASSWORD as the password"), "verifier-credentials", "a real address is still an account");
+});
+
+test("verifier brief guard runs through the PreToolUse hook only while a workflow is active", async () => {
+  const root = mkdtempSync(join(tmpdir(), "fabwright-hooks-brief-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    mkdirSync(join(root, ".fabwright"), { recursive: true });
+    const call = () => handle("pre-tool-use", { cwd: root, tool_name: "Agent", tool_input: { subagent_type: "fabwright:verifier", prompt: "password: hunter22" } }, env);
+    assert.equal((await call()).stdout, "", "no active workflow");
+    newWorkflow(root);
+    assert.match(JSON.parse((await call()).stdout).hookSpecificOutput.permissionDecisionReason, /never pass a password/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("browser guard runs through the PreToolUse hook only while a workflow is active", async () => {

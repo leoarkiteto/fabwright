@@ -76,4 +76,5 @@ Run `fabwright-install status` and `fabwright-install verify`, report the result
    - The check results.
    - How to undo it: `/fabwright:init --remove`.
    - Next step: `/fabwright:start <request>`.
+   - If the repository is a web app, suggest setting `verification.baseUrl` in `.fabwright/config.json` to the URL of the local dev server: the verifier uses it to check pages in the browser, and without it each workflow asks.
    - Two optional notes: suggest `git add .fabwright/config.json` (plus `.claude/settings.json` or the rules file if chosen), and do not commit unless asked. If the team should get the plugin automatically, point to the kit's installation docs (`extraKnownMarketplaces` / `enabledPlugins`).

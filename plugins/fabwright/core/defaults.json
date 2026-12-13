@@ -31,7 +31,8 @@
     "maxIterations": 3,
     "code":         { "quick": "on_risk", "standard": "always",  "full_spec": "always" },
     "architecture": { "quick": "never",   "standard": "on_risk", "full_spec": "always" },
-    "requireIndependentReviewer": true
+    "requireIndependentReviewer": true,
+    "fixNonRequired": "with_suggested_change"
   },
   "execution": {
     "parallel": true,
@@ -46,9 +47,10 @@
     "commands": { "format": null, "lint": null, "typecheck": null, "test": null, "build": null, "e2e": null, "security": null },
     "preReview": ["lint", "typecheck", "test"],
     "final": ["lint", "typecheck", "test", "build", "e2e", "security"],
-    "timeoutSeconds": 600
+    "timeoutSeconds": 600,
+    "env": {}
   },
-  "verification": { "baseUrl": null, "allowedOrigins": ["http://localhost:*", "http://127.0.0.1:*"], "callBudget": 30 },
+  "verification": { "baseUrl": null, "allowedOrigins": ["http://localhost:*", "http://127.0.0.1:*"], "callBudget": 30, "secretNames": [] },
   "hooks": { "sessionResume": true, "commandGuard": true, "manifestValidation": true, "postEditFormat": false, "reportValidation": true, "contractInjection": true },
   "security": {
     "protectedPaths": [".env", ".env.*", "**/*.pem", "**/*.key", "**/secrets/**", "**/credentials*"],

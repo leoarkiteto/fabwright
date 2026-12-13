@@ -1,0 +1,218 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Review Outcome Loop",
+    "output": "review-loop.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "shared_lane",
+      "label": "Shared sources"
+    },
+    {
+      "id": "review_lane",
+      "label": "Review path"
+    },
+    {
+      "id": "correction_lane",
+      "label": "Correction loop",
+      "variant": "exception"
+    },
+    {
+      "id": "escalation_lane",
+      "label": "Escalation",
+      "variant": "exception"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "notes",
+      "lane": "shared_lane",
+      "col": 1,
+      "type": "database",
+      "label": "Research + Design Notes",
+      "sublabel": "when produced"
+    },
+    {
+      "id": "impl_complete",
+      "lane": "review_lane",
+      "col": 0,
+      "type": "backend",
+      "label": "Implementation Complete",
+      "sublabel": "worker reports"
+    },
+    {
+      "id": "code_review",
+      "lane": "review_lane",
+      "col": 1,
+      "type": "security",
+      "label": "Code Review",
+      "sublabel": "Code Reviewer · Opus $$$"
+    },
+    {
+      "id": "arch_review",
+      "lane": "review_lane",
+      "col": 2,
+      "type": "security",
+      "label": "Architecture Review",
+      "sublabel": "if required · Opus $$$"
+    },
+    {
+      "id": "review_result",
+      "lane": "review_lane",
+      "col": 3,
+      "type": "security",
+      "label": "Review Result",
+      "sublabel": "outcome decision"
+    },
+    {
+      "id": "integration",
+      "lane": "review_lane",
+      "col": 4,
+      "type": "messagebus",
+      "label": "Integration"
+    },
+    {
+      "id": "correction_step",
+      "lane": "correction_lane",
+      "col": 1,
+      "type": "backend",
+      "label": "Worker Correction",
+      "sublabel": "or replanning · Sonnet $$"
+    },
+    {
+      "id": "feedback",
+      "lane": "correction_lane",
+      "col": 2,
+      "type": "messagebus",
+      "label": "Feedback",
+      "sublabel": "findings to fix"
+    },
+    {
+      "id": "human_escalation",
+      "lane": "escalation_lane",
+      "col": 4,
+      "type": "external",
+      "label": "Human Escalation"
+    }
+  ],
+  "edges": [
+    {
+      "id": "arch-to-result",
+      "from": "arch_review",
+      "to": "review_result",
+      "variant": "emphasis"
+    },
+    {
+      "id": "code-to-arch-review",
+      "from": "code_review",
+      "to": "arch_review",
+      "variant": "emphasis"
+    },
+    {
+      "id": "correction-to-impl",
+      "from": "correction_step",
+      "to": "impl_complete",
+      "variant": "dashed",
+      "role": "return"
+    },
+    {
+      "id": "feedback-to-correction",
+      "from": "feedback",
+      "to": "correction_step",
+      "variant": "dashed",
+      "role": "return"
+    },
+    {
+      "id": "impl-to-code-review",
+      "from": "impl_complete",
+      "to": "code_review",
+      "variant": "emphasis"
+    },
+    {
+      "id": "notes-to-code-review",
+      "from": "notes",
+      "to": "code_review",
+      "label": "same sources",
+      "variant": "dashed"
+    },
+    {
+      "id": "result-approved",
+      "from": "review_result",
+      "to": "integration",
+      "label": "Approved",
+      "variant": "emphasis"
+    },
+    {
+      "id": "result-blocked",
+      "from": "review_result",
+      "to": "human_escalation",
+      "label": "Blocked",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "result-needs-changes",
+      "from": "review_result",
+      "to": "feedback",
+      "label": "Needs Changes",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "result-warnings",
+      "from": "review_result",
+      "to": "integration",
+      "label": "Warnings",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "result-polish",
+      "from": "review_result",
+      "to": "feedback",
+      "label": "Polish (once)",
+      "variant": "dashed",
+      "role": "branch"
+    }
+  ],
+  "mainPath": [
+    "impl_complete",
+    "code_review",
+    "arch_review",
+    "review_result",
+    "integration"
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Review Outcomes",
+      "items": [
+        "APPROVED and APPROVED_WITH_WARNINGS continue to integration",
+        "Polish: approved, but selected non-required findings get one extra round, only once",
+        "NEEDS_CHANGES returns feedback to the workers",
+        "BLOCKED escalates to a human"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Loop Limit",
+      "items": [
+        "Review iterations must be bounded"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Model routing (default)",
+      "items": [
+        "Orchestrator: session model (main thread), typically Opus $$$",
+        "Workers and design-worker: Sonnet $$; research-worker: Haiku $",
+        "Reviewers: Opus $$$; remap tiers in .fabwright/config.json"
+      ]
+    }
+  ]
+}

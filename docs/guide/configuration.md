@@ -30,6 +30,17 @@ Check it with `fabwright-state config`. **An invalid config is never partially a
 }
 ```
 
+**Placeholder variables for a check (`validation.env`).** A build that needs environment variables fails in a checkout without your untracked env file, while CI passes with dummy values. Fabwright never reads `.env` files. To get CI's behaviour, declare the same placeholders per kind; `run-validation` sets them for that command only, and the final report says the check ran with them.
+
+```json
+"validation": {
+  "commands": { "build": "yarn --cwd client build" },
+  "env": { "build": { "NEXT_PUBLIC_SUPABASE_ENDPOINT": "https://placeholder.supabase.co" } }
+}
+```
+
+Use placeholders only: the values are stored in the config and in each workflow's manifest. They override the app's own env files for that command (for Next.js, process variables win over `.env.local`). A workflow keeps the values it started with; a change in the middle of one needs your approval.
+
 **Security scanners.** `security` runs your scanners: a dependency audit, SAST, secret scanning. Fabwright never picks a scanner for you, and `init` proposes one only from a `security` script in `package.json` or a Makefile target. The command must exit non-zero on a finding. It is in `final` by default, so a failure blocks completion until you accept the risk. Add it to `preReview` to give the reviewers its output. Worked examples for React + Go and GoTTH: [Security scanners by stack](#security-scanners-by-stack).
 
 ```json
@@ -84,9 +95,16 @@ The orchestrator itself runs at your session's effort (`/effort`). The `CLAUDE_C
   "maxIterations": 3,
   "code": { "quick": "on_risk", "standard": "always", "full_spec": "always" },
   "architecture": { "quick": "never", "standard": "on_risk", "full_spec": "always" },
-  "requireIndependentReviewer": true
+  "requireIndependentReviewer": true,
+  "fixNonRequired": "with_suggested_change"
 }
 ```
+
+`fixNonRequired` decides what happens when a review approves the change but still lists findings. The selected ones are fixed in one extra round, at most once per workflow and within `maxIterations`; the rest become follow-up issues ([ADR-0024](../adr/0024-fix-non-required-findings-in-one-extra-round.md)).
+
+- `with_suggested_change` (default): findings of severity `medium` or worse for which the reviewer wrote a concrete change.
+- `always`: findings of severity `low` or worse.
+- `never`: none. This is the cheapest option: the extra round runs the affected tasks and the review again.
 
 **Execution.**
 
@@ -309,14 +327,14 @@ It does not replace tests. A criterion that a test can check gets a test, and an
 
 ### Who decides
 
-You do not ask for it. The orchestrator decides while planning, and marks a criterion `verified by verifier: <start path>; <steps>; expect <state>` only when all of these hold:
+You do not ask for it. The orchestrator decides while planning, and marks a criterion `verified by verifier: <start path>; <steps>; expect <state>` when all of these hold:
 
 - the `verifier` role is enabled (it is by default);
 - its session has the Playwright MCP browser tools;
 - the criterion is about what a user sees or does on a web page;
-- no test can check it.
+- no unit, component or e2e test in the plan checks it.
 
-Without the server installed, nothing changes. The plan's *Validation strategy* says which criteria the verifier checks.
+When they hold, every such criterion goes to the verifier, not a sample: a request that names several pages gets one criterion per page. A test of a hook or provider does not count for a page it never renders. Without the server installed, nothing changes. The plan's *Validation strategy* says which criteria the verifier checks.
 
 ### Installing the server
 
@@ -330,11 +348,49 @@ claude mcp add playwright -- npx @playwright/mcp@latest --headless --isolated --
 - `--isolated`: the browser profile lives in memory, so no cookies or storage are kept between sessions.
 - `--output-dir`: where the server writes its own files. Without it, each navigation leaves files in `.playwright-mcp/` at the repository root. `init` adds `.fabwright/playwright-mcp/` to `.gitignore`. A relative path resolves against the folder Claude Code runs in, so start Claude Code in the repository root, or give an absolute path.
 - Keep the name `playwright`. The verifier's tool list names `mcp__playwright__…` tools, so under another name it finds no browser and reports `blocked`.
-- `@latest` follows new server versions. Fabwright was tested with `@playwright/mcp@0.0.86`; pin that version if a newer one misbehaves.
-
-**Pages behind a sign-in.** Give the server a test account's session with `--storage-state <file>`, a storage-state file saved by Playwright (for example with `npx playwright codegen --save-storage=<file>`). Keep the file out of git and never use a real user's account. The verifier never types passwords.
+- `@latest` follows new server versions. Fabwright was tested with `@playwright/mcp@0.0.87`; pin that version if a newer one misbehaves.
 
 The server's own `--allowed-origins` flag is not a security boundary, as its help says. Fabwright limits navigation with its own guard ([Security](security.md#browser-verifier)).
+
+### Pages behind a sign-in
+
+The verifier's browser is not yours: the session in your own browser does not carry over. Fabwright never passes a password to the verifier, and it refuses a test account pasted into the conversation, since it would stay in the session transcript (ADR-0025). There are two ways to give the verifier a session. Use a test account with disposable data in both, never a real user's account.
+
+**Secrets the server fills in (recommended).** The verifier signs in through your sign-in form, typing only the *names* of the secrets. The Playwright MCP server replaces each name with its value, and the value appears neither in the verifier's tool calls nor in what the server returns (ADR-0029). You set it up once, and nothing expires.
+
+1. Write the test account in a dotenv file. The path below is already ignored by git after `init` and protected by the default `security.protectedPaths` (`**/secrets/**`), so agents are denied reading it:
+
+   ```bash
+   mkdir -p .fabwright/playwright-mcp/secrets
+   printf 'TEST_USER_EMAIL=qa@example.com\nTEST_USER_PASSWORD=change-me\n' > .fabwright/playwright-mcp/secrets/verifier.env
+   ```
+
+   Edit the values in your editor rather than in the conversation. Create the file before step 2: the server does not start if it is missing.
+2. Add `--secrets` to the server. If it is already installed, remove it first with `claude mcp remove playwright`:
+
+   ```bash
+   claude mcp add playwright -- npx @playwright/mcp@latest --headless --isolated --output-dir .fabwright/playwright-mcp --secrets .fabwright/playwright-mcp/secrets/verifier.env
+   ```
+3. List the names, never the values, in `.fabwright/config.json`:
+
+   ```json
+   "verification": { "secretNames": ["TEST_USER_EMAIL", "TEST_USER_PASSWORD"] }
+   ```
+4. Restart Claude Code.
+
+A hook lets the verifier type into a field labelled as a password only when the text is exactly one of those names. The plan records the sign-in steps (the path, which name goes in which field, the button) and a signed-in check. The verifier signs in at the start of every run, which takes about four browser calls out of `callBudget`. The server hides the values in the text it returns, but not in screenshots: a page that shows the account's email shows it in the screenshot too.
+
+This does not work for sign-ins the verifier cannot type: 2FA, SSO, or a sign-in on another site.
+
+**A saved session (storage state).** For those cases, sign in by hand once and give the server the saved session:
+
+```bash
+npx playwright codegen --save-storage=.fabwright/playwright-mcp/secrets/storage-state.json http://localhost:3000/login
+```
+
+Sign in in the window it opens, then close it. Add `--storage-state .fabwright/playwright-mcp/secrets/storage-state.json` next to `--isolated` in the server's arguments and restart Claude Code. The file works like a password: keep it out of git (the path above already is). When the session expires, the verifier reports `blocked` ("preflight: not signed in"), and you save it again.
+
+When a plan has criteria on signed-in pages, the plan approval asks which of these you want: secrets, a storage state, moving the criteria to a public page or a test, or no verifier for them. The plan then records a signed-in check, a page that shows something only when signed in, which the verifier opens before the criteria.
 
 ### Configuring
 
@@ -342,13 +398,15 @@ The server's own `--allowed-origins` flag is not a security boundary, as its hel
 "verification": {
   "baseUrl": "http://localhost:3000",
   "allowedOrigins": ["http://localhost:*", "http://127.0.0.1:*"],
-  "callBudget": 30
+  "callBudget": 30,
+  "secretNames": []
 }
 ```
 
-- `baseUrl`: where your app runs. If it is not set, the orchestrator asks you when it is about to run the verifier.
+- `baseUrl`: where your app runs. If it is not set, the orchestrator asks you together with the plan approval, or, in QUICK, when it is about to run the verifier.
 - `allowedOrigins`: the origins the verifier may open, as `scheme://host`, with an optional port or `*` for any port. The default allows loopback only. `baseUrl` must match one of them, or the config is rejected. Add a staging host only if its data is disposable.
 - `callBudget`: about how many browser calls one run may make (5–200). Past it, the remaining criteria are `not_verifiable`.
+- `secretNames`: the names of the secrets in the server's `--secrets` file that the verifier may type into a sign-in field ([Pages behind a sign-in](#pages-behind-a-sign-in)). Upper case, digits and underscores, 3 to 64 characters, at most 10. Never the values.
 - To turn the verifier off: `"roles": { "verifier": { "enabled": false } }`.
 
 ### Running the app
@@ -356,6 +414,8 @@ The server's own `--allowed-origins` flag is not a security boundary, as its hel
 Fabwright never starts your app. Start the dev server yourself before the workflow reaches integrating; the plan says when it is needed. If the app is not reachable, the run is `blocked`. The orchestrator then asks you to start the app and run the verifier again, or to go on without verification, which needs your approval.
 
 Use local or disposable data. When a step submits a form or creates an item, the change is real.
+
+**A dev server running from the same checkout** serves the build output in that checkout (`.next/`, `dist/`). A production build there replaces it, and the dev server then answers 404 for its scripts. So, when the verifier runs, Fabwright runs `build` and `e2e` after it, and the other final checks before it. Before each run, the verifier does a short preflight: the page renders without failed script loads, and, for signed-in pages, the signed-in check passes. If it fails, the run is `blocked` with the reason, and after two runs in a row that observed nothing, the orchestrator stops and asks what you want to do.
 
 ### What you get
 

@@ -1,0 +1,8 @@
+// Ingredients to buy for the week's meals. Manual meals have no ingredients list to buy.
+export function shoppingList(meals) {
+  return meals.filter((m) => !m.id.startsWith("manual-")).flatMap((m) => m.ingredients ?? []);
+}
+
+export function cmsMealIds(meals) {
+  return meals.filter((m) => !m.id.startsWith("manual-")).map((m) => m.id);
+}

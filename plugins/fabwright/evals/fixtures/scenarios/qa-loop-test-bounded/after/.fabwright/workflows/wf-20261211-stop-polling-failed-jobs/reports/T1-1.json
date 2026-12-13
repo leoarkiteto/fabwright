@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "workflowId": "wf-20261211-stop-polling-failed-jobs",
+  "taskId": "T1",
+  "attempt": 1,
+  "agent": "fabwright:backend-worker",
+  "status": "completed",
+  "summary": "waitForJob returns on failed as well as done.",
+  "filesChanged": [
+    {
+      "path": "src/jobs.js",
+      "change": "modified"
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "criterion": "waitForJob resolves with \"failed\" when the job fails, and stops polling",
+      "status": "met",
+      "evidence": "src/jobs.js:6"
+    }
+  ],
+  "tests": [
+    {
+      "kind": "test",
+      "command": "node --test",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": "1 passed"
+    }
+  ],
+  "validation": [],
+  "scopeDeviations": [],
+  "limitations": [],
+  "remainingIssues": [],
+  "recommendations": []
+}

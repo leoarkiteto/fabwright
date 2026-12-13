@@ -6,19 +6,23 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as S from "../state.mjs";
 import * as store from "../store.mjs";
-import { loadConfig, checkReviewReport, checkWorkerReport, resolveModel, resolveEffort, schemas, schemaId } from "../contracts.mjs";
+import { loadConfig, checkReviewReport, checkWorkerReport, criterionIds, resolveModel, resolveEffort, schemas, schemaId } from "../contracts.mjs";
 import { execFileSync } from "node:child_process";
 import { classify, needsConfirmation, ClassificationError } from "../classify.mjs";
 import { detectGrillWithDocs, detectSpecKit, selectSpecProvider, discoveryEvidence } from "../providers.mjs";
 import { checkLocalSpec, checkSpecKitSpec, checkDiscoverySummary } from "../spec.mjs";
 import { formatErrors } from "../schema.mjs";
 import { checkDesignId, nodeSlug, fetchDesignImage, readSavedDesignImage, writeBytesAtomic } from "../design.mjs";
-import { isProtected } from "../hooks.mjs";
+import { isProtected, guardCommand } from "../hooks.mjs";
+import * as V from "../validation-run.mjs";
+import { redCheck } from "../red-check.mjs";
+import { scopeWarnings } from "../glob.mjs";
 
 const USAGE = `fabwright-state <command> [args] [--root DIR] [--json]
 
 Guides
-  guide [NAME]                           print a runtime procedure/template (e.g. workflows/quick); no NAME lists them
+  guide [NAME...]                        print runtime procedures/templates (e.g. workflows/quick); several
+                                         names print them in order; no NAME lists them
 
 Workflows
   new --title T (--request TEXT | --request-file F) [--base-ref REF]
@@ -36,6 +40,8 @@ State
 
 Tasks
   tasks ID --file F                      replace task list (planning / replanning / classifying)
+  start ID TASK [--orchestrator]         route the task's role and mark it running; prints the Agent call's
+                                         subagent_type, model and effort (--orchestrator: you do it yourself)
   task ID TASK [--status S] [--result R] [--agent A] [--model M] [--effort E] [--blocked-reason R]
   next ID                                deterministic next action and schedulable tasks
   route ROLE [ID] [--task T]             agent, model alias and, with the workflow ID, the effort for its
@@ -54,6 +60,14 @@ Discovery and specification
   discovery-evidence ID                  GLOSSARY / ADR changes since the workflow base
   discovery-check ID                     discovery-summary.md completeness (also enforced on discovering -> specifying)
   spec-check ID                          spec completeness (also enforced on specifying -> planning)
+  run-validation ID (--set preReview|final | --kinds K,K) [--artifact PATH]... [--user-approved]
+                                         run the workflow's validation commands and record each result; a kind
+                                         that passed on the same working tree is reused, not run again; full
+                                         output goes to validation/<kind>-<n>.log (ADR-0026)
+  red-check ID --tests F,F [--task T]    does a regression test fail without the fix? Runs the recorded
+                                         test command on the files F in a scratch copy: with the change
+                                         (must pass), then with the other changed files at baseRef (must
+                                         fail). Records a "regression" result (ADR-0027)
   validation ID --kind K --status S [--command C] [--exit N] [--summary T] [--artifact PATH]...
                                          (omit --command only for skipped; --artifact, repeatable, records
                                          evidence files the command wrote, e.g. playwright-report)
@@ -169,9 +183,17 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const request = rf ? readFileSync(rf === "-" ? 0 : rf, "utf8").trim() : need(flags, "request");
         if (!request) throw new UsageError("empty request");
         const baseRef = typeof flags["base-ref"] === "string" ? flags["base-ref"] : gitHead(root);
-        const m = S.createWorkflow({ title, request, config, existingIds: store.listWorkflowIds(root), baseRef });
+        const m = S.createWorkflow({ title, request, config, existingIds: store.listWorkflowIds(root), baseRef, branch: gitBranch(root) });
+        const uncommitted = gitUncommitted(root);
         save(m);
-        out(m.id, { id: m.id, dir: store.workflowDir(root, m.id) });
+        // Briefs point to this file instead of repeating the request (written once, never edited: hooks guard it like the manifest).
+        store.writeTextAtomic(join(root, m.artifacts.request), `${request}\n`);
+        // On stderr: stdout stays the workflow ID alone.
+        if (uncommitted.length) {
+          const shown = uncommitted.slice(0, 5).join(", ");
+          stderr.write(`warning: ${uncommitted.length} tracked file(s) with uncommitted changes from before this workflow (${shown}${uncommitted.length > 5 ? ", …" : ""}); reviews read the diff against baseRef and will see them as part of it\n`);
+        }
+        out(m.id, { id: m.id, dir: store.workflowDir(root, m.id), branch: m.branch ?? null, uncommitted });
         return 0;
       }
       case "list": {
@@ -234,44 +256,54 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           out(list.sort().join("\n"), list.sort());
           return 0;
         }
-        const target = resolve(coreDir, `${name.replace(/\.md$/, "")}.md`);
-        if (!target.startsWith(coreDir + sep) || !existsSync(target)) throw new S.StateError(`no guide "${name}"; run fabwright-state guide to list them`);
-        stdout.write(readFileSync(target, "utf8"));
+        const targets = args.map((n) => {
+          const target = resolve(coreDir, `${n.replace(/\.md$/, "")}.md`);
+          if (!target.startsWith(coreDir + sep) || !existsSync(target)) throw new S.StateError(`no guide "${n}"; run fabwright-state guide to list them`);
+          return [n, target];
+        });
+        // One guide prints as is; several are separated by a header naming each.
+        if (targets.length === 1) stdout.write(readFileSync(targets[0][1], "utf8"));
+        else for (const [n, target] of targets) stdout.write(`\n===== guide ${n} =====\n\n${readFileSync(target, "utf8")}`);
         return 0;
       }
       case "route": {
         const role = args[0];
         if (!role) throw new UsageError("usage: route ROLE");
-        const r = config.roles[role];
-        if (!r) throw new S.StateError(`unknown role ${role}`);
-        if (r.enabled === false) throw new S.StateError(`role ${role} is disabled in config`);
-        const model = resolveModel(config, role);
         const wf = args[1];
         const taskId = flags.task;
         if (taskId === true) throw new UsageError("usage: route ROLE ID --task TASK");
         if (taskId && !wf) throw new UsageError("route --task needs the workflow ID: route ROLE ID --task TASK");
         const m0 = wf ? load(wf) : null;
-        const mode = m0?.mode ?? null;
         let priorAttempts = 0;
         if (taskId) {
           const t = m0.tasks.find((x) => x.id === taskId);
           if (!t) throw new S.StateError(`unknown task ${taskId}`);
           priorAttempts = t.attempts ?? 0;
         }
-        const baseEffort = resolveEffort(config, role, mode);
-        const effort = resolveEffort(config, role, mode, { priorAttempts });
-        const raised = effort !== baseEffort ? ` (raised from ${baseEffort}: attempt ${priorAttempts + 1})` : "";
-        out(
-          `agent ${r.agent}  model ${model ?? "(agent default: omit the model parameter)"}  effort ${effort ?? "(agent default: omit the effort parameter)"}${raised}`,
-          { role, agent: r.agent, kind: r.kind, model, mode, effort, baseEffort },
-        );
+        const { priorAttempts: _, ...r } = routeFor(config, role, m0?.mode ?? null, priorAttempts);
+        out(routeLine({ ...r, priorAttempts }), r);
+        return 0;
+      }
+      case "start": {
+        const taskId = args[1];
+        if (!taskId) throw new UsageError("usage: start ID TASK [--orchestrator]");
+        const m0 = load(requireId());
+        const t0 = m0.tasks.find((x) => x.id === taskId);
+        if (!t0) throw new S.StateError(`unknown task ${taskId}`);
+        const self = flags.orchestrator === true;
+        const r = self ? null : routeFor(config, t0.role, m0.mode, t0.attempts ?? 0);
+        const patch = self ? { status: "running", agent: "orchestrator", model: null, effort: null } : { status: "running", agent: r.agent, model: r.model ?? null, effort: r.effort ?? null };
+        const m = save(S.updateTask(m0, taskId, patch, config));
+        const t = m.tasks.find((x) => x.id === taskId);
+        const how = self ? "you implement it (agent orchestrator)" : `Agent call: ${routeLine(r)}`;
+        out(`${taskId} running (attempt ${t.attempts}): ${how}`, { task: t, route: r });
         return 0;
       }
       case "plan-review": {
         const m0 = load(requireId());
         if (m0.status !== "planning") throw new S.StateError(`plan reviews happen while planning (current: ${m0.status})`);
         const report = readInput(need(flags, "file"));
-        const errors = checkReviewReport(report);
+        const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks), taskIds: m0.tasks.map((t) => t.id) });
         if (report.kind !== "architecture") errors.push({ path: "$.kind", message: "plan review must be kind architecture" });
         if (errors.length) throw new S.StateError("plan review rejected", errors);
         const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/plan-review.json`;
@@ -323,9 +355,15 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           const r = specCheck(root, m0);
           if (!r.ok) throw new S.StateError("spec completeness check failed", r.errors.map((message) => ({ path: "spec", message })));
         }
-        const m = S.transition(m0, to, { reason: need(flags, "reason"), mode: flags.mode, userApproved: flags["user-approved"] === true }, config);
+        // The report's content is checked on completion (it must name every unresolved issue).
+        const reportPath = to === "completed" && m0.artifacts.finalReport ? join(root, m0.artifacts.finalReport) : null;
+        const reportText = reportPath ? (existsSync(reportPath) ? readFileSync(reportPath, "utf8") : null) : undefined;
+        const m = S.transition(m0, to, { reason: need(flags, "reason"), mode: flags.mode, userApproved: flags["user-approved"] === true, reportText }, config);
         save(m);
-        out(S.summary(m), { manifest: m, next: S.nextAction(m, config) });
+        const branch = to === "completed" ? gitBranch(root) : undefined;
+        const moved = m.branch && branch && branch !== m.branch;
+        const nextX = S.nextAction(m, config);
+        out(`${S.summary(m)}${moved ? `\nnote: the checkout is on ${branch}; the workflow started on ${m.branch}. Tell the user` : ""}\nnext: ${nextX.action} — ${nextX.detail}`, { manifest: m, next: nextX });
         return 0;
       }
       case "block": {
@@ -355,7 +393,11 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const planErrors = S.validatePlan(m, config, { requirementIds });
         if (planErrors.length) throw new S.StateError("plan invalid", planErrors);
         save(m);
-        out(`${m.tasks.length} task(s) recorded`, { tasks: m.tasks });
+        const dirExists = (dir) => existsSync(join(root, dir)) || gitHasTree(root, m.baseRef, dir);
+        const warnings = m.tasks.flatMap((t) => scopeWarnings(t.scope.files, dirExists).map((w) => ({ task: t.id, ...w })));
+        // On stderr, so stdout stays the plain confirmation.
+        for (const w of warnings) stderr.write(`warning: ${w.task} scope "${w.pattern}": ${w.message}\n`);
+        out(`${m.tasks.length} task(s) recorded`, { tasks: m.tasks, warnings });
         return 0;
       }
       case "task": {
@@ -370,7 +412,8 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const t = m.tasks.find((x) => x.id === taskId);
         const reopened = m.tasks.filter((x) => x.reopenedBy === taskId && m0.tasks.find((y) => y.id === x.id).status === "completed").map((x) => x.id);
         const note = reopened.length ? `\nreopened dependants: ${reopened.join(", ")} (they depend on ${taskId}; run them again after it)` : "";
-        out(`${taskId} ${t.status} (attempt ${t.attempts ?? 0})${note}`, { task: t, reopened, next: S.nextAction(m, config) });
+        const nextT = S.nextAction(m, config);
+        out(`${taskId} ${t.status} (attempt ${t.attempts ?? 0})${note}\nnext: ${nextT.action} — ${nextT.detail}`, { task: t, reopened, next: nextT });
         return 0;
       }
       case "next": {
@@ -392,17 +435,20 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/reports/${taskId}-${report.attempt}.json`;
         store.writeJsonAtomic(join(root, rel), report);
         const m = save(S.updateTask(m0, taskId, { report: rel }, config));
-        out(`stored ${rel}`, { path: rel, next: S.nextAction(m, config) });
+        const nextR = S.nextAction(m, config);
+        out(`stored ${rel}\nnext: ${nextR.action} — ${nextR.detail}`, { path: rel, next: nextR });
         return 0;
       }
       case "review": {
         const m0 = load(requireId());
         const report = readInput(need(flags, "file"));
-        const errors = checkReviewReport(report);
+        const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks), taskIds: m0.tasks.map((t) => t.id) });
         if (!errors.length) errors.push(...S.reviewIndependenceErrors(m0, report));
         if (errors.length) throw new S.StateError("review report rejected", errors);
         const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/reviews/${report.attempt}-${report.kind}.json`;
         const entry = { attempt: report.attempt, kind: report.kind, reviewer: report.reviewer, outcome: report.outcome, independent: report.independence.independent, report: rel };
+        const polish = S.polishableFindings(m0, report, config);
+        if (polish.length) entry.polish = polish;
         const m = S.addReview(m0, entry);
         store.writeJsonAtomic(join(root, rel), report);
         save(m);
@@ -419,10 +465,123 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         if (missing.length) throw new S.StateError("verifier run rejected", missing.map((p) => ({ path: "$", message: `${p}: no such file` })));
         const m = save(S.addVerification(m0, run));
         const rec = m.verification.at(-1);
+        const early = S.outputKindsSinceIntegrating(m0);
+        if (early.length) stderr.write(`warning: ${early.join(" and ")} ran before ${rec.id} in integrating; if the app at verification.baseUrl is served from this checkout, that replaced the dev server's output (404 for scripts, a page that never hydrates). Run them after the verifier.\n`);
         const counts = ["observed", "not_observed", "not_verifiable"].map((s) => `${rec.outcomes.filter((o) => o.status === s).length} ${s}`).join(", ");
         const issues = rec.outcomes.filter((o) => o.issue).map((o) => o.issue);
         const next = S.nextAction(m, config);
         out(`recorded ${rec.id}: ${rec.status} (${counts})${issues.length ? `; opened ${issues.join(", ")}` : ""}\nnext: ${next.action} — ${next.detail}`, { run: rec, next });
+        return 0;
+      }
+      case "run-validation": {
+        let m = load(requireId());
+        const userApproved = flags["user-approved"] === true;
+        // A workflow created before ADR-0026 has no recorded commands: record the current ones now, as the orchestrator used them before.
+        if (!m.validationCommands) {
+          m = save(S.setValidationCommands(m, V.snapshotCommands(config), config.validation.env ?? {}));
+          stderr.write("note: this workflow started before run-validation; it now records the current validation.commands and runs only those\n");
+        }
+        const drift = V.commandDrift(m.validationCommands, config, m.validationEnv);
+        if (drift.length) {
+          if (!userApproved) throw new S.StateError(`validation.commands or validation.env changed since the workflow started (${drift.join(", ")}); run-validation runs only what was recorded then. If the user made this change, repeat with --user-approved to adopt the current configuration`);
+          m = save(S.setValidationCommands(m, V.snapshotCommands(config), config.validation.env ?? {}));
+        }
+        const commands = m.validationCommands;
+        // Which kinds: an explicit list, or a set from the config, in the verifier's order (ADR-0023 amendment).
+        let kinds;
+        let waiting = [];
+        if (typeof flags.kinds === "string") kinds = flags.kinds.split(",").map((k) => k.trim()).filter(Boolean);
+        else if (flags.set === "preReview") kinds = [...(config.validation.preReview ?? [])];
+        else if (flags.set === "final") {
+          const vs = S.verificationStatus(m, config);
+          const order = S.finalValidationOrder(config, vs.required);
+          kinds = vs.required && !vs.current ? order.beforeVerifier : [...order.beforeVerifier, ...order.afterVerifier];
+          if (vs.required && !vs.current) waiting = order.afterVerifier;
+        } else throw new UsageError("run-validation needs --set preReview|final or --kinds K,K");
+        const known = new Set(["format", "lint", "typecheck", "test", "build", "e2e", "security"]);
+        const unknown = kinds.filter((k) => !known.has(k));
+        if (unknown.length) throw new UsageError(`unknown validation kind(s) ${unknown.join(", ")}`);
+        // The andon rules apply here too: these commands do not pass through the Bash hook.
+        for (const k of kinds) {
+          const verdict = commands[k] ? guardCommand(commands[k], config, { root }) : null;
+          if (verdict) throw new S.StateError(`validation.commands.${k} is denied by the Fabwright andon (${verdict.reason}); run-validation will not run it`);
+        }
+        if (flags.artifact && !kinds.includes("e2e")) throw new UsageError("--artifact records e2e evidence; this run has no e2e kind");
+        const envOf = (kind) => m.validationEnv?.[kind] ?? {};
+        const tree0 = V.treeFingerprint(root);
+        const plan = V.planValidationRun({ kinds, commands, latest: V.latestByKind(m.validation), treeHash: (kind) => V.kindHash(tree0, envOf(kind)) });
+        const lines = [];
+        const results = [];
+        for (const step of plan) {
+          if (step.action === "not_configured") {
+            const last = V.latestByKind(m.validation)[step.kind];
+            if (!(last && last.status === "skipped" && last.command === `${step.kind}: not configured`)) {
+              m = save(S.addValidation(m, { kind: step.kind, command: `${step.kind}: not configured`, status: "skipped" }));
+            }
+            lines.push(`${step.kind}: skipped (not configured)`);
+            results.push({ kind: step.kind, status: "skipped" });
+            continue;
+          }
+          if (step.action === "reuse") {
+            lines.push(`${step.kind}: passed on this same working tree at ${step.at}; not run again`);
+            results.push({ kind: step.kind, status: "passed", reused: true });
+            continue;
+          }
+          const before = V.treeFingerprint(root);
+          const startedAt = Date.now() - 1000;
+          // Placeholder variables the user declared for this kind (validation.env), never read from .env files.
+          const env = envOf(step.kind);
+          const r = V.runShell(step.command, { root, timeoutSeconds: config.validation.timeoutSeconds ?? 600, env });
+          const after = V.treeFingerprint(root);
+          const status = r.exitCode === 0 && !r.timedOut ? "passed" : "failed";
+          const log = `${store.FABWRIGHT_DIR}/workflows/${m.id}/validation/${step.kind}-${m.validation.length + 1}.log`;
+          store.writeTextAtomic(join(root, log), `$ ${step.command}\n${r.output}\n`);
+          const secs = Math.round(r.durationMs / 1000);
+          const withEnv = Object.keys(env).length ? ` with validation.env (${Object.keys(env).join(", ")})` : "";
+          const summary = `${r.timedOut ? `timed out after ${config.validation.timeoutSeconds ?? 600}s` : `exit ${r.exitCode} in ${secs}s`}${withEnv}`;
+          const result = { kind: step.kind, command: step.command, status, exitCode: r.exitCode, summary, durationMs: r.durationMs, log };
+          // A command that changed the working tree did not run on the tree that is there now: never reuse it.
+          if (before && before === after) result.treeHash = V.kindHash(after, env);
+          // Evidence exists only once the suite ran: the paths given, and the usual report folders it wrote.
+          if (step.kind === "e2e") {
+            const found = V.freshEvidence(root, startedAt).filter((p) => !isProtected(p, config));
+            const given = flags.artifact ? evidencePaths(root, flags.artifact, config) : [];
+            const all = [...new Set([...given, ...found])];
+            if (all.length) result.artifacts = all;
+          }
+          m = save(S.addValidation(m, result));
+          const changed = before !== after ? "; it changed files in the working tree" : "";
+          const evidence = result.artifacts ? `; evidence to cite: ${result.artifacts.join(", ")}` : "";
+          lines.push(`${step.kind}: ${status} (${summary})${changed}${evidence}; log ${log}${status === "failed" ? `\n  last lines:\n${V.tail(r.output).replace(/^/gm, "    ")}` : ""}`);
+          results.push({ kind: step.kind, status, exitCode: r.exitCode, log, changedTree: before !== after });
+        }
+        if (waiting.length) lines.push(`${waiting.join(", ")}: not run yet; they run after the verifier`);
+        const nextV = S.nextAction(m, config);
+        out(`${lines.join("\n")}\nnext: ${nextV.action} — ${nextV.detail}`, { results, waiting, next: nextV });
+        return 0;
+      }
+      case "red-check": {
+        const m0 = load(requireId());
+        if (!m0.baseRef) throw new S.StateError("the workflow has no baseRef to compare with");
+        const command = (m0.validationCommands ?? V.snapshotCommands(config)).test;
+        if (!command) throw new S.StateError("no test command recorded for this workflow (validation.commands.test); red-check needs one");
+        const verdict0 = guardCommand(command, config, { root });
+        if (verdict0) throw new S.StateError(`validation.commands.test is denied by the Fabwright andon (${verdict0.reason})`);
+        const tests = String(need(flags, "tests")).split(",").map((p) => p.trim()).filter(Boolean).map((p) => store.repoRelative(root, p));
+        for (const p of tests) {
+          if (isProtected(p, config)) throw new UsageError(`--tests ${p}: matches security.protectedPaths`);
+          if (!existsSync(join(root, p))) throw new UsageError(`--tests ${p}: no such file`);
+        }
+        const taskId = typeof flags.task === "string" ? flags.task : null;
+        if (taskId && !m0.tasks.some((t) => t.id === taskId)) throw new S.StateError(`unknown task ${taskId}`);
+        const r = redCheck({ root, baseRef: m0.baseRef, tests, command, timeoutSeconds: config.validation.timeoutSeconds ?? 600, isProtected: (p) => isProtected(p, config) });
+        const log = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/validation/regression-${m0.validation.length + 1}.log`;
+        store.writeTextAtomic(join(root, log), `$ ${r.command}\n\n## With the change (must pass): exit ${r.control.exitCode}${r.control.timedOut ? " (timed out)" : ""}\n${r.control.output}\n\n## Without the fix (must fail): exit ${r.red.exitCode}${r.red.timedOut ? " (timed out)" : ""}\nRestored to baseRef: ${r.restored.join(", ") || "none"}\n${r.red.output}\n`);
+        const result = { kind: "regression", command: `red-check${taskId ? ` ${taskId}` : ""}: ${r.command}`, status: r.verdict.status, exitCode: r.red.exitCode, summary: r.verdict.summary, durationMs: r.control.durationMs + r.red.durationMs, log };
+        const m = save(S.addValidation(m0, result));
+        const shown = r.verdict.status === "passed" ? r.red.output : r.verdict.status === "failed" && r.red.exitCode === 0 ? "" : r.verdict.status === "not_run" ? r.control.output : r.red.output;
+        const nextC = S.nextAction(m, config);
+        out(`regression: ${r.verdict.status}: ${r.verdict.summary}; log ${log}${shown ? `\n  last lines:\n${V.tail(shown).replace(/^/gm, "    ")}` : ""}\nnext: ${nextC.action} — ${nextC.detail}`, { result, restored: r.restored, linked: r.linked, next: nextC });
         return 0;
       }
       case "validation": {
@@ -539,6 +698,22 @@ function handleError(e, flags, stdout, stderr) {
  * repository-relative POSIX form. Each must exist inside the repository and
  * stay clear of security.protectedPaths. Files are recorded, never read.
  */
+/** Agent, model alias and effort for a role in a mode; one level more after prior attempts. */
+function routeFor(config, role, mode, priorAttempts = 0) {
+  const r = config.roles[role];
+  if (!r) throw new S.StateError(`unknown role ${role}`);
+  if (r.enabled === false) throw new S.StateError(`role ${role} is disabled in config`);
+  const model = resolveModel(config, role);
+  const baseEffort = resolveEffort(config, role, mode);
+  const effort = resolveEffort(config, role, mode, { priorAttempts });
+  return { role, agent: r.agent, kind: r.kind, model, mode, effort, baseEffort, priorAttempts };
+}
+
+function routeLine(r) {
+  const raised = r.effort !== r.baseEffort ? ` (raised from ${r.baseEffort}: attempt ${r.priorAttempts + 1})` : "";
+  return `agent ${r.agent}  model ${r.model ?? "(agent default: omit the model parameter)"}  effort ${r.effort ?? "(agent default: omit the effort parameter)"}${raised}`;
+}
+
 function evidencePaths(root, values, config) {
   const paths = [];
   for (const value of values) {
@@ -583,6 +758,40 @@ function gitHead(root) {
     return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return undefined; // not a git repo, or no commits yet
+  }
+}
+
+/** Whether `dir` is a folder in commit `ref` (false outside git or without a ref). */
+function gitHasTree(root, ref, dir) {
+  if (!ref) return false;
+  try {
+    execFileSync("git", ["cat-file", "-e", `${ref}:${dir}`], { cwd: root, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Current branch, or undefined outside git or on a detached HEAD. */
+function gitBranch(root) {
+  try {
+    return execFileSync("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Tracked files with uncommitted changes, without Fabwright's own .fabwright/.
+ * Untracked files are left out: most checkouts have some, and they are not in
+ * the `git diff` that reviews read.
+ */
+function gitUncommitted(root) {
+  try {
+    return execFileSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+      .split("\n").filter(Boolean).map((l) => l.slice(3)).filter((p) => !/(^|\/)\.fabwright\//.test(p));
+  } catch {
+    return [];
   }
 }
 

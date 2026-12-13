@@ -1,0 +1,6 @@
+import { DEFAULT_SERVINGS } from "../constants.js";
+
+// Scales an ingredient quantity from a recipe's servings to the wanted servings.
+export function scaleQuantity(quantity, servings = DEFAULT_SERVINGS, wanted = DEFAULT_SERVINGS) {
+  return (quantity * wanted) / servings;
+}

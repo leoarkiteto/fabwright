@@ -1,0 +1,6 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mealLabel } from "../src/meals.js";
+import { shoppingList } from "../src/planner.js";
+test("label is the title", () => assert.equal(mealLabel({ id: "101", title: "Dhal" }), "Dhal"));
+test("shopping list joins ingredients", () => assert.deepEqual(shoppingList([{ id: "101", ingredients: ["lentils"] }]), ["lentils"]));

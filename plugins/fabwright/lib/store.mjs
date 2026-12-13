@@ -47,11 +47,15 @@ export const workflowsDir = (root) => join(root, FABWRIGHT_DIR, "workflows");
 export const workflowDir = (root, id) => join(workflowsDir(root), id);
 export const manifestPath = (root, id) => join(workflowDir(root, id), "manifest.json");
 
-export function writeJsonAtomic(path, value) {
+export function writeTextAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
+  writeFileSync(tmp, text);
   renameSync(tmp, path);
+}
+
+export function writeJsonAtomic(path, value) {
+  writeTextAtomic(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 export function readJson(path) {

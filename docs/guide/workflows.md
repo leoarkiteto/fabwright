@@ -85,6 +85,7 @@ flowchart TD
     RV --> CR["code-reviewer (always)<br/>+ architecture-reviewer (on risk)"]
     CR --> D{"Decision"}
     D -- "NEEDS_CHANGES,<br/>rounds left" --> E
+    D -- "APPROVED, with findings<br/>worth fixing (once)" --> E
     D -- "round limit reached,<br/>or BLOCKED" --> U3[/"⏸ Escalation: accept the risk,<br/>replan, or stop"/]
     D -- "APPROVED<br/>(with or without warnings)" --> FU["Record non-required findings<br/>as open issues"]
     FU --> IN(["integrating"])
@@ -96,7 +97,10 @@ flowchart TD
 
 - Execution and review are detailed in §5.
 - The round limit is `review.maxIterations`, 3 by default.
+- An approved change can go back once to fix non-required findings, so that you do not need a second workflow for them. `review.fixNonRequired` controls it ([configuration](configuration.md)).
 - An acceptance criterion that is not met blocks completion unless you accept it.
+- **A bug fix's regression test is proven before the review.** `fabwright-state red-check` runs it in a scratch copy of the base commit, with the change (it must pass) and without it (it must fail). Your checkout is not touched. A test that passes without the fix blocks completion.
+- **In `integrating`, the order is:** final validation except `build` and `e2e` → the verifier, when the plan has criteria for it → `build` and `e2e` → the final report. A check that already passed on the same code is not run again.
 
 ## 4. FULL-SPEC
 
@@ -159,6 +163,8 @@ flowchart TD
     CHK -- yes --> SUB["fabwright-state review<br/>prints the decision"]
     SUB -- rework --> RW["Tasks with required findings<br/>back to pending, with their<br/>completed dependants"]
     RW --> N
+    SUB -- polish --> PO["Tasks with the selected<br/>non-required findings back to pending,<br/>with their completed dependants (once)"]
+    PO --> N
     SUB -- integrate --> IN(["integrating"])
     SUB -- escalate --> ESC[/"⏸ Escalation"/]
 ```
@@ -168,6 +174,7 @@ flowchart TD
 - A failed task is retried up to `execution.maxTaskAttempts` times, 2 by default. After that its dependants are blocked and `next` asks for a replan.
 - Rework reopens a task's completed dependants too (for example the QA task that tested it). They run again after it, and their brief says what changed (ADR-0019).
 - A worker that hits a "Fabwright andon" denial stops and reports `blocked`. It never works around the denial.
+- A review report is rejected and sent back once when it breaks a rule `fabwright-state` checks. One such rule: a missing test for a criterion of the workflow is at least `medium` and must name the task and the test to add, so the extra round can fix it (ADR-0028).
 
 ## 6. Status model
 
@@ -185,9 +192,10 @@ stateDiagram-v2
     executing --> reviewing
     executing --> integrating
     executing --> replanning
-    reviewing --> executing: rework
+    reviewing --> executing: rework or polish
     reviewing --> replanning
     reviewing --> integrating
+    replanning --> discovering: escalated to FULL-SPEC
     replanning --> planning
     replanning --> executing
     integrating --> executing
@@ -202,6 +210,7 @@ stateDiagram-v2
 [Interactive version](../diagrams/workflow-states.en.html)
 
 - Every open status can also move to `failed` or `cancelled`. Those edges are left out of the diagram for readability.
+- A FULL-SPEC workflow cannot reach `planning` or `executing` before discovery and specification, even when it escalates from another mode.
 - `failed` means the work could not be done. It can be resumed into `replanning` with your approval.
 - `cancelled` means you abandoned the workflow. It needs `--user-approved` and is final.
 - `completed` is final. Follow-ups start a new workflow: see [usage](usage.md#after-completion-follow-ups).

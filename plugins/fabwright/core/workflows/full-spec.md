@@ -28,22 +28,22 @@ Follow `fabwright-state guide workflows/specification`. Choose a provider (Spec 
 
 - If the approach depends on an external framework or library whose current documentation matters, research it first: `fabwright-state guide workflows/research`.
 - If the request cites a Figma link or an image of the UI, read it first: `fabwright-state guide workflows/design`.
-- Write `plan.md` from `fabwright-state guide templates/plan`. With Spec Kit, extend the `plan.md` you started in specification and keep its supplements and mapping sections. Define interfaces and contracts **before** the tasks that use them, so that parallel tasks have a stable contract.
-- Decompose the plan (`fabwright-state guide workflows/decomposition`). Every `FR` must be referenced by at least one task.
-- **Plan review:** follow "Plan review" in `fabwright-state guide workflows/review` (`fabwright-state plan-review`). Resolve required findings before asking for approval.
-- Get the user's approval of the plan, showing its `## Diagrams` section if it has one, then `transition executing --reason "plan approved by user"`.
+- Load `fabwright-state guide templates/plan workflows/decomposition workflows/review` in one call. Write `plan.md` from the template. With Spec Kit, extend the `plan.md` you started in specification and keep its supplements and mapping sections. Define interfaces and contracts **before** the tasks that use them, so that parallel tasks have a stable contract.
+- Decompose the plan (`workflows/decomposition`). Every `FR` must be referenced by at least one task.
+- **Plan review:** follow "Plan review" in `workflows/review` (`fabwright-state plan-review`). Resolve required findings before asking for approval.
+- Get the user's approval of the plan, showing its `## Diagrams` section if it has one (if it has verifier criteria, ask in the same message for what they need: the URL when `verification.baseUrl` is not set, and how the verifier's browser gets a session for a signed-in page; `workflows/verification`, "No `baseUrl` yet" and "Signed-in pages"), then `transition executing --reason "plan approved by user"`.
 
 ## 5. Execute
 
-Follow `fabwright-state guide workflows/execution`.
+Follow `fabwright-state guide workflows/execution templates/worker-brief`.
 
 ## 6. Review
 
-Follow `fabwright-state guide workflows/review`. Code review and architecture review are both required in FULL-SPEC.
+Follow `workflows/review` (loaded with the plan), with `fabwright-state guide templates/review-brief`. Code review and architecture review are both required in FULL-SPEC.
 
 ## 7. Integrate and validate against the spec
 
-- `transition integrating`. Run `validation.final` and record the results, with `--artifact` for evidence files (QUICK step 6). When `next` says `verify`, follow `fabwright-state guide workflows/verification`.
+- `transition integrating`. Run `fabwright-state run-validation <id> --set final`, with `--artifact` for e2e evidence files (QUICK step 6). When `next` says `verify`, follow `fabwright-state guide workflows/verification`.
 - Walk every `FR`, `NFR`, `AC` and `SC` in the spec and mark it met, partial or not_met, with evidence, in the final report. Unmet items become issues and need the user's decision.
 - Failures that predate the workflow, and issues fixed during it, are handled as in QUICK step 6 (`fabwright-state guide workflows/quick`).
-- Write the final report and `transition completed`. If the plan has diagrams, fill the report's "As built" section by comparing them with the final code.
+- Write the final report and `transition completed`.

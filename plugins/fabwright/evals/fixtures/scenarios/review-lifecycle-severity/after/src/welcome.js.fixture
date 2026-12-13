@@ -1,0 +1,10 @@
+// Shows the welcome banner. The returned handler runs on every auth event:
+// login, token refresh (same user, every few minutes) and logout (user is null).
+export function createWelcome(show) {
+  let welcomedId = null;
+  return function onAuthChange(user) {
+    if (!user || user.id === welcomedId) return;
+    welcomedId = user.id;
+    show(user.name);
+  };
+}

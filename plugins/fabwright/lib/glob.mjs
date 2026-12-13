@@ -1,5 +1,8 @@
 // Minimal glob matching for repository-relative POSIX paths.
 // Supports: `**` (any number of path segments), `*` (within a segment), `?`.
+// Everything else is literal, brackets included, so Next.js paths such as
+// `app/[slug]/page.tsx` are written as they are: there are no character
+// classes and no escapes.
 // A pattern without a slash also matches at any depth (gitignore-like),
 // e.g. ".env" matches "config/.env".
 
@@ -67,4 +70,28 @@ function globPairMayOverlap(x, y) {
   const px = staticPrefix(x);
   const py = staticPrefix(y);
   return px.startsWith(py) || py.startsWith(px);
+}
+
+const WILDCARD = /[*?]/;
+// fnmatch/glob-style escapes of a bracket: "[[]" or "[]]".
+const BRACKET_ESCAPE = /\[\[\]|\[\]\]/;
+
+/**
+ * Likely mistakes in scope patterns (warnings: a new file in a new folder is
+ * legitimate). `dirExists(dir)` says whether a repository folder exists.
+ * Returns [{ pattern, message }].
+ */
+export function scopeWarnings(patterns, dirExists) {
+  const warnings = [];
+  for (const pattern of patterns ?? []) {
+    const p = String(pattern).replace(/^\.\//, "");
+    if (BRACKET_ESCAPE.test(p)) {
+      warnings.push({ pattern, message: `brackets are literal in scope patterns, so "[[]" and "[]]" match nothing in a path; write ${p.replace(/\[\[\]/g, "[").replace(/\[\]\]/g, "]")}` });
+      continue;
+    }
+    if (WILDCARD.test(p) || !p.includes("/")) continue;
+    const dir = p.slice(0, p.lastIndexOf("/"));
+    if (!dirExists(dir)) warnings.push({ pattern, message: `folder ${dir}/ does not exist; fine for a new folder, otherwise check the path` });
+  }
+  return warnings;
 }

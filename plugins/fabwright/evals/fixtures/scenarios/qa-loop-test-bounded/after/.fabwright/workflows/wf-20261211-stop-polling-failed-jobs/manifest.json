@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "id": "wf-20261211-stop-polling-failed-jobs",
+  "title": "Stop polling failed jobs",
+  "request": "Bug: waitForJob in src/jobs.js never returns when the job fails; it keeps polling for ever. Fix it and add a regression test.",
+  "mode": "standard",
+  "status": "executing",
+  "blockedOn": null,
+  "createdAt": "2026-12-11T13:22:43.481Z",
+  "updatedAt": "2026-12-11T13:22:43.926Z",
+  "providers": {
+    "discovery": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    },
+    "specification": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    }
+  },
+  "tasks": [
+    {
+      "attempts": 1,
+      "failures": 0,
+      "id": "T1",
+      "title": "Stop polling when the job fails",
+      "role": "backend-worker",
+      "dependsOn": [],
+      "status": "completed",
+      "scope": {
+        "files": [
+          "src/jobs.js"
+        ]
+      },
+      "acceptanceCriteria": [
+        "waitForJob resolves with \"failed\" when the job fails, and stops polling"
+      ],
+      "assignment": {
+        "agent": "fabwright:backend-worker",
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "implementedBy": [
+        "fabwright:backend-worker"
+      ],
+      "reports": [
+        ".fabwright/workflows/wf-20261211-stop-polling-failed-jobs/reports/T1-1.json"
+      ],
+      "result": "waitForJob also returns on failed"
+    },
+    {
+      "attempts": 0,
+      "failures": 0,
+      "id": "T2",
+      "title": "Regression test for waitForJob on a failed job",
+      "role": "qa-worker",
+      "dependsOn": [
+        "T1"
+      ],
+      "status": "pending",
+      "scope": {
+        "files": [
+          "test/jobs.test.js"
+        ],
+        "readOnly": [
+          "src/jobs.js"
+        ]
+      },
+      "acceptanceCriteria": [
+        "test/jobs.test.js has a regression test for a job that fails",
+        "the test fails on the code before T1",
+        "node --test passes"
+      ]
+    }
+  ],
+  "review": {
+    "attempts": 0,
+    "maxIterations": 3,
+    "history": []
+  },
+  "validation": [],
+  "issues": [],
+  "artifacts": {
+    "plan": ".fabwright/workflows/wf-20261211-stop-polling-failed-jobs/plan.md"
+  },
+  "history": [
+    {
+      "at": "2026-12-11T13:22:43.481Z",
+      "to": "classifying",
+      "reason": "workflow created"
+    },
+    {
+      "at": "2026-12-11T13:22:43.574Z",
+      "from": "classifying",
+      "to": "planning",
+      "reason": "classified STANDARD"
+    },
+    {
+      "at": "2026-12-11T13:22:43.713Z",
+      "from": "planning",
+      "to": "executing",
+      "reason": "plan approved by user"
+    }
+  ],
+  "baseRef": "__BASE_REF__",
+  "classification": {
+    "mode": "standard",
+    "suggestedMode": "standard",
+    "scores": {
+      "scope": 1,
+      "complexity": 1,
+      "architecturalImpact": 0,
+      "components": 0,
+      "dependencies": 0,
+      "risk": 1,
+      "uncertainty": 0,
+      "testing": 1,
+      "codebaseFamiliarity": 0,
+      "regressionRisk": 1
+    },
+    "total": 5,
+    "confidence": "high",
+    "discoveryJustified": false,
+    "rationale": "One function, with a regression test.",
+    "evidence": [
+      "src/jobs.js: waitForJob"
+    ]
+  }
+}

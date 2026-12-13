@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "validation": { "commands": { "test": "node --test" } } }

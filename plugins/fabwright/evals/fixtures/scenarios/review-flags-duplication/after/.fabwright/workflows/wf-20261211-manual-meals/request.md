@@ -1,0 +1,1 @@
+Let users add manual meals, typed in by the user instead of coming from the CMS. A manual meal has an id that starts with "manual-". Its label shows "(manual)" after the title, and the shopping list skips manual meals. Cover it with tests.

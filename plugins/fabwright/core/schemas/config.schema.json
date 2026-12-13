@@ -156,6 +156,10 @@
         },
         "requireIndependentReviewer": {
           "type": "boolean"
+        },
+        "fixNonRequired": {
+          "description": "Which non-required findings of an approved review are fixed in one extra round before integrating (ADR-0024). never: none, they become follow-up issues. with_suggested_change: medium or worse, with a suggestedChange. always: low or worse.",
+          "enum": ["never", "with_suggested_change", "always"]
         }
       }
     },
@@ -289,6 +293,16 @@
           "type": "integer",
           "minimum": 10,
           "maximum": 3600
+        },
+        "env": {
+          "description": "Placeholder environment variables per validation kind, set by run-validation (for example the dummy values CI uses for a build). Never real secrets: the values are in the config and the manifest. Fabwright never reads .env files.",
+          "type": "object",
+          "propertyNames": { "enum": ["format", "lint", "typecheck", "test", "build", "e2e", "security"] },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+            "additionalProperties": { "type": "string" }
+          }
         }
       }
     },
@@ -314,6 +328,13 @@
           "type": "integer",
           "minimum": 5,
           "maximum": 200
+        },
+        "secretNames": {
+          "description": "Names of secrets in the Playwright MCP server's --secrets file, e.g. \"TEST_USER_PASSWORD\". The verifier types a name into a sign-in field and the server fills in the value (ADR-0029); the values never appear here.",
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" }
         }
       }
     },

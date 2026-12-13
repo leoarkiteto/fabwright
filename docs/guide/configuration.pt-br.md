@@ -30,6 +30,17 @@ Confira com `fabwright-state config`. **Uma config inválida nunca é aplicada p
 }
 ```
 
+**Variáveis de placeholder para uma verificação (`validation.env`).** Um build que precisa de variáveis de ambiente falha num checkout sem o seu arquivo de env não versionado, enquanto o CI passa com valores fictícios. O Fabwright nunca lê arquivos `.env`. Para ter o comportamento do CI, declare os mesmos placeholders por tipo; o `run-validation` os define só para aquele comando, e o relatório final diz que a verificação rodou com eles.
+
+```json
+"validation": {
+  "commands": { "build": "yarn --cwd client build" },
+  "env": { "build": { "NEXT_PUBLIC_SUPABASE_ENDPOINT": "https://placeholder.supabase.co" } }
+}
+```
+
+Use só placeholders: os valores ficam guardados no config e no manifest de cada workflow. Eles têm precedência sobre os arquivos de env do próprio app naquele comando (no Next.js, as variáveis do processo vencem o `.env.local`). Um workflow mantém os valores com que começou; uma mudança no meio dele precisa da sua aprovação.
+
 **Scanners de segurança.** `security` roda os seus scanners: auditoria de dependências, SAST, varredura de segredos. O Fabwright nunca escolhe um scanner por você, e o `init` só propõe um a partir de um script `security` no `package.json` ou de um alvo do Makefile. O comando precisa sair com código diferente de zero quando encontra algo. Ele está no `final` por padrão, então uma falha bloqueia a conclusão até você aceitar o risco. Acrescente-o ao `preReview` para os revisores receberem a saída dele. Exemplos completos para React + Go e GoTTH: [Scanners de segurança por stack](#scanners-de-segurança-por-stack).
 
 ```json
@@ -84,9 +95,16 @@ O próprio orquestrador roda no effort da sua sessão (`/effort`). A variável d
   "maxIterations": 3,
   "code": { "quick": "on_risk", "standard": "always", "full_spec": "always" },
   "architecture": { "quick": "never", "standard": "on_risk", "full_spec": "always" },
-  "requireIndependentReviewer": true
+  "requireIndependentReviewer": true,
+  "fixNonRequired": "with_suggested_change"
 }
 ```
+
+`fixNonRequired` decide o que acontece quando uma revisão aprova a mudança, mas ainda lista achados. Os selecionados são corrigidos em uma rodada extra, no máximo uma vez por workflow e dentro de `maxIterations`; os demais viram issues de follow-up ([ADR-0024](../adr/0024-fix-non-required-findings-in-one-extra-round.md)).
+
+- `with_suggested_change` (padrão): achados de severidade `medium` ou pior para os quais o revisor escreveu uma mudança concreta.
+- `always`: achados de severidade `low` ou pior.
+- `never`: nenhum. É a opção mais barata: a rodada extra executa de novo as tasks afetadas e a revisão.
 
 **Execução.**
 
@@ -309,14 +327,14 @@ Ele não substitui testes. Um critério que um teste consegue verificar ganha um
 
 ### Quem decide
 
-Você não pede. O orquestrador decide durante o planejamento e marca um critério `verified by verifier: <caminho inicial>; <passos>; expect <estado>` só quando todas estas condições valem:
+Você não pede. O orquestrador decide durante o planejamento e marca um critério `verified by verifier: <caminho inicial>; <passos>; expect <estado>` quando todas estas condições valem:
 
 - a role `verifier` está ligada (ela vem ligada por padrão);
 - a sessão dele tem as ferramentas de navegador do Playwright MCP;
 - o critério é sobre o que um usuário vê ou faz numa página web;
-- nenhum teste consegue verificá-lo.
+- nenhum teste unitário, de componente ou e2e do plano o verifica.
 
-Sem o servidor instalado, nada muda. A *Validation strategy* do plano diz quais critérios o verifier confere.
+Quando valem, todo critério assim vai para o verifier, não uma amostra: um pedido que cita várias páginas ganha um critério por página. Um teste de hook ou provider não conta para uma página que ele nunca renderiza. Sem o servidor instalado, nada muda. A *Validation strategy* do plano diz quais critérios o verifier confere.
 
 ### Instalando o servidor
 
@@ -330,11 +348,49 @@ claude mcp add playwright -- npx @playwright/mcp@latest --headless --isolated --
 - `--isolated`: o perfil do navegador fica em memória, então nenhum cookie ou storage é mantido entre sessões.
 - `--output-dir`: onde o servidor grava os próprios arquivos. Sem ela, cada navegação deixa arquivos em `.playwright-mcp/` na raiz do repositório. O `init` acrescenta `.fabwright/playwright-mcp/` ao `.gitignore`. Um caminho relativo é resolvido a partir da pasta em que o Claude Code roda, então inicie o Claude Code na raiz do repositório, ou use um caminho absoluto.
 - Mantenha o nome `playwright`. A lista de ferramentas do verifier usa ferramentas `mcp__playwright__…`, então com outro nome ele não encontra navegador e reporta `blocked`.
-- `@latest` acompanha as novas versões do servidor. O Fabwright foi testado com `@playwright/mcp@0.0.86`; fixe essa versão se uma mais nova se comportar mal.
-
-**Páginas que exigem login.** Dê ao servidor a sessão de uma conta de teste com `--storage-state <arquivo>`, um arquivo de storage state salvo pelo Playwright (por exemplo com `npx playwright codegen --save-storage=<arquivo>`). Mantenha o arquivo fora do git e nunca use a conta de um usuário real. O verifier nunca digita senhas.
+- `@latest` acompanha as novas versões do servidor. O Fabwright foi testado com `@playwright/mcp@0.0.87`; fixe essa versão se uma mais nova se comportar mal.
 
 A flag `--allowed-origins` do próprio servidor não é uma barreira de segurança, como diz a ajuda dele. O Fabwright limita a navegação com o próprio guard ([Segurança](security.pt-br.md#navegador-verifier)).
+
+### Páginas que exigem login
+
+O navegador do verifier não é o seu: a sessão do seu navegador não é herdada. O Fabwright nunca passa uma senha ao verifier, e recusa uma conta de teste colada na conversa, porque ela ficaria no transcript da sessão (ADR-0025). Há duas formas de dar uma sessão ao verifier. Nas duas, use uma conta de teste com dados descartáveis, nunca a conta de um usuário real.
+
+**Segredos preenchidos pelo servidor (recomendado).** O verifier faz login pelo seu formulário, digitando só os *nomes* dos segredos. O servidor Playwright MCP troca cada nome pelo valor, e o valor não aparece nem nas chamadas de ferramenta do verifier nem no que o servidor devolve (ADR-0029). Você configura uma vez, e nada expira.
+
+1. Escreva a conta de teste num arquivo dotenv. O caminho abaixo já fica fora do git depois do `init` e é protegido pelo `security.protectedPaths` padrão (`**/secrets/**`), então os agentes não conseguem lê-lo:
+
+   ```bash
+   mkdir -p .fabwright/playwright-mcp/secrets
+   printf 'TEST_USER_EMAIL=qa@example.com\nTEST_USER_PASSWORD=troque-me\n' > .fabwright/playwright-mcp/secrets/verifier.env
+   ```
+
+   Edite os valores no seu editor, não na conversa. Crie o arquivo antes do passo 2: o servidor não sobe se ele não existir.
+2. Acrescente `--secrets` ao servidor. Se ele já estiver instalado, remova antes com `claude mcp remove playwright`:
+
+   ```bash
+   claude mcp add playwright -- npx @playwright/mcp@latest --headless --isolated --output-dir .fabwright/playwright-mcp --secrets .fabwright/playwright-mcp/secrets/verifier.env
+   ```
+3. Liste os nomes, nunca os valores, em `.fabwright/config.json`:
+
+   ```json
+   "verification": { "secretNames": ["TEST_USER_EMAIL", "TEST_USER_PASSWORD"] }
+   ```
+4. Reinicie o Claude Code.
+
+Um hook só deixa o verifier digitar num campo rotulado como senha quando o texto é exatamente um desses nomes. O plano registra os passos de login (o caminho, qual nome vai em qual campo, o botão) e uma verificação de login. O verifier faz login no começo de cada execução, o que gasta umas quatro chamadas ao navegador do `callBudget`. O servidor esconde os valores no texto que devolve, mas não nas screenshots: uma página que mostra o email da conta também o mostra na screenshot.
+
+Isso não funciona para logins que o verifier não consegue digitar: 2FA, SSO ou login em outro site.
+
+**Uma sessão salva (storage state).** Para esses casos, faça login à mão uma vez e dê ao servidor a sessão salva:
+
+```bash
+npx playwright codegen --save-storage=.fabwright/playwright-mcp/secrets/storage-state.json http://localhost:3000/login
+```
+
+Faça login na janela que ele abre e feche-a. Acrescente `--storage-state .fabwright/playwright-mcp/secrets/storage-state.json` junto com `--isolated` nos argumentos do servidor e reinicie o Claude Code. O arquivo funciona como uma senha: mantenha-o fora do git (o caminho acima já fica). Quando a sessão expira, o verifier reporta `blocked` ("preflight: not signed in"), e você a salva de novo.
+
+Quando um plano tem critérios em páginas com login, a aprovação do plano pergunta qual destas você quer: segredos, um storage state, levar os critérios para uma página pública ou para um teste, ou nenhum verifier para eles. O plano então registra uma verificação de login, uma página que só mostra algo com o usuário logado, que o verifier abre antes dos critérios.
 
 ### Configurando
 
@@ -342,13 +398,15 @@ A flag `--allowed-origins` do próprio servidor não é uma barreira de seguran�
 "verification": {
   "baseUrl": "http://localhost:3000",
   "allowedOrigins": ["http://localhost:*", "http://127.0.0.1:*"],
-  "callBudget": 30
+  "callBudget": 30,
+  "secretNames": []
 }
 ```
 
-- `baseUrl`: onde o seu app roda. Se não estiver definida, o orquestrador pergunta quando estiver para rodar o verifier.
+- `baseUrl`: onde o seu app roda. Se não estiver definida, o orquestrador pergunta junto com a aprovação do plano ou, no QUICK, quando estiver para rodar o verifier.
 - `allowedOrigins`: as origens que o verifier pode abrir, no formato `scheme://host`, com porta opcional ou `*` para qualquer porta. O padrão permite só loopback. A `baseUrl` precisa casar com uma delas, senão a config é recusada. Acrescente um host de staging só se os dados dele forem descartáveis.
 - `callBudget`: aproximadamente quantas chamadas ao navegador uma execução pode fazer (5–200). Passado o limite, os critérios restantes ficam `not_verifiable`.
+- `secretNames`: os nomes dos segredos do arquivo `--secrets` do servidor que o verifier pode digitar num campo de login ([Páginas que exigem login](#páginas-que-exigem-login)). Letras maiúsculas, dígitos e sublinhado, de 3 a 64 caracteres, no máximo 10. Nunca os valores.
 - Para desligar o verifier: `"roles": { "verifier": { "enabled": false } }`.
 
 ### Rodando o app
@@ -356,6 +414,8 @@ A flag `--allowed-origins` do próprio servidor não é uma barreira de seguran�
 O Fabwright nunca inicia o seu app. Suba o servidor de desenvolvimento você mesmo antes de o workflow chegar a integrating; o plano diz quando ele é necessário. Se o app não responder, a execução fica `blocked`. O orquestrador então pede que você suba o app e rode o verifier de novo, ou que siga sem verificação, o que exige a sua aprovação.
 
 Use dados locais ou descartáveis. Quando um passo envia um formulário ou cria um item, a alteração é real.
+
+**Um servidor de desenvolvimento rodando do mesmo checkout** serve a saída de build desse checkout (`.next/`, `dist/`). Um build de produção ali a substitui, e o servidor de desenvolvimento passa a responder 404 para os scripts. Por isso, quando o verifier roda, o Fabwright roda `build` e `e2e` depois dele, e as outras verificações finais antes. Antes de cada execução, o verifier faz um preflight curto: a página renderiza sem falhas ao carregar scripts e, para páginas com login, a verificação de login passa. Se falhar, a execução fica `blocked` com o motivo, e depois de duas execuções seguidas que não observaram nada o orquestrador para e pergunta o que você quer fazer.
 
 ### O que você recebe
 

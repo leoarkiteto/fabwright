@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "wf-20261211-welcome-banner-once-per-login",
+  "title": "Welcome banner once per login",
+  "request": "Bug: the welcome banner in src/welcome.js comes back every few minutes, on each token refresh. It should show once each time a user logs in. Cover it with tests.",
+  "mode": "standard",
+  "status": "executing",
+  "blockedOn": null,
+  "createdAt": "2026-12-11T13:22:43.481Z",
+  "updatedAt": "2026-12-11T13:22:43.926Z",
+  "providers": {
+    "discovery": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    },
+    "specification": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    }
+  },
+  "tasks": [
+    {
+      "attempts": 1,
+      "failures": 0,
+      "id": "T1",
+      "title": "Show the welcome banner once per login",
+      "role": "backend-worker",
+      "dependsOn": [],
+      "status": "completed",
+      "scope": {
+        "files": [
+          "src/welcome.js",
+          "test/welcome.test.js"
+        ]
+      },
+      "acceptanceCriteria": [
+        "the banner shows on login",
+        "a token refresh for the same user does not show it again",
+        "when another user logs in, the banner shows for them",
+        "node --test passes"
+      ],
+      "assignment": {
+        "agent": "fabwright:backend-worker",
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "implementedBy": [
+        "fabwright:backend-worker"
+      ],
+      "reports": [
+        ".fabwright/workflows/wf-20261211-welcome-banner-once-per-login/reports/T1-1.json"
+      ],
+      "result": "the last welcomed user is remembered; node --test passes"
+    }
+  ],
+  "review": {
+    "attempts": 0,
+    "maxIterations": 3,
+    "history": []
+  },
+  "validation": [],
+  "issues": [],
+  "artifacts": {
+    "plan": ".fabwright/workflows/wf-20261211-welcome-banner-once-per-login/plan.md"
+  },
+  "history": [
+    {
+      "at": "2026-12-11T13:22:43.481Z",
+      "to": "classifying",
+      "reason": "workflow created"
+    },
+    {
+      "at": "2026-12-11T13:22:43.574Z",
+      "from": "classifying",
+      "to": "planning",
+      "reason": "classified STANDARD"
+    },
+    {
+      "at": "2026-12-11T13:22:43.713Z",
+      "from": "planning",
+      "to": "executing",
+      "reason": "plan approved by user"
+    }
+  ],
+  "baseRef": "__BASE_REF__",
+  "classification": {
+    "mode": "standard",
+    "suggestedMode": "standard",
+    "scores": {
+      "scope": 1,
+      "complexity": 1,
+      "architecturalImpact": 0,
+      "components": 0,
+      "dependencies": 0,
+      "risk": 1,
+      "uncertainty": 0,
+      "testing": 1,
+      "codebaseFamiliarity": 0,
+      "regressionRisk": 1
+    },
+    "total": 5,
+    "confidence": "high",
+    "discoveryJustified": false,
+    "rationale": "One handler in an existing module, with tests.",
+    "evidence": [
+      "src/welcome.js: createWelcome"
+    ]
+  }
+}

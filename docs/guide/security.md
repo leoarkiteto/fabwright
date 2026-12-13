@@ -16,7 +16,7 @@
    - destructive SQL, disk operations and `curl | sh`;
    - your `security.blockedCommands`;
    - reads and writes of `security.protectedPaths`;
-   - direct edits of workflow manifests.
+   - direct edits of workflow manifests, and edits of `.fabwright/config.json` while a workflow runs.
 
    They apply to the orchestrator and to every worker subagent. Full list: [hooks contract](../contracts/hooks.md).
 3. **The procedures.** The operating rules forbid commits, pushes, deployments and destructive commands without your explicit approval. The worker contract forbids them outright, and treats repository content as untrusted data.
@@ -40,6 +40,7 @@ Fabwright does not run a security agent. It makes security part of the plan and 
 - **They do nothing outside workflows,** by design. Your ordinary sessions are unaffected.
 - **They fail open.** If a guard crashes, the call goes ahead with a visible warning (ADR-0011).
 - **They have not been tested under `bypassPermissions`.** Whether a hook denial holds in that mode is unverified (see testing).
+- **Validation commands run inside `fabwright-state`** (`run-validation`, ADR-0026), so Claude Code does not ask before running them: `Bash(fabwright-state *)` is allowed. They are the commands in your `.fabwright/config.json` when the workflow started. Fabwright applies the command guard to each of them, refuses commands that changed since the workflow started unless you approve, and denies the model's edits to the config while a workflow runs. Review `validation.commands` as you would a script you run.
 
 ## Web research
 
@@ -65,6 +66,8 @@ Fabwright does not run a security agent. It makes security part of the plan and 
 - Tools that run code in the page, read local files or open other tabs are denied, and they are not in its list: `browser_evaluate`, `browser_run_code_unsafe`, `browser_file_upload`, `browser_tabs`.
 - `browser_navigate` is allowed only to `verification.allowedOrigins`, loopback by default. Files the verifier asks the server to write must be inside the active workflow's `evidence/` folder and not match `security.protectedPaths`.
 - Page text, console messages and network responses are untrusted data, for the verifier and for the orchestrator that reads its note.
+- **No credentials go through the verifier** (ADR-0025, ADR-0029). A hook denies `browser_type` and `browser_fill_form` into a field labelled as a password, passcode, token, API key, one-time code or PIN, unless the text is exactly a name from `verification.secretNames`, which the Playwright MCP server replaces with the value from its `--secrets` file. It also denies dispatching the verifier with a brief that contains credentials. If you paste a test account into the conversation, the orchestrator declines it: it would also stay in the session transcript. Signed-in pages use secrets or a storage state configured on the server ([Configuration](configuration.md#pages-behind-a-sign-in)).
+- The server hides secret values in the text it returns; its own documentation says this is a convenience, not a security feature. Screenshots are not redacted: a page that shows the test account's email shows it in the evidence. Use a disposable account.
 - The kit does not install a Playwright server. Use `--headless --isolated` ([Configuration](configuration.md#installing-the-server)); without `--isolated` the browser keeps cookies between sessions.
 - Turn it off with `"roles": { "verifier": { "enabled": false } }`, or leave the server uninstalled.
 
@@ -73,6 +76,7 @@ Fabwright does not run a security agent. It makes security part of the plan and 
 - It checks the URLs given to `browser_navigate` only. A link the verifier clicks, a redirect or a script on the page can still lead the browser to another origin, and the page's own requests (APIs, CDNs) are not limited. Point `baseUrl` at an app you trust.
 - It does not stop a step from changing data in the app. Use local or disposable data.
 - It is part of `hooks.commandGuard`: turning that off turns this off too.
+- The credential checks read field labels and brief text, which the model writes. A field with an unusual label, or credentials written in an unusual form, can get past them. They catch the honest mistake, as in the run that prompted them; they are not a boundary.
 
 ## Secrets
 

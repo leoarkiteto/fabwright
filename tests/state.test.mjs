@@ -11,6 +11,8 @@ const task = (id, dependsOn = [], files = [`src/${id}/**`], role = "backend-work
   ({ id, title: `task ${id}`, role, dependsOn, status: "pending", scope: { files }, acceptanceCriteria: ["works"] });
 const wf = () => S.createWorkflow({ title: "Add partial refunds", request: "Allow partial refunds", config, now: T0 });
 const go = (m, to, extra = {}, c = config) => S.transition(m, to, { reason: `to ${to}`, ...extra }, c);
+// (Re)record the final report: it must postdate the last issue, validation and verifier change.
+const report = (m) => S.setArtifact(m, "finalReport", ".fabwright/workflows/x/final-report.md");
 
 function classified(mode, over = {}) {
   const sc = { quick: scores(), standard: scores({ scope: 1, components: 1, risk: 1, testing: 1, complexity: 1 }), full_spec: scores({ architecturalImpact: 2 }) }[mode];
@@ -89,6 +91,42 @@ test("discovery must be completed before specifying; spec before planning", () =
   assert.throws(() => go(m, "planning"), /no spec artifact/);
   m = S.setArtifact(m, "spec", ".fabwright/workflows/x/spec.md");
   assert.equal(go(m, "planning").status, "planning");
+});
+
+/** A full_spec workflow that went through discovery and specification, in planning. */
+function fullSpecPlanning(m = go(classified("full_spec"), "discovering")) {
+  m = S.setProvider(m, "discovery", { requested: "native", used: "native", status: "completed", evidence: "user confirmed" });
+  m = S.setArtifact(go(m, "specifying"), "spec", ".fabwright/workflows/x/spec.md");
+  return go(m, "planning");
+}
+
+test("full_spec cannot skip discovery and specification from classifying", () => {
+  const m = classified("full_spec");
+  assert.throws(() => go(m, "planning"), /discovery and specification first/);
+  assert.throws(() => go(classified("standard"), "planning", { mode: "full_spec" }), /discovery and specification first/);
+  // Recording the results without visiting the stages is not enough.
+  const recorded = S.setArtifact(S.setProvider(m, "discovery", { requested: "native", used: "native", status: "completed", evidence: "x" }), "spec", "spec.md");
+  assert.throws(() => go(recorded, "planning"), /discovery and specification first/);
+  // Choosing a lighter mode is still possible, and recorded.
+  assert.equal(go(m, "planning", { mode: "standard" }).history.at(-1).modeChange.to, "standard");
+});
+
+test("escalating to full_spec in replanning goes through discovery", () => {
+  const m = go(standardExecuting(), "replanning");
+  for (const to of ["planning", "executing"]) {
+    assert.throws(() => go(m, to, { mode: "full_spec" }), /discovery and specification first/);
+  }
+  assert.throws(() => go(m, "discovering"), /not visited in mode standard/);
+  const planned = fullSpecPlanning(go(m, "discovering", { mode: "full_spec" }));
+  assert.equal(planned.status, "planning");
+  assert.equal(go(planned, "executing").status, "executing");
+});
+
+test("a full_spec workflow that passed the spec gate replans without repeating it", () => {
+  const m = go(go(S.setTasks(fullSpecPlanning(), [task("T1")]), "executing"), "replanning");
+  assert.equal(go(m, "planning").status, "planning");
+  assert.equal(go(m, "executing").status, "executing");
+  assert.equal(go(m, "discovering").status, "discovering");
 });
 
 test("failed is terminal unless the user approves a resume", () => {
@@ -327,6 +365,51 @@ test("integration requires approved, independent reviews per policy", () => {
   assert.equal(go(ok, "integrating").status, "integrating");
 });
 
+// ADR-0024: an approved round goes back once to fix selected non-required findings.
+test("polishableFindings follows review.fixNonRequired", () => {
+  const m = standardExecuting();
+  const f = (id, over = {}) => ({ id, severity: "medium", category: "correctness", required: false, suggestedChange: "x", taskId: "T1", ...over });
+  const report = { findings: [f("F1"), f("F2", { required: true }), f("F3", { suggestedChange: undefined }), f("F4", { severity: "low", category: "conventions" }),
+    f("F5", { taskId: undefined }), f("F6", { taskId: "T9" }), f("F7", { severity: "info", category: "testing" }), f("F8", { suggestedChange: " " })] };
+  const ids = (fixNonRequired) => S.polishableFindings(m, report, resolveConfig({ schemaVersion: 1, review: { fixNonRequired } }).config).map((p) => p.finding);
+  assert.equal(config.review.fixNonRequired, "with_suggested_change");
+  assert.deepEqual(S.polishableFindings(m, report, config), [{ finding: "F1", taskId: "T1" }]);
+  assert.deepEqual(ids("never"), []);
+  assert.deepEqual(ids("always"), ["F1", "F3", "F4", "F8"]);
+  assert.ok(resolveConfig({ schemaVersion: 1, review: { fixNonRequired: "sometimes" } }).errors.length);
+});
+
+test("an approved round with polishable findings goes back once, then integrates", () => {
+  const polish = [{ finding: "F1", taskId: "T1" }];
+  let m = go(completeAll(standardExecuting()), "reviewing");
+  m = S.addReview(m, { ...review(1, "APPROVED_WITH_WARNINGS"), polish });
+  assert.equal(S.nextAction(m, config).action, "polish");
+  assert.match(S.reviewDecision(m, config).detail, /F1 \(T1\)/);
+  assert.equal(go(m, "integrating").status, "integrating", "a recommendation, not a gate");
+  m = go(m, "executing");
+  assert.equal(m.review.polishedRound, 1);
+  m = S.updateTask(m, "T1", { status: "pending" }, config);
+  assert.equal(m.tasks[1].reopenedBy, "T1", "dependants are reopened, as in any rework");
+  m = go(completeAll(m), "reviewing");
+  m = S.addReview(m, { ...review(2, "APPROVED_WITH_WARNINGS"), polish });
+  assert.equal(S.reviewDecision(m, config).action, "integrate", "only once");
+  assert.throws(() => go(m, "executing"), /no findings to polish/);
+});
+
+test("polish gives way to required changes, missing reviews and the round limit", () => {
+  const polish = [{ finding: "F1", taskId: "T1" }];
+  const base = go(completeAll(standardExecuting()), "reviewing");
+  const nc = S.addReview(base, { ...review(1, "NEEDS_CHANGES"), polish });
+  assert.equal(S.reviewDecision(nc, config).action, "rework");
+  assert.equal(go(nc, "executing").review.polishedRound, undefined, "rework does not use up the polish");
+  const one = { ...base, review: { ...base.review, maxIterations: 1 } };
+  assert.equal(S.reviewDecision(S.addReview(one, { ...review(1, "APPROVED_WITH_WARNINGS"), polish }), config).action, "integrate", "at the limit it integrates, never escalates");
+  const notIndependent = S.addReview(base, { ...review(1, "APPROVED_WITH_WARNINGS", "code", false), polish });
+  assert.equal(S.reviewDecision(notIndependent, config).action, "escalate");
+  const risky = { ...base, classification: { ...base.classification, scores: { ...base.classification.scores, risk: 2 } } };
+  assert.equal(S.reviewDecision(S.addReview(risky, { ...review(1, "APPROVED_WITH_WARNINGS"), polish }), config).action, "await_reviews");
+});
+
 test("architecture review is awaited when required", () => {
   let m = go(classified("standard", { risk: 2 }), "planning");
   m = go(S.setTasks(m, [task("T1")]), "executing");
@@ -364,7 +447,9 @@ test("completion requires a final report and no failing validation", () => {
   m = S.addValidation(m, { kind: "test", command: "npm test", status: "failed", exitCode: 1 });
   assert.throws(() => go(m, "completed"), /validation failing: npm test/);
   m = S.addValidation(m, { kind: "test", command: "npm test", status: "passed", exitCode: 0 });
-  assert.equal(go(m, "completed").status, "completed");
+  assert.throws(() => go(m, "completed"), /final report predates later changes: 2 new validation result\(s\)/);
+  assert.match(S.nextAction(m, config).detail, /final report is out of date/);
+  assert.equal(go(report(m), "completed").status, "completed");
 });
 
 test("a pre-existing validation failure can be accepted by the user, recorded as accepted_risk", () => {
@@ -380,7 +465,7 @@ test("a pre-existing validation failure can be accepted by the user, recorded as
   m = S.addIssue(m, { severity: "medium", source: "orchestrator: final validation", description: "pre-existing failure in finance tests" });
   assert.throws(() => go(m, "completed", { userApproved: true }), /accepted_risk/);
   m = S.setIssueStatus(m, "I1", "accepted_risk", "user accepted: fails on the base commit, unrelated");
-  assert.equal(go(m, "completed", { userApproved: true }).status, "completed");
+  assert.equal(go(report(m), "completed", { userApproved: true }).status, "completed");
 });
 
 test("issues can be resolved or accepted, with a reason", () => {
@@ -491,7 +576,7 @@ test("verifier criteria make next say verify, and completion waits for a run", (
   const done = S.addVerification(m, fix(vrun("V1", [{ ref: "AC-2", status: "observed", evidence: ev("V1"), detail: "three items" }])));
   assert.equal(S.nextAction(done, withVerifier).action, "integrate");
   assert.deepEqual(done.artifacts.verification, [`.fabwright/workflows/${m.id}/evidence/V1.md`]);
-  assert.equal(go(done, "completed", {}, withVerifier).status, "completed");
+  assert.equal(go(report(done), "completed", {}, withVerifier).status, "completed");
 });
 
 test("a not_observed outcome opens an issue and blocks completion until fixed or accepted", () => {
@@ -507,7 +592,7 @@ test("a not_observed outcome opens an issue and blocks completion until fixed or
   assert.throws(() => go(resolved, "completed", {}, withVerifier), /did not observe/);
   v = S.setIssueStatus(v, "I1", "accepted_risk", "user accepted: seed data differs locally");
   assert.throws(() => go(v, "completed", {}, withVerifier), /--user-approved/);
-  assert.equal(go(v, "completed", { userApproved: true }, withVerifier).status, "completed");
+  assert.equal(go(report(v), "completed", { userApproved: true }, withVerifier).status, "completed");
 });
 
 test("a run recorded before the workflow re-entered integrating does not count", () => {
@@ -517,7 +602,7 @@ test("a run recorded before the workflow re-entered integrating does not count",
   assert.equal(S.nextAction(v, withVerifier).action, "verify");
   assert.throws(() => go(v, "completed", {}, withVerifier), /has not run since/);
   v = S.addVerification(v, fix(vrun("V2", [{ ref: "AC-2", status: "observed", evidence: ev("V2") }])));
-  assert.equal(go(v, "completed", {}, withVerifier).status, "completed");
+  assert.equal(go(report(v), "completed", {}, withVerifier).status, "completed");
 });
 
 test("a blocked run needs the user's approval to complete", () => {
@@ -526,7 +611,7 @@ test("a blocked run needs the user's approval to complete", () => {
   const v = S.addVerification(m, fix(vrun("V1", [], { status: "blocked", blockedReason: "connection refused at http://localhost:3000/" })));
   assert.match(S.nextAction(v, withVerifier).detail, /blocked \(connection refused/);
   assert.throws(() => go(v, "completed", {}, withVerifier), /was blocked/);
-  assert.equal(go(v, "completed", { userApproved: true }, withVerifier).status, "completed");
+  assert.equal(go(report(v), "completed", { userApproved: true }, withVerifier).status, "completed");
 });
 
 test("verifier runs are checked: sequence, note path, refs, evidence and fields fabwright-state owns", () => {
@@ -556,4 +641,48 @@ test("design notes alone do not require a run, but their states are valid refs",
   const run = { id: "V1", status: "completed", note: `.fabwright/workflows/${m.id}/evidence/V1.md`,
     outcomes: [{ ref: "D1: empty state", status: "observed", evidence: [`.fabwright/workflows/${m.id}/evidence/V1/d1-empty.png`] }] };
   assert.equal(S.nextAction(S.addVerification(m, run), withVerifier).action, "integrate");
+});
+
+// ------------------------------------------- verifier order and preconditions
+
+test("final validation order: kinds that write build output run after the verifier", () => {
+  assert.deepEqual(S.finalValidationOrder(config, true), { beforeVerifier: ["lint", "typecheck", "test", "security"], afterVerifier: ["build", "e2e"] });
+  assert.deepEqual(S.finalValidationOrder(config, false).afterVerifier, [], "no verifier run owed: the usual order");
+  let m = go(S.setTasks(classified("quick"), [verifierTask()]), "executing", {}, withVerifier);
+  m = go(completeAll(m), "integrating", {}, withVerifier);
+  assert.match(S.nextAction(m, withVerifier).detail, /run final validation \(lint, typecheck, test, security\), then the verifier .*, then build and e2e \(they write build output/);
+  const fix = (r) => ({ ...r, note: r.note.replace("WF", m.id), outcomes: r.outcomes.map((o) => ({ ...o, evidence: o.evidence.map((p) => p.replace("WF", m.id)) })) });
+  m = S.addVerification(m, fix(vrun("V1", [{ ref: "AC-2", status: "observed", evidence: ev("V1") }])));
+  assert.match(S.nextAction(m, withVerifier).detail, /run build and e2e now that the verifier is done/);
+  m = S.addValidation(m, { kind: "build", command: "npm run build", status: "passed" });
+  assert.match(S.nextAction(m, withVerifier).detail, /run e2e now/);
+  m = S.addValidation(m, { kind: "e2e", command: "e2e: not configured", status: "skipped" });
+  assert.match(S.nextAction(m, withVerifier).detail, /write the final report/);
+});
+
+test("a build recorded in integrating before the verifier is reported", () => {
+  let m = go(S.setTasks(classified("quick"), [verifierTask()]), "executing", {}, withVerifier);
+  m = S.addValidation(m, { kind: "build", command: "npm run build", status: "passed" }, "2026-01-01T00:00:00.000Z");
+  m = go(completeAll(m), "integrating", {}, withVerifier);
+  assert.deepEqual(S.outputKindsSinceIntegrating(m), [], "a build before integrating does not count");
+  m = S.addValidation(m, { kind: "e2e", command: "e2e: not configured", status: "skipped" });
+  m = S.addValidation(m, { kind: "build", command: "npm run build", status: "passed" });
+  assert.deepEqual(S.outputKindsSinceIntegrating(m), ["build"], "skipped kinds wrote nothing");
+});
+
+test("after two verifier runs in a row that observed nothing, next says stop and ask", () => {
+  const { m, fix } = integratingWithVerifierCriteria();
+  const nothing = (id) => fix(vrun(id, [{ ref: "AC-2", status: "not_verifiable", detail: "page never hydrated" }], { status: "partial" }));
+  let v = S.addVerification(m, nothing("V1"));
+  assert.equal(S.unobservingRuns(v).length, 1);
+  assert.doesNotMatch(S.nextAction(v, withVerifier).detail, /^stop/);
+  v = S.addVerification(v, fix(vrun("V2", [], { status: "blocked", blockedReason: "not signed in: /subscription redirected to /login" })));
+  const next = S.nextAction(v, withVerifier);
+  assert.equal(next.action, "verify");
+  assert.match(next.detail, /^stop: 2 verifier runs in a row observed nothing: V1 \(nothing observed\), V2 \(not signed in/);
+  assert.match(next.detail, /dispatch again only after they confirm/);
+  // A run that saw the state, either way, ends the streak.
+  v = S.addVerification(v, fix(vrun("V3", [{ ref: "AC-2", status: "observed", evidence: ev("V3") }])));
+  assert.deepEqual(S.unobservingRuns(v), []);
+  assert.equal(S.nextAction(v, withVerifier).action, "integrate");
 });

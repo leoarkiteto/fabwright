@@ -8,12 +8,77 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ### Added
 
-- MIT license.
-- The final report of a STANDARD or FULL-SPEC workflow whose plan had diagrams gets an "As built" section: it says the code matches them, or shows what diverged.
+- The verifier can sign in to pages behind a login without a saved session. Put a test account in a dotenv file read by the Playwright MCP server (`--secrets .fabwright/playwright-mcp/secrets/verifier.env`) and list the names, not the values, in the new config key `verification.secretNames`. The verifier types only the names; the server fills in the values, which reach neither the transcript nor the briefs. You set it up once and nothing expires. Plan approval now offers this first; the storage state remains for 2FA, SSO and sign-ins on another site ([ADR-0029](docs/adr/0029-verifier-signs-in-with-server-side-secrets.md)).
 
 ### Changed
 
+- The credential hook lets the verifier type into a field labelled as a password only when the text is exactly one of `verification.secretNames`. Any other text is still denied, and so is a test account pasted into the conversation. The brief guard no longer treats those names as credentials ([ADR-0025](docs/adr/0025-verifier-credential-ban-enforced-by-hooks.md), amended).
+- The guides say Fabwright was tested with `@playwright/mcp@0.0.87` (was 0.0.86).
 - The orchestrator checks each diagram against the text before recording a plan or spec, and shows the diagrams when it asks for your approval.
+
+## [0.11.1-beta] - 2026-12-12
+
+### Added
+
+- Review findings have a `test-coverage` category, for a requirement or criterion that no test checks ([ADR-0028](docs/adr/0028-severity-floor-for-untested-criteria.md)).
+
+### Changed
+
+- A review report is rejected when a `testing` or `test-coverage` finding names a criterion of the workflow (a task's `requirementRefs`, or an `AC-n`, `FR-n`, `SC-n` in its criteria) with severity `low` or `info`, or without a `taskId` and a `suggestedChange`, or when that criterion is marked `met` while such a finding names it. The finding is then sent back to its task in the polish round, unless `review.fixNonRequired` is `never`. In the SPK-988 replay, "AC-5 has no test" was rated `low` and became a follow-up instead of being fixed. Untested behaviour that is not a named criterion is not checked ([ADR-0028](docs/adr/0028-severity-floor-for-untested-criteria.md)).
+- Planning gives the verifier every criterion about a web page that no unit, component or e2e test covers, not a sample: one criterion per page the request names. A hook or provider test no longer counts for a page it never renders. When the criteria need more browser calls than `verification.callBudget`, the orchestrator says so with the plan approval. In the same replay, the plan sent only `/subscription` to the verifier; `/profile` and `/meal-planner` were not checked in the browser.
+
+## [0.11.0-beta] - 2026-12-12
+
+### Added
+
+- `fabwright-state new` also writes the request, verbatim, to `.fabwright/workflows/<id>/request.md`. Worker and review briefs point to it instead of repeating the request; hooks deny edits to it as they do for the manifest.
+- `fabwright-state tasks` warns about scope patterns that are probably wrong: a glob-escaped bracket (`[[]slug]`), or a literal path whose folder does not exist. Warnings do not refuse the plan.
+- The verifier starts each run with a preflight: the page renders without failed script loads and, for signed-in pages, a signed-in check from the plan passes. A failed preflight ends the run as `blocked` with the reason. After two runs in a row that observed nothing, `next` tells the orchestrator to stop and ask.
+- `fabwright-state run-validation <id> --set preReview|final` (or `--kinds lint,test`) runs the validation commands recorded when the workflow started, records each result with the full output in a log, and does not run again a kind that passed on the same working tree ([ADR-0026](docs/adr/0026-fabwright-state-runs-the-validation-commands.md)). The orchestrator uses it instead of one call to run and one to record each command.
+- `fabwright-state start <id> <task>` routes the task and marks it running in one call; `fabwright-state guide` takes several names; `transition`, `task` and `report` print the next action.
+- `fabwright-state red-check <id> --tests <file>` checks that a regression test fails without the fix: it runs the test command on that file in a scratch copy of the base commit, with the change (must pass) and without it (must fail), and records a `regression` result. Your checkout is never touched ([ADR-0027](docs/adr/0027-red-check-proves-regression-tests-in-a-scratch-copy.md)). Bug-fix plans get a criterion for it, and the orchestrator runs it before the review.
+- `validation.env`: placeholder environment variables per validation kind (for example the dummy values CI uses for a build), set by `run-validation` for that command. Fabwright still never reads `.env` files. When a check fails only because of the local environment, the orchestrator says so and offers this as an option.
+- The final report has a "When you open the PR" section: CI checks to watch, criteria not verified at runtime, and the issues worth pointing reviewers to. Fabwright still opens no pull request and updates no ticket.
+- `scripts/eval-usage.mjs` counts the orchestrator's requests, cache reads and tool calls in a session transcript.
+- Hooks enforce the verifier's credential ban ([ADR-0025](docs/adr/0025-verifier-credential-ban-enforced-by-hooks.md)): typing into a field labelled as a password, token, API key, one-time code or PIN is denied, and so is dispatching the verifier with a brief that contains credentials. The PreToolUse hook now also runs on `Agent` calls; outside a workflow it does nothing.
+
+### Changed
+
+- `transition completed` refuses a final report written before the last change to issues, validation results or verifier runs, and a report that does not mention every unresolved issue by ID. Rewrite the report and record it again with `fabwright-state artifact`.
+- Scope patterns are documented where the orchestrator writes them: `**`, `*` and `?` only, brackets literal, so `app/[slug]/page.tsx` is written as it is.
+- When the verifier runs, `build` and `e2e` run after it, and the other final checks before it. A production build no longer replaces the output of a dev server running from the same checkout before the verifier opens it ([ADR-0023, amendment](docs/adr/0023-verifier-observes-the-running-app-through-playwright-mcp.md)).
+- When verifier criteria need a signed-in page, the plan approval asks how the verifier's browser gets a session, and says that your own browser session does not carry over. The orchestrator declines a test account pasted into the conversation.
+- Numbered options are worded so that an answer cannot mean both "I did it" and "I chose it"; an ambiguous answer is confirmed first.
+- The code reviewer also checks duplication the change adds, whether code sits where the repository's `CLAUDE.md` or rules put it, and what a removed or rewritten test used to protect. Review briefs quote those instructions, and plans name the shared types and helpers a change introduces.
+- While a workflow is active, hooks deny the model's writes to `.fabwright/config.json`: it holds the validation commands that `run-validation` runs without a permission prompt, and the hook toggles. Edit it yourself. `run-validation` also refuses commands that changed since the workflow started unless you approve.
+
+### Fixed
+
+- A final report could say "COMPLETED" while the workflow waited on the user, after a refused completion. It is now refused until rewritten.
+- A worker brief could point to a `request.md` that did not exist.
+- The orchestrator could put a test account's credentials in the verifier's brief when the user offered them.
+- A worker report touching a Next.js dynamic-route file was rejected when the scope escaped the brackets; the rejection now names the escaped scope as the cause, and `tasks` warns before any worker runs.
+
+## [0.10.0-beta] - 2026-12-11
+
+### Added
+
+- MIT license.
+- An approved review's non-required findings can be fixed before the workflow ends: by default, findings of severity `medium` or worse with a suggested change go back to their task once, followed by a new review round. **On by default**; it can add worker runs and a review to a workflow. `"review": { "fixNonRequired": "never" }` turns it off ([ADR-0024](docs/adr/0024-fix-non-required-findings-in-one-extra-round.md)).
+- `fabwright-state new` records the current branch and warns about uncommitted changes to tracked files, which the review would read as part of the workflow's diff.
+
+### Changed
+
+- A review report with a `correctness` finding rated `low` or `info` is rejected: wrong behaviour is at least `medium`.
+- Regression tests must fail with an assertion in bounded time. A hang or a crash no longer counts as proof.
+- Plans need a criterion per transition when a change involves state with a lifecycle (login, logout, the same user again, another user), and the QA worker derives edge cases from the requirement.
+- A missing `verification.baseUrl` no longer leads to skipping the verifier: the plan approval asks for the URL.
+- The orchestrator stays on the checked-out branch unless you or the repository's instructions ask for another.
+
+### Fixed
+
+- The final report's follow-up request was always in Portuguese. It now uses the report's language.
+- A FULL-SPEC workflow can no longer skip discovery and specification: `fabwright-state` refuses `planning` and `executing` until both are done. This was only a prompt rule before. A workflow that escalates to FULL-SPEC now goes `replanning → discovering`.
 
 ## [0.9.0-beta] - 2026-12-06
 
@@ -125,7 +190,10 @@ First tagged release: the QUICK, STANDARD and FULL-SPEC workflows, delegated wor
 - A workflow can be cancelled, with your approval.
 - Review findings that do not block completion are recorded as open issues.
 
-[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.9.0-beta...HEAD
+[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.11.1-beta...HEAD
+[0.11.1-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.11.0-beta...v0.11.1-beta
+[0.11.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.10.0-beta...v0.11.0-beta
+[0.10.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.9.0-beta...v0.10.0-beta
 [0.9.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.7.0-beta...v0.9.0-beta
 [0.7.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.6.0-beta...v0.7.0-beta
 [0.6.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.5.0-beta...v0.6.0-beta

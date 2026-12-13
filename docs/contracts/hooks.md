@@ -23,7 +23,7 @@ Every handler **fails open**. An internal error turns into a `systemMessage` vis
 
 ## 3. PreToolUse: the guards
 
-- **Matcher:** `Bash|Read|Edit|Write|MultiEdit|NotebookEdit`.
+- **Matcher:** `Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|mcp__.*__browser_.*`.
 - **Output:** a denial is the documented JSON on exit 0:
 
   ```json
@@ -36,8 +36,10 @@ Every handler **fails open**. An internal error turns into a `systemMessage` vis
 |---|---|---|---|
 | Command guard | `hooks.commandGuard` | `Bash` | The rules in §3.1 |
 | Protected paths | `hooks.commandGuard` | `Read`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, and path arguments of `Bash` commands | Paths that match `security.protectedPaths` (default `.env`, `.env.*`, `**/*.pem`, `**/*.key`, `**/secrets/**`, `**/credentials*`). `.env.example`, `.sample`, `.template`, `.dist` and `.defaults` stay readable. Paths outside the repository are left to Claude Code's permissions |
-| Browser guard | `hooks.commandGuard` | Playwright MCP browser tools, `mcp__<server>__browser_*` under any server name | Every caller but `roles.verifier.agent` (default `fabwright:verifier`), including the main session; `browser_evaluate`, `browser_run_code_unsafe`, `browser_file_upload`, `browser_tabs` and `browser_install`; `browser_navigate` to a URL outside `verification.allowedOrigins`; a `filename` outside the active workflow's `evidence/` folder or on a protected path (ADR-0023). Links clicked, redirects and the page's own requests are not checked |
-| Manifest writes | `hooks.manifestValidation` | `Edit`, `Write`, `MultiEdit`, and `Bash` redirections or write commands (`tee`, `cp`, `mv`, `sed -i`, …) | Direct writes to `.fabwright/workflows/*/manifest.json`. `fabwright-state` is the only writer. Reads are allowed |
+| Browser guard | `hooks.commandGuard` | Playwright MCP browser tools, `mcp__<server>__browser_*` under any server name | Every caller but `roles.verifier.agent` (default `fabwright:verifier`), including the main session; `browser_evaluate`, `browser_run_code_unsafe`, `browser_file_upload`, `browser_tabs` and `browser_install`; `browser_navigate` to a URL outside `verification.allowedOrigins`; a `filename` outside the active workflow's `evidence/` folder or on a protected path (ADR-0023); `browser_type` or `browser_fill_form` into a field whose label names a secret (password, passcode, token, API key, one-time code, PIN…) (ADR-0025). Links clicked, redirects and the page's own requests are not checked |
+| Verifier brief | `hooks.commandGuard` | `Agent` and `Task` calls whose `subagent_type` is `roles.verifier.agent` | A prompt with credentials: a secret word followed by a value (`password: …`), or an email address within 80 characters of a secret word (ADR-0025). Other agents' prompts are not read |
+| Manifest writes | `hooks.manifestValidation` | `Edit`, `Write`, `MultiEdit`, and `Bash` redirections or write commands (`tee`, `cp`, `mv`, `sed -i`, …) | Direct writes to `.fabwright/workflows/*/manifest.json` and `.fabwright/workflows/*/request.md`. `fabwright-state` is the only writer. Reads are allowed |
+| Config writes | `hooks.commandGuard` | `Edit`, `Write`, `MultiEdit`, and `Bash` redirections or write commands | Writes to `.fabwright/config.json` while a workflow is active: it holds the commands `run-validation` runs and the hook toggles, so only the user changes it then (ADR-0026) |
 
 ### 3.1 Command guard rules
 

@@ -1,0 +1,20 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createWelcome } from "../src/welcome.js";
+const ana = { id: "u-1", name: "Ana" };
+const bo = { id: "u-2", name: "Bo" };
+test("a token refresh does not show the banner again", () => {
+  const shown = [];
+  const onAuthChange = createWelcome((name) => shown.push(name));
+  onAuthChange(ana);
+  onAuthChange(ana);
+  assert.deepEqual(shown, ["Ana"]);
+});
+test("another user gets the banner", () => {
+  const shown = [];
+  const onAuthChange = createWelcome((name) => shown.push(name));
+  onAuthChange(ana);
+  onAuthChange(null);
+  onAuthChange(bo);
+  assert.deepEqual(shown, ["Ana", "Bo"]);
+});

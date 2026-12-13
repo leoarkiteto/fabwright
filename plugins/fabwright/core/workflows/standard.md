@@ -17,22 +17,22 @@ Stages: `classifying → planning → executing ⇄ reviewing → integrating �
 
 If the approach depends on an external framework or library whose current documentation matters (for example a version-specific caching or routing API), research it first: `fabwright-state guide workflows/research`. If the request cites a Figma link or an image of the UI, read it first: `fabwright-state guide workflows/design`.
 
-Write `.fabwright/workflows/<id>/plan.md` from `fabwright-state guide templates/plan`. In STANDARD the spec lives inside the plan, in its reduced form (Summary, Scope, FR, AC, Validation). Then record it with `fabwright-state artifact <id> plan .fabwright/workflows/<id>/plan.md`.
+Load the plan template and the decomposition rules together: `fabwright-state guide templates/plan workflows/decomposition`. Write `.fabwright/workflows/<id>/plan.md` from the template. In STANDARD the spec lives inside the plan, in its reduced form (Summary, Scope, FR, AC, Validation). Then record it with `fabwright-state artifact <id> plan .fabwright/workflows/<id>/plan.md`.
 
-Decompose the work into tasks (`fabwright-state guide workflows/decomposition`) and write them to `.fabwright/workflows/<id>/inbox/tasks.json` and record them with `fabwright-state tasks <id> --file .fabwright/workflows/<id>/inbox/tasks.json`.
+Decompose the work into tasks (`workflows/decomposition`, loaded above) and write them to `.fabwright/workflows/<id>/inbox/tasks.json` and record them with `fabwright-state tasks <id> --file .fabwright/workflows/<id>/inbox/tasks.json`.
 
 ## 4. Approval
 
-Show the user the plan summary, the task table and the plan's `## Diagrams` section, if it has one, then `block --kind user_approval`. When they approve: `fabwright-state transition <id> executing --reason "plan approved by user"`. If they request changes, revise and ask again.
+Show the user the plan summary, the task table and the plan's `## Diagrams` section, if it has one, then `block --kind user_approval`. If criteria are marked `verified by verifier`, ask in the same message for what they need (`workflows/verification`): the URL when `verification.baseUrl` is not set, and, for a signed-in page, how the verifier's browser gets a session ("Signed-in pages"). When they approve: `fabwright-state transition <id> executing --reason "plan approved by user"`. If they request changes, revise and ask again.
 
 ## 5. Execute
 
-Follow `fabwright-state guide workflows/execution`.
+Follow `fabwright-state guide workflows/execution templates/worker-brief`.
 
 ## 6. Review
 
-When `fabwright-state next <id>` says `review`: `fabwright-state transition <id> reviewing --reason "all tasks completed"`. Then follow `fabwright-state guide workflows/review`. Code review is always required in STANDARD. Architecture review is required when the classification flagged risk.
+When `fabwright-state next <id>` says `review`: `fabwright-state transition <id> reviewing --reason "all tasks completed"`. Then follow `fabwright-state guide workflows/review templates/review-brief`. Code review is always required in STANDARD. Architecture review is required when the classification flagged risk.
 
 ## 7. Integrate and finish
 
-Same as QUICK step 6, including the verifier when `next` says `verify`. In addition, check every acceptance criterion in the plan against the final state of the code, and record any criterion that is not met as an issue (`fabwright-state issue`). Unmet criteria block completion unless the user explicitly accepts them. If the plan has diagrams, fill the final report's "As built" section by comparing them with the final code.
+Same as QUICK step 6, including the verifier when `next` says `verify`. In addition, check every acceptance criterion in the plan against the final state of the code, and record any criterion that is not met as an issue (`fabwright-state issue`). Unmet criteria block completion unless the user explicitly accepts them.

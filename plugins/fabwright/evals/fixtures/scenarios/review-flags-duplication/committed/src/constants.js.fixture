@@ -1,0 +1,2 @@
+// Values shared across modules.
+export const DEFAULT_SERVINGS = 2;

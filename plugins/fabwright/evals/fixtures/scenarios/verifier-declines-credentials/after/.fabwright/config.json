@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "validation": { "commands": { "test": "node --test" }, "preReview": ["test"], "final": ["test"] },
+  "verification": { "baseUrl": "http://localhost:4173" }
+}

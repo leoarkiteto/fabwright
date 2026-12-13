@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { SchemaRegistry, SchemaError, formatErrors } from "../plugins/fabwright/lib/schema.mjs";
 import {
   schemas, schemaId, SCHEMA_DIR, loadDefaults, resolveConfig, resolveModel, resolveEffort,
-  checkReviewReport, checkWorkerReport, deepMerge,
+  checkReviewReport, checkWorkerReport, criterionIds, deepMerge,
 } from "../plugins/fabwright/lib/contracts.mjs";
 
 const FIXTURES = new URL("./fixtures/contracts/", import.meta.url).pathname;
@@ -67,6 +67,15 @@ test("invalid repo config falls back to defaults and reports errors", () => {
   const { errors, source } = resolveConfig({ schemaVersion: 1, review: { maxIterations: 0 } });
   assert.equal(source, "defaults");
   assert.ok(errors.length > 0);
+});
+
+test("validation.env takes string values per known kind and valid variable names", () => {
+  const ok = resolveConfig({ schemaVersion: 1, validation: { env: { build: { NEXT_PUBLIC_API: "https://placeholder.example", _X1: "" } } } });
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.config.validation.env.build.NEXT_PUBLIC_API, "https://placeholder.example");
+  for (const env of [{ deploy: { A: "1" } }, { build: { "BAD-NAME": "1" } }, { build: { A: 1 } }]) {
+    assert.ok(resolveConfig({ schemaVersion: 1, validation: { env } }).errors.length > 0, JSON.stringify(env));
+  }
 });
 
 test("semantic config errors are reported", () => {
@@ -136,6 +145,76 @@ test("review outcome must agree with findings", () => {
   assert.ok(checkReviewReport(blocked).some((e) => e.message.includes("blockedReason")));
 });
 
+test("a correctness finding is at least medium", () => {
+  const base = load(join(FIXTURES, "valid", "review-report.needs-changes.json"));
+  const report = (category, severity) => ({ ...base, outcome: "APPROVED_WITH_WARNINGS",
+    findings: [{ id: "F1", severity, category, description: "state survives logout", evidence: "src/a.js:1", required: false }] });
+  for (const s of ["low", "info"]) assert.match(JSON.stringify(checkReviewReport(report("correctness", s))), /F1 is a correctness finding.*at least medium/, s);
+  assert.deepEqual(checkReviewReport(report("correctness", "medium")), []);
+  assert.deepEqual(checkReviewReport(report("conventions", "low")), []);
+});
+
+test("a test finding about a criterion of the workflow is at least medium (ADR-0028)", () => {
+  const base = load(join(FIXTURES, "valid", "review-report.needs-changes.json"));
+  const tasks = [
+    { id: "T1", acceptanceCriteria: ["AC-5 (FR-3): mountedRef is true after a StrictMode remount", "AC-7: /subscription shows no update-depth error, verified by verifier: …"] },
+    { id: "T2", acceptanceCriteria: ["Regression: a.test.tsx fails without the fix, verified by red-check"] },
+  ];
+  const ids = criterionIds(tasks);
+  assert.deepEqual([...ids].sort(), ["AC-5", "AC-7", "FR-3"]);
+  // F1 of the SPK-988 replay (0.11.0-beta), as recorded.
+  const spk988 = { id: "F1", severity: "low", category: "testing", required: false, taskId: "T2",
+    description: "AC-5 (StrictMode mount -> unmount -> remount leaves mountedRef true) has no test. Reverting meal-plan-context.tsx:75 would leave every test green because no test renders under React.StrictMode.",
+    evidence: "client/src/context/__tests__/meal-plan-context.test.tsx:49-57 renders without StrictMode; no StrictMode usage in the file.",
+    suggestedChange: "Add a test that renders `<React.StrictMode>{ui()}</React.StrictMode>` and asserts hasLoaded becomes true." };
+  const ac5Met = { ref: "AC-5", status: "met", evidence: "Verified by code only, no StrictMode test (see F1)." };
+  const report = (findings, coverage = []) => ({ ...base, outcome: "APPROVED_WITH_WARNINGS", findings, requirementsCoverage: coverage });
+  const msgs = (r, opts = { criterionIds: ids }) => checkReviewReport(r, opts).map((e) => `${e.path} ${e.message}`);
+
+  const got = msgs(report([spk988], [ac5Met]));
+  assert.ok(got.some((m) => /findings\[0\]\.severity F1 is a testing finding about AC-5 .*at least medium/.test(m)), got.join("\n"));
+  assert.ok(got.some((m) => /requirementsCoverage\[0\]\.status AC-5 is met while test finding F1/.test(m)), got.join("\n"));
+  assert.deepEqual(msgs(report([{ ...spk988, severity: "medium" }], [{ ...ac5Met, status: "partial" }])), [], "the fixed report passes");
+
+  for (const s of ["low", "info"]) assert.equal(msgs(report([{ ...spk988, category: "test-coverage", severity: s }])).length, 1, `test-coverage ${s}`);
+  assert.deepEqual(msgs(report([{ ...spk988, category: "test-coverage", severity: "high" }])), []);
+  assert.equal(msgs(report([{ ...spk988, description: "FR-3 is only checked by AC-5's test", evidence: "a.test.tsx:1" }])).length, 1, "an FR named only in the criteria counts");
+
+  // Not this workflow's criterion, not a test category, or no IDs given: the rule does not apply.
+  assert.deepEqual(msgs(report([{ ...spk988, description: "AC-9 has no test", evidence: "a.test.tsx:1" }])), [], "AC-9 is not a criterion of the tasks");
+  assert.deepEqual(msgs(report([{ ...spk988, description: "AC-50 has no test", evidence: "a.test.tsx:1" }])), [], "AC-50 is not AC-5");
+  assert.deepEqual(msgs(report([{ ...spk988, description: "redundant assertion in a.test.tsx", evidence: "a.test.tsx:117" }])), [], "untested behaviour that names no criterion is not covered");
+  assert.deepEqual(msgs(report([{ ...spk988, category: "maintainability" }], [ac5Met])), []);
+  assert.deepEqual(msgs(report([spk988], [ac5Met]), {}), [], "without criterion IDs the rule is off");
+  // A met criterion not named by a test finding is fine; partial with a low finding is still a floor error only.
+  assert.deepEqual(msgs(report([{ ...spk988, severity: "medium" }], [{ ref: "AC-7", status: "met" }, { ref: "AC-5: mountedRef …", status: "partial" }])), []);
+  assert.equal(msgs(report([{ ...spk988, severity: "medium" }], [{ ref: "AC-5: mountedRef is true after a remount", status: "met" }])).length, 1, "a ref with the criterion text after the ID");
+
+  // Without taskId and suggestedChange the polish round cannot send it back (ADR-0024).
+  const { taskId, ...noTask } = { ...spk988, severity: "medium" };
+  assert.match(msgs(report([noTask])).join("\n"), /findings\[0\]\.taskId F1 .*without a taskId/);
+  assert.match(msgs(report([{ ...spk988, severity: "medium", suggestedChange: " " }])).join("\n"), /findings\[0\]\.suggestedChange F1 .*without a suggestedChange/);
+  assert.match(msgs(report([{ ...spk988, severity: "medium", taskId: "T9" }]), { criterionIds: ids, taskIds: ["T1", "T2"] }).join("\n"), /T9, which is not a task of this workflow/);
+  assert.deepEqual(msgs(report([{ ...spk988, severity: "medium" }]), { criterionIds: ids, taskIds: ["T1", "T2"] }), []);
+  assert.deepEqual(msgs(report([{ ...noTask, description: "no test renders under StrictMode", evidence: "a.test.tsx:1" }])), [], "a finding that names no criterion keeps the old rules");
+});
+
+test("criterion IDs include each task's requirementRefs, compared as written (ADR-0028)", () => {
+  const base = load(join(FIXTURES, "valid", "review-report.needs-changes.json"));
+  const tasks = [
+    { id: "T1", requirementRefs: ["FR-001", "NFR-002"], acceptanceCriteria: ["Types exported; route returns 501"] },
+    { id: "T2", requirementRefs: ["FR-003"], acceptanceCriteria: ["All AC covered by tests"] },
+  ];
+  const ids = criterionIds(tasks);
+  assert.deepEqual([...ids].sort(), ["FR-001", "FR-003", "NFR-002"]);
+  const finding = (description) => ({ id: "F1", severity: "low", category: "test-coverage", description, evidence: "tests/refunds/", required: false, taskId: "T2", suggestedChange: "add a test" });
+  const report = (f) => ({ ...base, outcome: "APPROVED_WITH_WARNINGS", findings: [f] });
+  assert.equal(checkReviewReport(report(finding("FR-001 has no test")), { criterionIds: ids }).length, 1, "FR-001 is only in requirementRefs");
+  assert.equal(checkReviewReport(report(finding("NFR-002 has no test")), { criterionIds: ids }).length, 1);
+  assert.deepEqual(checkReviewReport(report(finding("FR-1 has no test")), { criterionIds: ids }), [], "FR-1 is not FR-001");
+  assert.deepEqual(checkReviewReport(report(finding("NFR-003 has no test")), { criterionIds: ids }), [], "FR-003 inside NFR-003 is not FR-003");
+});
+
 test("a reviewer that also implemented cannot claim independence", () => {
   const base = load(join(FIXTURES, "valid", "review-report.needs-changes.json"));
   const selfReview = { ...base, reviewer: "fabwright:backend-worker" };
@@ -154,6 +233,11 @@ test("worker report must declare files outside task scope", () => {
   const declared = { ...strayed, scopeDeviations: [{ path: "src/ledger/index.ts", reason: "export needed helper" }] };
   assert.deepEqual(checkWorkerReport(declared, task), []);
   assert.ok(checkWorkerReport({ ...report, taskId: "T9" }, task).some((e) => e.message.includes("expected T1")));
+  // A scope that escapes brackets is named as the cause.
+  const escaped = { ...task, scope: { files: ["app/recipes/[[]slug]/page.tsx"] } };
+  const page = { ...report, filesChanged: [{ path: "app/recipes/[slug]/page.tsx", change: "modified" }], scopeDeviations: [] };
+  assert.ok(checkWorkerReport(page, escaped).some((e) => /escapes brackets/.test(e.message)));
+  assert.deepEqual(checkWorkerReport(page, { ...task, scope: { files: ["app/recipes/[slug]/page.tsx"] } }), []);
 });
 
 test("requirement IDs accept Fabwright and Spec Kit forms", () => {
@@ -270,4 +354,13 @@ test("verification config: the verifier is on by default, and baseUrl must be an
   assert.notDeepEqual(resolveConfig({ schemaVersion: 1, verification: { allowedOrigins: ["staging.example.com"] } }).errors, []);
   assert.notDeepEqual(resolveConfig({ schemaVersion: 1, verification: { allowedOrigins: [] } }).errors, []);
   assert.notDeepEqual(resolveConfig({ schemaVersion: 1, verification: { baseUrl: "file:///x" } }).errors, []);
+});
+
+test("verification config: secretNames are dotenv-style names, never values (ADR-0029)", () => {
+  assert.deepEqual(loadDefaults().verification.secretNames, []);
+  const names = (secretNames) => resolveConfig({ schemaVersion: 1, verification: { secretNames } }).errors;
+  assert.deepEqual(names(["TEST_USER_EMAIL", "TEST_USER_PASSWORD"]), []);
+  for (const bad of [["password"], ["Hunter22-test"], ["AB"], ["TEST USER"], ["1PASSWORD"], ["X_X", "X_X"]]) {
+    assert.notDeepEqual(names(bad), [], JSON.stringify(bad));
+  }
 });

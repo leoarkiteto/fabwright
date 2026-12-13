@@ -14,8 +14,8 @@ Repeat until `fabwright-state next <id>` returns something other than `run_tasks
 |---|---|
 | `run_tasks` + task IDs | Start all of them **in parallel** (step 2). The scheduler has already checked that their file scopes do not overlap. |
 | `retry_tasks` + task IDs | For each one, run `fabwright-state task <id> <T> --status pending`, then start it again as in step 2, with the failure feedback in the brief. |
-| `review` | Go to `review.md`. |
-| `integrate` | Return to the playbook's integrate step. |
+| `review` | Go on to the review in the same turn: `transition <id> reviewing`, then `workflows/review`. |
+| `integrate` | Go on to the playbook's integrate step in the same turn. |
 | `replan` | Go to "Failures and replanning" below. |
 | `await_tasks` | A task is still `running` from an interrupted session. See `resume` step 5. |
 
@@ -23,9 +23,8 @@ Repeat until `fabwright-state next <id>` returns something other than `run_tasks
 
 For each task ID:
 
-1. `fabwright-state route <role> <id> --task <T>` gives the agent name, the model alias and the effort level for the workflow's mode, or tells you to omit the model or the effort. A task that has run before (a retry, or rework after a review) gets one level more: pass the level `route` prints, never the one from an earlier attempt.
-2. `fabwright-state task <id> <T> --status running --agent <agent> --model <alias|null> --effort <level|null>`
-3. Fill `fabwright-state guide templates/worker-brief` for this task, using:
+1. `fabwright-state start <id> <T>` routes the task's role and marks it running, in one call. It prints the agent name, the model alias and the effort level for the workflow's mode, or tells you to omit the model or the effort. A task that has run before (a retry, or rework after a review) gets one level more: pass what `start` prints, never the values of an earlier attempt.
+2. Fill the worker brief template (`templates/worker-brief`, loaded with this procedure) for this task, using:
    - the manifest and `plan.md`;
    - the spec excerpts for `requirementRefs`;
    - the dependency results, taken from their reports in `.fabwright/workflows/<id>/reports/`;
@@ -37,9 +36,9 @@ For each task ID:
    Quote requirements verbatim. Do not paste whole files into the brief: point to paths.
 
 Then launch every worker in the batch **in a single message, as parallel Agent tool calls**:
-- `subagent_type` is the agent from `route`;
-- `model` is the alias from `route`. Omit it when `route` says so;
-- `effort` is the level from `route`. Omit it when `route` says so;
+- `subagent_type` is the agent from `start`;
+- `model` is the alias from `start`. Omit it when `start` says so;
+- `effort` is the level from `start`. Omit it when `start` says so;
 - `prompt` is the filled brief;
 - **never** set `isolation`, because worktree isolation is not supported in this version (ADR-0007).
 
@@ -53,7 +52,7 @@ Then launch every worker in the batch **in a single message, as parallel Agent t
 Record it as a new attempt of that task, never as an untracked edit. Run each command as its own call:
 ```bash
 fabwright-state task <id> <T> --status pending
-fabwright-state task <id> <T> --status running --agent orchestrator --model null --effort null
+fabwright-state start <id> <T> --orchestrator
 fabwright-state task <id> <T> --status completed --result '<what you fixed, and the issue ID>'
 ```
 The task's `implementedBy` then lists both the worker and `orchestrator`, and the review checks independence against both. Reopening the task also reopens its completed dependants (see below), so they run again after your fix. Anything larger, or anything outside the scope, goes back to the worker as a retry with the failure in the brief.
@@ -94,6 +93,6 @@ When `next` says `replan` (a task failed permanently or a task is blocked):
 1. `fabwright-state transition <id> replanning --reason "<T> failed <n> times: <cause>"`. Tasks blocked by a failed dependency are already marked.
 2. Decide on the fix: change the approach, split the failing task, add a missing prerequisite, or ask the user.
 3. Write the revised DAG and submit it with `fabwright-state tasks <id> --file …`. Keep completed tasks as they are. Mark redefined tasks `pending`.
-4. If the scope, requirements or approach changed, get the user's approval. Then `transition planning` (STANDARD/FULL-SPEC, to re-approve) or straight to `executing` (for small corrections).
+4. If the scope, requirements or approach changed, get the user's approval. Then `transition planning` (STANDARD/FULL-SPEC, to re-approve) or straight to `executing` (for small corrections). If the work now needs FULL-SPEC, tell the user, then `transition <id> discovering --mode full_spec --reason "escalated: <why>"` and continue with `fabwright-state guide workflows/full-spec` from step 2: the CLI refuses `planning` and `executing` until discovery and specification are done.
 
 **Never silently drop a failing task or weaken its acceptance criteria.** Any reduction of scope needs the user's explicit approval, and is recorded as an issue with status `accepted_risk`.

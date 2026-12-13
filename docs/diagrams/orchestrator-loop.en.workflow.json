@@ -1,0 +1,366 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Orchestrator execution and review loop",
+    "output": "orchestrator-loop.en.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "feedback_links": false,
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "Fabwright step"
+        },
+        "security": {
+          "label": "⏸ Pause for you"
+        },
+        "messagebus": {
+          "label": "Workflow status (stored in the manifest)"
+        },
+        "cloud": {
+          "label": "Decision"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "tasks_lane",
+      "label": "Tasks"
+    },
+    {
+      "id": "orchestrator_lane",
+      "label": "Orchestrator"
+    },
+    {
+      "id": "replan_lane",
+      "label": "Replan / discard"
+    },
+    {
+      "id": "review_lane",
+      "label": "Review"
+    },
+    {
+      "id": "decision_lane",
+      "label": "Review decision"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "retry",
+      "lane": "tasks_lane",
+      "col": 1,
+      "type": "backend",
+      "label": "Task back to pending",
+      "sublabel": "the brief carries the failure"
+    },
+    {
+      "id": "dispatch",
+      "lane": "tasks_lane",
+      "col": 2,
+      "type": "backend",
+      "label": "Brief each ready task",
+      "sublabel": "quoting its notes · to its worker"
+    },
+    {
+      "id": "collect",
+      "lane": "tasks_lane",
+      "col": 3,
+      "type": "backend",
+      "label": "Collect the JSON report",
+      "sublabel": "cross-check it against git status"
+    },
+    {
+      "id": "next",
+      "lane": "orchestrator_lane",
+      "col": 0,
+      "type": "backend",
+      "label": "fabwright-state next"
+    },
+    {
+      "id": "action",
+      "lane": "orchestrator_lane",
+      "col": 1,
+      "type": "cloud",
+      "label": "Next action"
+    },
+    {
+      "id": "revise",
+      "lane": "replan_lane",
+      "col": 0,
+      "type": "backend",
+      "label": "Revise the plan or the tasks"
+    },
+    {
+      "id": "replanning",
+      "lane": "replan_lane",
+      "col": 1,
+      "type": "messagebus",
+      "label": "replanning"
+    },
+    {
+      "id": "discard",
+      "lane": "replan_lane",
+      "col": 5,
+      "type": "backend",
+      "label": "Discard that review",
+      "sublabel": "and record an issue"
+    },
+    {
+      "id": "reviewing",
+      "lane": "review_lane",
+      "col": 2,
+      "type": "messagebus",
+      "label": "reviewing"
+    },
+    {
+      "id": "snapshot",
+      "lane": "review_lane",
+      "col": 3,
+      "type": "backend",
+      "label": "git status snapshot"
+    },
+    {
+      "id": "reviewers",
+      "lane": "review_lane",
+      "col": 4,
+      "type": "backend",
+      "label": "Reviewers in parallel",
+      "sublabel": "independent + note paths · Opus $$$"
+    },
+    {
+      "id": "tree_check",
+      "lane": "review_lane",
+      "col": 5,
+      "type": "cloud",
+      "label": "Tree unchanged?"
+    },
+    {
+      "id": "escalation",
+      "lane": "decision_lane",
+      "col": 4,
+      "type": "security",
+      "label": "⏸ Escalation",
+      "yOffset": 108
+    },
+    {
+      "id": "polish",
+      "lane": "decision_lane",
+      "col": 3,
+      "type": "backend",
+      "label": "Selected non-required findings",
+      "sublabel": "tasks + dependants to pending, once",
+      "yOffset": -36
+    },
+    {
+      "id": "integrating",
+      "lane": "decision_lane",
+      "col": 4,
+      "type": "messagebus",
+      "label": "integrating",
+      "yOffset": 36
+    },
+    {
+      "id": "rework",
+      "lane": "decision_lane",
+      "col": 3,
+      "type": "backend",
+      "label": "Tasks with required findings",
+      "sublabel": "back to pending, with dependants",
+      "yOffset": -108
+    },
+    {
+      "id": "submit",
+      "lane": "decision_lane",
+      "col": 5,
+      "type": "backend",
+      "label": "fabwright-state review",
+      "sublabel": "prints the decision",
+      "yOffset": -36
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-check-no",
+      "from": "tree_check",
+      "to": "discard",
+      "label": "no",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "e-check-yes",
+      "from": "tree_check",
+      "to": "submit",
+      "label": "yes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-collect-next",
+      "from": "collect",
+      "to": "next",
+      "variant": "default",
+      "role": "return"
+    },
+    {
+      "id": "e-dispatch-collect",
+      "from": "dispatch",
+      "to": "collect",
+      "variant": "default"
+    },
+    {
+      "id": "e-escalate",
+      "from": "submit",
+      "to": "escalation",
+      "label": "escalate",
+      "variant": "security"
+    },
+    {
+      "id": "e-integrate",
+      "from": "submit",
+      "to": "integrating",
+      "label": "integrate",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-next-action",
+      "from": "next",
+      "to": "action",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-replan",
+      "from": "action",
+      "to": "replanning",
+      "label": "replan",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "e-replan-revise",
+      "from": "replanning",
+      "to": "revise",
+      "variant": "default"
+    },
+    {
+      "id": "e-retry",
+      "from": "action",
+      "to": "retry",
+      "label": "retry_tasks",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "e-retry-dispatch",
+      "from": "retry",
+      "to": "dispatch",
+      "variant": "default"
+    },
+    {
+      "id": "e-review",
+      "from": "action",
+      "to": "reviewing",
+      "label": "review",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "e-review-snapshot",
+      "from": "reviewing",
+      "to": "snapshot",
+      "variant": "default"
+    },
+    {
+      "id": "e-reviewers-check",
+      "from": "reviewers",
+      "to": "tree_check",
+      "variant": "default"
+    },
+    {
+      "id": "e-revise-next",
+      "from": "revise",
+      "to": "next",
+      "variant": "default",
+      "role": "return"
+    },
+    {
+      "id": "e-rework",
+      "from": "submit",
+      "to": "rework",
+      "label": "rework",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "e-rework-next",
+      "from": "rework",
+      "to": "next",
+      "variant": "default",
+      "role": "return"
+    },
+    {
+      "id": "e-run",
+      "from": "action",
+      "to": "dispatch",
+      "label": "run_tasks",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-snapshot-reviewers",
+      "from": "snapshot",
+      "to": "reviewers",
+      "variant": "default"
+    },
+    {
+      "id": "e-polish",
+      "from": "submit",
+      "to": "polish",
+      "label": "polish",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "e-polish-next",
+      "from": "polish",
+      "to": "next",
+      "variant": "default",
+      "role": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Retries and replans",
+      "items": [
+        "A failed task is retried up to execution.maxTaskAttempts times, 2 by default",
+        "After that its dependants are blocked and next asks for a replan"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Polish round",
+      "items": [
+        "Every reviewer approved, and review.fixNonRequired selected findings worth fixing",
+        "Happens at most once per workflow and counts towards review.maxIterations"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Guards and pauses",
+      "items": [
+        "A worker that hits a \"Fabwright andon\" denial stops and reports blocked; it never works around it",
+        "⏸ Escalation pauses for you; continue with /fabwright:resume [id] <answer>"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Model routing (default)",
+      "items": [
+        "Orchestrator: session model (main thread), typically Opus $$$",
+        "Workers and design-worker: Sonnet $$; research-worker: Haiku $",
+        "Reviewers: Opus $$$; remap tiers in .fabwright/config.json"
+      ]
+    }
+  ]
+}

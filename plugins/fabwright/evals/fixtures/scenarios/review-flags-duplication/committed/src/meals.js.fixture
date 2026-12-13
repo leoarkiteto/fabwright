@@ -1,0 +1,4 @@
+// Meals in the plan. CMS recipes have numeric ids as strings ("101").
+export function mealLabel(meal) {
+  return meal.title;
+}

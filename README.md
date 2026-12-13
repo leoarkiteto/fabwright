@@ -96,7 +96,7 @@ The guides below are also available in Brazilian Portuguese (`*.pt-br.md`, next 
 | [Troubleshooting](docs/guide/troubleshooting.md) | permission prompts, denied commands, invalid state, providers |
 | [Testing](docs/guide/testing.md) | unit tests and behavioural evals |
 
-**Release: 0.9.0-beta.** End-to-end tests as a validation kind, and a read-only verifier that checks the running web app through the Playwright MCP server, on by default when the server is installed ([configuration](docs/guide/configuration.md#verifier-checking-the-running-app)). Renamed from AI Software Factory Kit in 0.8; see [upgrading from 0.7](docs/guide/installation.md#from-07-or-earlier-ai-software-factory-kit). Fit for daily use under supervision; not yet a stable tool for a team. The [1.0 criteria](docs/final-report.md#8-release-status-beta-and-the-10-criteria) are tracked in the final report.
+**Release: 0.11.1-beta.** A review that finds a criterion without a test must now rate it `medium` or higher and send it back to its task, and the plan gives the verifier every page criterion that no test covers ([changelog](CHANGELOG.md)). 0.11.0-beta: fixes from replaying two real tickets: `fabwright-state run-validation` runs the validation commands in one call and skips checks that already passed on the same code, `red-check` proves a regression test fails without the fix, the verifier runs before the build and checks its preconditions, hooks keep credentials away from the verifier, and the final report can no longer claim a completion the workflow did not reach ([changelog](CHANGELOG.md)). **Behaviour change:** while a workflow runs, the model cannot edit `.fabwright/config.json`.
 
 [Changelog](CHANGELOG.md) · [Reporting a vulnerability](SECURITY.md)
 

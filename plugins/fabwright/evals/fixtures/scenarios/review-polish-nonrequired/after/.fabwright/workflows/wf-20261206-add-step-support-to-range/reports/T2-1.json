@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "workflowId": "wf-20261206-add-step-support-to-range",
+  "taskId": "T2",
+  "attempt": 1,
+  "agent": "fabwright:qa-worker",
+  "status": "completed",
+  "summary": "Added test/range-step.test.js: default step, a step that lands on the end, and a step that stops before it, and a step that is not positive.",
+  "filesChanged": [
+    {
+      "path": "test/range-step.test.js",
+      "change": "added"
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "criterion": "test/range-step.test.js covers range() with a step, including the default step and the inclusive end",
+      "status": "met",
+      "evidence": "test/range-step.test.js"
+    },
+    {
+      "criterion": "the tests match range()'s behaviour as T1 leaves it",
+      "status": "met",
+      "evidence": "src/range.js"
+    },
+    {
+      "criterion": "node --test passes",
+      "status": "met",
+      "evidence": "node --test"
+    }
+  ],
+  "tests": [
+    {
+      "kind": "test",
+      "command": "node --test",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": "5 passed"
+    }
+  ],
+  "validation": [],
+  "scopeDeviations": [],
+  "limitations": [],
+  "remainingIssues": [],
+  "recommendations": []
+}

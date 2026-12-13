@@ -573,6 +573,7 @@ flowchart TD
     D -->|Approved| E[Integration]
     D -->|Warnings| E
     D -->|Needs Changes| F[Feedback]
+    D -->|"Polish (once)"| F
     D -->|Blocked| G[Human Escalation]
 
     F --> H[Worker Correction or Replanning]

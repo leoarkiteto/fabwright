@@ -11,7 +11,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|mcp__.*__browser_.*",
+        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|mcp__.*__browser_.*",
         "hooks": [
           { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/fabwright-hook.mjs\" pre-tool-use", "timeout": 15 }
         ]

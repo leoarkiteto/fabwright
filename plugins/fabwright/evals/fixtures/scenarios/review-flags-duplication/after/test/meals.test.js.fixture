@@ -1,0 +1,10 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mealLabel, createManualMeal, countManualMeals } from "../src/meals.js";
+import { shoppingList, cmsMealIds } from "../src/planner.js";
+test("label is the title", () => assert.equal(mealLabel({ id: "101", title: "Dhal" }), "Dhal"));
+test("a manual meal's label says so", () => assert.equal(mealLabel(createManualMeal("Toast", 1)), "Toast (manual)"));
+test("shopping list joins ingredients and skips manual meals", () =>
+  assert.deepEqual(shoppingList([{ id: "101", ingredients: ["lentils"] }, { id: "manual-1", ingredients: ["bread"] }]), ["lentils"]));
+test("counts manual meals", () => assert.equal(countManualMeals([{ id: "101" }, createManualMeal("Toast", 1)]), 1));
+test("CMS ids leave manual meals out", () => assert.deepEqual(cmsMealIds([{ id: "101" }, { id: "manual-2" }]), ["101"]));

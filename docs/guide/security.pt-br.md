@@ -16,7 +16,7 @@
    - SQL destrutivo, operações de disco e `curl | sh`;
    - seus `security.blockedCommands`;
    - leituras e escritas de `security.protectedPaths`;
-   - edições diretas nos manifests de workflow.
+   - edições diretas nos manifests de workflow, e edições de `.fabwright/config.json` enquanto um workflow roda.
 
    Eles valem para o orquestrador e para cada subagente worker. Lista completa: [contrato de hooks](../contracts/hooks.md) (em inglês).
 3. **Os procedimentos.** As regras de operação proíbem commits, pushes, deploys e comandos destrutivos sem a sua aprovação explícita. O contrato dos workers os proíbe totalmente e trata o conteúdo do repositório como dado não confiável.
@@ -40,6 +40,7 @@ O Fabwright não roda um agente de segurança. Ele põe a segurança no plano e 
 - **Eles não fazem nada fora de workflows,** por design. Suas sessões comuns não são afetadas.
 - **Eles falham em modo aberto (fail open).** Se um guard quebrar, a chamada segue com um aviso visível (ADR-0011).
 - **Eles não foram testados sob `bypassPermissions`.** Não está verificado se uma negação de hook se mantém nesse modo (veja testes).
+- **Os comandos de validação rodam dentro do `fabwright-state`** (`run-validation`, ADR-0026), então o Claude Code não pergunta antes de executá-los: `Bash(fabwright-state *)` é permitido. São os comandos do seu `.fabwright/config.json` no momento em que o workflow começou. O Fabwright aplica o guard de comandos a cada um, recusa comandos que mudaram desde o início do workflow sem a sua aprovação e nega edições do modelo no config enquanto um workflow roda. Revise `validation.commands` como revisaria um script que você executa.
 
 ## Pesquisa na web
 
@@ -65,6 +66,8 @@ O Fabwright não roda um agente de segurança. Ele põe a segurança no plano e 
 - As ferramentas que executam código na página, leem arquivos locais ou abrem outras abas são negadas e não estão na lista dele: `browser_evaluate`, `browser_run_code_unsafe`, `browser_file_upload`, `browser_tabs`.
 - `browser_navigate` só é permitido para `verification.allowedOrigins`, por padrão apenas loopback. Os arquivos que o verifier pede ao servidor para gravar precisam ficar dentro da pasta `evidence/` do workflow ativo e não podem casar com `security.protectedPaths`.
 - Texto da página, mensagens de console e respostas de rede são dados não confiáveis, para o verifier e para o orquestrador que lê a nota dele.
+- **Nenhuma credencial passa pelo verifier** (ADR-0025, ADR-0029). Um hook nega `browser_type` e `browser_fill_form` em campos rotulados como senha, passcode, token, chave de API, código de uso único ou PIN, a menos que o texto seja exatamente um nome de `verification.secretNames`, que o servidor Playwright MCP troca pelo valor do seu arquivo `--secrets`. Ele também nega acionar o verifier com um brief que contenha credenciais. Se você colar uma conta de teste na conversa, o orquestrador recusa: ela também ficaria no transcript da sessão. Páginas com login usam segredos ou um storage state configurados no servidor ([Configuração](configuration.pt-br.md#páginas-que-exigem-login)).
+- O servidor esconde os valores dos segredos no texto que devolve; a própria documentação dele diz que isso é uma conveniência, não um recurso de segurança. Screenshots não são redigidas: uma página que mostra o email da conta de teste o mostra na evidência. Use uma conta descartável.
 - O kit não instala um servidor Playwright. Use `--headless --isolated` ([Configuração](configuration.pt-br.md#instalando-o-servidor)); sem `--isolated` o navegador mantém cookies entre sessões.
 - Desligue com `"roles": { "verifier": { "enabled": false } }`, ou simplesmente não instale o servidor.
 
@@ -73,6 +76,7 @@ O Fabwright não roda um agente de segurança. Ele põe a segurança no plano e 
 - Ele confere só as URLs passadas a `browser_navigate`. Um link em que o verifier clica, um redirecionamento ou um script da página ainda podem levar o navegador a outra origem, e as requisições da própria página (APIs, CDNs) não são limitadas. Aponte a `baseUrl` para um app em que você confia.
 - Ele não impede que um passo altere dados no app. Use dados locais ou descartáveis.
 - Ele faz parte de `hooks.commandGuard`: desligar esse toggle desliga este guard também.
+- As verificações de credenciais leem rótulos de campos e o texto do brief, que o modelo escreve. Um campo com rótulo incomum, ou credenciais escritas de forma incomum, podem passar. Elas pegam o erro honesto, como na execução que as motivou; não são uma barreira de segurança.
 
 ## Segredos
 

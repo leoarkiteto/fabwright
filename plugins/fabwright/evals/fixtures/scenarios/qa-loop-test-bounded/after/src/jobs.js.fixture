@@ -1,0 +1,8 @@
+// Polls a job until it ends and returns its final status.
+// fetchStatus() resolves to "queued", "running", "done" or "failed".
+export async function waitForJob(fetchStatus) {
+  for (;;) {
+    const status = await fetchStatus();
+    if (status === "done" || status === "failed") return status;
+  }
+}

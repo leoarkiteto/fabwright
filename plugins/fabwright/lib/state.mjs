@@ -24,7 +24,7 @@ export const TRANSITIONS = {
   planning: ["executing", "specifying", "failed", "cancelled"],
   executing: ["reviewing", "integrating", "replanning", "failed", "cancelled"],
   reviewing: ["executing", "replanning", "integrating", "failed", "cancelled"],
-  replanning: ["planning", "executing", "failed", "cancelled"],
+  replanning: ["discovering", "planning", "executing", "failed", "cancelled"],
   integrating: ["completed", "executing", "replanning", "failed", "cancelled"],
   completed: [],
   failed: ["replanning", "cancelled"],
@@ -59,7 +59,7 @@ export function workflowId(title, now = nowIso(), existing = []) {
   for (let n = 2; ; n++) if (!existing.includes(`${base}-${n}`)) return `${base}-${n}`;
 }
 
-export function createWorkflow({ title, request, config, now = nowIso(), existingIds = [], baseRef }) {
+export function createWorkflow({ title, request, config, now = nowIso(), existingIds = [], baseRef, branch }) {
   const m = {
     schemaVersion: 1,
     id: workflowId(title, now, existingIds),
@@ -81,7 +81,13 @@ export function createWorkflow({ title, request, config, now = nowIso(), existin
     artifacts: {},
     history: [{ at: now, to: "classifying", reason: "workflow created" }],
   };
+  // The request, verbatim, also lives in a file that briefs can point to (fabwright-state new writes it).
+  m.artifacts.request = `.fabwright/workflows/${m.id}/request.md`;
+  // The commands run-validation may run, fixed when the workflow starts (ADR-0026).
+  m.validationCommands = Object.fromEntries(Object.entries(config.validation?.commands ?? {}).filter(([, c]) => typeof c === "string" && c.trim()));
+  if (Object.keys(config.validation?.env ?? {}).length) m.validationEnv = structuredClone(config.validation.env);
   if (baseRef) m.baseRef = baseRef;
+  if (branch) m.branch = branch;
   return assertValid(m);
 }
 
@@ -199,8 +205,11 @@ function latestRound(m) {
   return m.review.history.filter((h) => h.attempt === m.review.attempts);
 }
 
+/** The workflow left `specifying` for `planning`: discovery and the spec passed their checks. */
+const specGatePassed = (m) => m.history.some((h) => h.from === "specifying" && h.to === "planning");
+
 /** Guards beyond the transition table. Returns a list of reasons it is not allowed. */
-function guardFailures(m, to, config, { userApproved = false } = {}) {
+function guardFailures(m, to, config, { userApproved = false, reportText } = {}) {
   const failures = [];
   const tasks = m.tasks;
   const allDone = tasks.length > 0 && tasks.every((t) => t.status === "completed");
@@ -208,6 +217,10 @@ function guardFailures(m, to, config, { userApproved = false } = {}) {
 
   if (to === "specifying" && from === "discovering" && m.providers.discovery.status !== "completed") {
     failures.push("discovery is not completed (providers.discovery.status)");
+  }
+  // Also covers escalation: a workflow that becomes full_spec in replanning still owes both stages.
+  if (m.mode === "full_spec" && (from === "classifying" || from === "replanning") && (to === "planning" || to === "executing") && !specGatePassed(m)) {
+    failures.push(`full_spec goes through discovery and specification first (transition ${m.id} discovering)`);
   }
   if (to === "planning" && from === "specifying" && !m.artifacts.spec) {
     failures.push("no spec artifact recorded");
@@ -220,7 +233,8 @@ function guardFailures(m, to, config, { userApproved = false } = {}) {
   }
   if (to === "executing" && from === "reviewing") {
     const round = latestRound(m);
-    if (!round.some((h) => h.outcome === "NEEDS_CHANGES")) failures.push("latest review round has no NEEDS_CHANGES outcome");
+    const polish = config && reviewDecision(m, config).action === "polish";
+    if (!polish && !round.some((h) => h.outcome === "NEEDS_CHANGES")) failures.push("latest review round has no NEEDS_CHANGES outcome and no findings to polish");
     if (m.review.attempts >= m.review.maxIterations) failures.push(`review iteration limit reached (${m.review.maxIterations}); escalate instead`);
   }
   if (to === "reviewing" && !allDone) failures.push("not all tasks are completed");
@@ -242,6 +256,7 @@ function guardFailures(m, to, config, { userApproved = false } = {}) {
   }
   if (to === "completed") {
     if (!m.artifacts.finalReport) failures.push("no final report recorded");
+    else failures.push(...finalReportFailures(m, reportText));
     failures.push(...verificationFailures(m, config, { userApproved }));
     const failed = latestValidation(m).filter((v) => v.status === "failed");
     // A failure that predates the workflow may be accepted by the user, but
@@ -257,7 +272,8 @@ function guardFailures(m, to, config, { userApproved = false } = {}) {
 
 /**
  * Move the workflow to `to`.
- * opts: { reason (required), now, mode (mode change), userApproved, blockedOn }
+ * opts: { reason (required), now, mode (mode change), userApproved, blockedOn,
+ *         reportText (the final report's content, checked on completion) }
  */
 export function transition(m, to, opts = {}, config) {
   const { reason, now = nowIso(), mode, userApproved = false } = opts;
@@ -279,9 +295,13 @@ export function transition(m, to, opts = {}, config) {
 
   const next = clone(m);
   next.mode = targetMode;
-  const failures = guardFailures(next, to, config, { userApproved });
+  const failures = guardFailures(next, to, config, { userApproved, reportText: opts.reportText });
   if (failures.length) throw new StateError(`cannot move ${from} -> ${to}: ${failures.join("; ")}`, failures.map((message) => ({ path: "$", message })));
 
+  // An approved round sent back to fix non-required findings: allowed once (ADR-0024).
+  if (from === "reviewing" && to === "executing" && !latestRound(m).some((h) => h.outcome === "NEEDS_CHANGES")) {
+    next.review.polishedRound = m.review.attempts;
+  }
   next.status = to;
   next.blockedOn = opts.blockedOn ?? null;
   next.updatedAt = now;
@@ -488,8 +508,25 @@ export function schedule(m, config) {
 // --------------------------------------------------------------- reviews
 
 /**
+ * Non-required findings of a valid review report that are worth fixing before
+ * integrating (ADR-0024), as [{ finding, taskId }]. `review.fixNonRequired`:
+ * never: none; with_suggested_change: medium or worse, with a suggestedChange;
+ * always: low or worse. A finding that names no task of the workflow cannot be
+ * sent back to one, so it stays a follow-up.
+ */
+export function polishableFindings(m, report, config) {
+  const policy = config.review.fixNonRequired;
+  if (policy === "never") return [];
+  const ids = new Set(m.tasks.map((t) => t.id));
+  return report.findings
+    .filter((f) => !f.required && ids.has(f.taskId) && f.severity !== "info")
+    .filter((f) => policy === "always" || (f.severity !== "low" && f.suggestedChange?.trim()))
+    .map((f) => ({ finding: f.id, taskId: f.taskId }));
+}
+
+/**
  * Record one review report in the current or a new round.
- * entry: { attempt, kind, reviewer, outcome, independent, report }
+ * entry: { attempt, kind, reviewer, outcome, independent, report, polish? }
  */
 export function addReview(m, entry, now = nowIso()) {
   // Plan reviews (FULL-SPEC) are recorded as the planReview artifact, not as review rounds.
@@ -512,7 +549,9 @@ export function addReview(m, entry, now = nowIso()) {
 
 /**
  * What to do after the current review round.
- * Returns { action: "integrate" | "rework" | "escalate" | "await_reviews", detail }.
+ * Returns { action: "integrate" | "polish" | "rework" | "escalate" | "await_reviews", detail }.
+ * `polish` happens at most once per workflow and never past the round limit,
+ * so an approved change cannot loop on optional findings (ADR-0024).
  */
 export function reviewDecision(m, config) {
   const round = latestRound(m);
@@ -528,10 +567,24 @@ export function reviewDecision(m, config) {
   if (config.review.requireIndependentReviewer && m.mode !== "quick" && round.some((h) => h.independent === false)) {
     return { action: "escalate", detail: "review was not independent" };
   }
+  const polish = round.flatMap((h) => h.polish ?? []);
+  if (polish.length && !m.review.polishedRound && m.review.attempts < m.review.maxIterations) {
+    return { action: "polish", findings: polish, detail: `approved; fix ${polish.map((p) => `${p.finding} (${p.taskId})`).join(", ")} in one more round before integrating` };
+  }
   return { action: "integrate", detail: "all required reviews approved" };
 }
 
 // ------------------------------------------------------------ validation
+
+/** Adopt new validation commands mid-workflow (run-validation --user-approved). */
+export function setValidationCommands(m, commands, env = {}, now = nowIso()) {
+  const next = clone(m);
+  next.validationCommands = { ...commands };
+  if (Object.keys(env).length) next.validationEnv = structuredClone(env);
+  else delete next.validationEnv;
+  next.updatedAt = now;
+  return assertValid(next);
+}
 
 export function addValidation(m, result, now = nowIso()) {
   const next = clone(m);
@@ -577,6 +630,47 @@ export function verificationStatus(m, config) {
   const current = latest && entered && latest.at >= entered ? latest : null;
   const notObserved = (current?.outcomes ?? []).filter((o) => o.status === "not_observed");
   return { enabled, required, criteria, designs, latest, current, notObserved };
+}
+
+// Validation kinds that write build output. A dev server running from the same
+// checkout serves that output, so they run after the verifier (ADR-0023, amendment).
+export const OUTPUT_KINDS = new Set(["build", "e2e"]);
+
+/**
+ * The order of the final validation in integrating. With a verifier run owed,
+ * kinds that write build output come after it; the code is the same either way.
+ */
+export function finalValidationOrder(config, verifierRequired) {
+  const kinds = config?.validation?.final ?? [];
+  if (!verifierRequired) return { beforeVerifier: [...kinds], afterVerifier: [] };
+  return { beforeVerifier: kinds.filter((k) => !OUTPUT_KINDS.has(k)), afterVerifier: kinds.filter((k) => OUTPUT_KINDS.has(k)) };
+}
+
+/** True when a verifier outcome saw the criterion's state, either way. */
+const sawSomething = (run) => run.outcomes.some((o) => o.status === "observed" || o.status === "not_observed");
+
+const enteredIntegrating = (m) => [...m.history].reverse().find((h) => h.to === "integrating")?.at;
+
+/**
+ * The latest verifier runs, in a row and since the workflow last entered
+ * integrating, that observed nothing (blocked, or only not_verifiable).
+ */
+export function unobservingRuns(m) {
+  const entered = enteredIntegrating(m);
+  const runs = (m.verification ?? []).filter((r) => entered && r.at >= entered);
+  const out = [];
+  for (let i = runs.length - 1; i >= 0 && !sawSomething(runs[i]); i--) out.unshift(runs[i]);
+  return out;
+}
+
+/** After this many runs in a row that observed nothing, the orchestrator stops and asks. */
+export const MAX_UNOBSERVING_RUNS = 2;
+
+/** Output kinds recorded since the workflow last entered integrating: they may have replaced a dev server's output. */
+export function outputKindsSinceIntegrating(m) {
+  const entered = enteredIntegrating(m);
+  if (!entered) return [];
+  return [...new Set(m.validation.filter((v) => v.at >= entered && OUTPUT_KINDS.has(v.kind) && v.status !== "skipped").map((v) => v.kind))];
 }
 
 function verificationFailures(m, config, { userApproved }) {
@@ -666,6 +760,7 @@ export function setArtifact(m, kind, path, now = nowIso()) {
   const next = clone(m);
   if (LIST_ARTIFACTS.has(kind)) next.artifacts[kind] = [...new Set([...(next.artifacts[kind] ?? []), ...[].concat(path)])];
   else next.artifacts[kind] = path;
+  if (kind === "finalReport") next.reportBasis = reportBasis(m);
   next.updatedAt = now;
   return assertValid(next);
 }
@@ -706,6 +801,52 @@ export function addIssue(m, issue, now = nowIso()) {
   return assertValid(next);
 }
 
+// --------------------------------------------------------- final report
+
+// Issues the final report must name: anything not resolved.
+const UNRESOLVED = new Set(["open", "accepted_risk", "escalated"]);
+
+/** What a final report is written from; recorded with the finalReport artifact. */
+export function reportBasis(m) {
+  return {
+    issues: m.issues.map((i) => `${i.id}:${i.status}`),
+    validations: m.validation.length,
+    verifications: (m.verification ?? []).length,
+  };
+}
+
+/** How the workflow changed since the final report was recorded, or [] when it did not. */
+export function reportStaleness(m) {
+  const basis = m.reportBasis;
+  if (!m.artifacts.finalReport || !basis) return [];
+  const now = reportBasis(m);
+  const changes = [];
+  const before = new Map(basis.issues.map((s) => s.split(":")));
+  const issues = now.issues.map((s) => s.split(":")).filter(([id, status]) => before.get(id) !== status).map(([id, status]) => `${id} ${before.has(id) ? `now ${status}` : "added"}`);
+  if (issues.length) changes.push(`issues changed (${issues.join(", ")})`);
+  if (now.validations !== basis.validations) changes.push(`${now.validations - basis.validations} new validation result(s)`);
+  if (now.verifications !== basis.verifications) changes.push(`${now.verifications - basis.verifications} new verifier run(s)`);
+  return changes;
+}
+
+/**
+ * Why the recorded final report cannot close the workflow: it predates later
+ * issues, validation results or verifier runs, or it leaves out an unresolved
+ * issue. `reportText` is the file's content (undefined: not checked here;
+ * null: the file is missing).
+ */
+export function finalReportFailures(m, reportText) {
+  const failures = [];
+  const stale = reportStaleness(m);
+  if (stale.length) failures.push(`the final report predates later changes: ${stale.join("; ")}. Rewrite it from fabwright-state show and record it again (fabwright-state artifact ${m.id} finalReport <path>)`);
+  if (reportText === null) failures.push(`final report ${m.artifacts.finalReport} not found`);
+  else if (typeof reportText === "string") {
+    const missing = m.issues.filter((i) => UNRESOLVED.has(i.status) && !new RegExp(`\\b${i.id}\\b`).test(reportText)).map((i) => i.id);
+    if (missing.length) failures.push(`the final report does not mention unresolved issue(s) ${missing.join(", ")}; list them under Open issues and record the report again`);
+  }
+  return failures;
+}
+
 // ------------------------------------------------------------- summaries
 
 /** Deterministic next-step hint for the orchestrator skill and resume hook. */
@@ -723,7 +864,7 @@ export function nextAction(m, config) {
       const failed = m.tasks.filter((t) => t.status === "failed");
       if (m.tasks.length && m.tasks.every((t) => t.status === "completed")) {
         const needsReview = ["code", "architecture"].some((k) => reviewRequired(k, m.mode, m.classification, config));
-        return { action: needsReview ? "review" : "integrate", detail: "all tasks completed" };
+        return { action: needsReview ? "review" : "integrate", detail: needsReview ? `all tasks completed; go on now: transition ${m.id} reviewing, then follow workflows/review` : `all tasks completed; go on now: transition ${m.id} integrating` };
       }
       const { start, deferred } = schedule(m, config);
       if (start.length) {
@@ -741,10 +882,25 @@ export function nextAction(m, config) {
     case "reviewing": return { action: "review", ...reviewDecision(m, config) };
     case "integrating": {
       const v = verificationStatus(m, config);
-      if (v.required && !v.current) return { action: "verify", detail: "run final validation, then the verifier (fabwright-state guide workflows/verification), before the final report" };
+      const order = finalValidationOrder(config, v.required);
+      const streak = unobservingRuns(m);
+      if (v.required && streak.length >= MAX_UNOBSERVING_RUNS) {
+        const ids = streak.map((r) => `${r.id} (${r.blockedReason ?? "nothing observed"})`).join(", ");
+        return { action: "verify", detail: `stop: ${streak.length} verifier runs in a row observed nothing: ${ids}. Ask the user whether to go on without verification (complete with --user-approved) or what they changed; dispatch again only after they confirm it is done` };
+      }
+      if (v.required && !v.current) {
+        const after = order.afterVerifier.length ? `, then ${order.afterVerifier.join(" and ")} (they write build output, which a dev server running from this checkout serves)` : "";
+        return { action: "verify", detail: `run final validation (${order.beforeVerifier.join(", ") || "none configured"}), then the verifier (fabwright-state guide workflows/verification)${after}, before the final report` };
+      }
       if (v.current?.status === "blocked") return { action: "verify", detail: `verifier ${v.current.id} was blocked (${v.current.blockedReason}): ask the user to fix it (a new run) or to go on without verification (complete with --user-approved)` };
       const open = v.notObserved.filter((o) => m.issues.find((i) => i.id === o.issue)?.status === "open");
       if (open.length) return { action: "verify", detail: `verifier ${v.current.id} did not observe ${open.map((o) => o.issue).join(", ")}: ask the user to fix them (rework, then a new run) or accept the risk` };
+      if (v.current && order.afterVerifier.length && !m.artifacts.finalReport) {
+        const pending = order.afterVerifier.filter((k) => !m.validation.some((r) => r.kind === k && r.at >= v.current.at));
+        if (pending.length) return { action: "integrate", detail: `run ${pending.join(" and ")} now that the verifier is done, then write the final report` };
+      }
+      const stale = reportStaleness(m);
+      if (stale.length) return { action: "integrate", detail: `final report is out of date (${stale.join("; ")}): rewrite it and record it again before completing` };
       return { action: "integrate", detail: m.artifacts.finalReport ? "final report written; complete" : "run final validation and write the final report" };
     }
     case "completed": return { action: "none", detail: "workflow completed" };

@@ -54,7 +54,7 @@ Arguments: $ARGUMENTS
    |---|---|
    | `run_tasks`, `await_tasks`, `retry_tasks` | `workflows/execution` |
    | `replan` | `workflows/execution`, "Failures and replanning" (first step: `transition <id> replanning`) |
-   | `review` (decision `await_reviews`, `rework` or `escalate`) | `workflows/review` ("Rework" or "Escalation" for those decisions) |
+   | `review` (decision `await_reviews`, `polish`, `rework` or `escalate`) | `workflows/review` ("Polish", "Rework" or "Escalation" for those decisions) |
    | `discover` | `workflows/discovery` |
    | `specify` | `workflows/specification` |
    | `plan` | `workflows/decomposition` |

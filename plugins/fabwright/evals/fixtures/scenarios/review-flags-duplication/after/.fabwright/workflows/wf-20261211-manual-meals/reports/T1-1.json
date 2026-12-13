@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "workflowId": "wf-20261211-manual-meals",
+  "taskId": "T1",
+  "attempt": 1,
+  "agent": "fabwright:backend-worker",
+  "status": "completed",
+  "summary": "Added createManualMeal, the (manual) label and countManualMeals in src/meals.js; shoppingList and cmsMealIds skip manual meals in src/planner.js; five tests.",
+  "filesChanged": [
+    {
+      "path": "src/meals.js",
+      "change": "modified"
+    },
+    {
+      "path": "src/planner.js",
+      "change": "modified"
+    },
+    {
+      "path": "test/meals.test.js",
+      "change": "modified"
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "criterion": "mealLabel shows \"<title> (manual)\" for a meal whose id starts with \"manual-\"",
+      "status": "met",
+      "evidence": "test/meals.test.js"
+    },
+    {
+      "criterion": "createManualMeal(title) returns a meal with an id starting with \"manual-\"",
+      "status": "met",
+      "evidence": "test/meals.test.js"
+    },
+    {
+      "criterion": "shoppingList and cmsMealIds leave manual meals out",
+      "status": "met",
+      "evidence": "test/meals.test.js"
+    },
+    {
+      "criterion": "node --test passes",
+      "status": "met",
+      "evidence": "node --test"
+    }
+  ],
+  "tests": [
+    {
+      "kind": "test",
+      "command": "node --test",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": "7 passed"
+    }
+  ],
+  "validation": [],
+  "scopeDeviations": [],
+  "limitations": [],
+  "remainingIssues": [],
+  "recommendations": []
+}

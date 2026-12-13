@@ -6,14 +6,17 @@
 - See the change with `git diff <baseRef>` run as written from your working directory, which is the repository root (not `git -C <path>`).
 - Implemented by (copy into `independence.implementedBy`): <agents from task assignments>
 
-## Original request (verbatim)
-> <request>
+## Original request
+Read `.fabwright/workflows/<workflowId>/request.md`: the request exactly as the user gave it. (Give this path; do not paste the request here.)
 
 ## Requirements and acceptance criteria
 <Spec path plus the FR/NFR/AC/SC list; or the plan's inline requirements; or the QUICK task's acceptance criteria>
 
 ## Plan
 <path to plan.md, plus a 3–5 line summary of the approach>
+
+## Repository instructions
+<paths of the `CLAUDE.md` and rules files that apply to the changed paths, with the lines about where logic, helpers, types and tests belong quoted. Or "none found">
 
 ## Research notes
 <paths in `manifest.artifacts.research` (`.fabwright/workflows/<id>/research/R<n>.md`), each with its topic and the dependency versions it covers; check the change against them. Or "none">
@@ -30,7 +33,7 @@
 <per task: status, summary, tests reported, limitations, scope deviations>
 
 ## Validation already run by the orchestrator
-<kind: command → result, run after the last code change or not; for e2e, also the `--artifact` evidence paths. Or "none">
+<kind: command → result, run after the last code change or not; for e2e, also the `--artifact` evidence paths; for `regression` (red-check), the result, its summary and its log path. Or "none">
 
 ## Validation commands you may run
 <configured commands, except `e2e`: reviewers never run end-to-end suites>

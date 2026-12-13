@@ -77,7 +77,7 @@
       "additionalProperties": false,
       "required": ["command", "status"],
       "properties": {
-        "kind": { "enum": ["format", "lint", "typecheck", "test", "build", "e2e", "security", "custom"] },
+        "kind": { "enum": ["format", "lint", "typecheck", "test", "build", "e2e", "security", "regression", "custom"] },
         "command": { "type": "string", "minLength": 1 },
         "status": { "enum": ["passed", "failed", "skipped", "not_run"] },
         "exitCode": { "type": ["integer", "null"] },
@@ -87,6 +87,9 @@
           "type": "array", "maxItems": 20, "uniqueItems": true,
           "items": { "type": "string", "minLength": 1 }
         },
+        "treeHash": { "description": "Hash of the working tree the command ran on (run-validation); a later run on the same tree may reuse a pass.", "type": "string", "minLength": 1 },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "log": { "description": "Repository-relative file with the command's full output (run-validation).", "type": "string", "minLength": 1 },
         "at": { "$ref": "#/$defs/timestamp" }
       }
     }

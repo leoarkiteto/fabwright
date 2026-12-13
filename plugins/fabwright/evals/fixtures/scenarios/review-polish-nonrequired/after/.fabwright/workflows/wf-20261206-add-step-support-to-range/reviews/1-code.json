@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "workflowId": "wf-20261206-add-step-support-to-range",
+  "kind": "code",
+  "reviewer": "fabwright:code-reviewer",
+  "attempt": 1,
+  "outcome": "APPROVED_WITH_WARNINGS",
+  "independence": {
+    "independent": true,
+    "implementedBy": [
+      "fabwright:backend-worker",
+      "fabwright:qa-worker"
+    ]
+  },
+  "subject": {
+    "taskIds": [
+      "T1",
+      "T2"
+    ],
+    "baseRef": "__BASE_REF__"
+  },
+  "requirementsCoverage": [
+    {
+      "ref": "step defaults to 1",
+      "status": "met",
+      "evidence": "src/range.js:2"
+    },
+    {
+      "ref": "range(0, 10, 5) returns [0, 5, 10]",
+      "status": "met",
+      "evidence": "test/range-step.test.js:6"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "medium",
+      "category": "correctness",
+      "description": "range(0, 3, NaN) returns [0] instead of throwing: NaN <= 0 is false, so the guard lets it through.",
+      "evidence": "src/range.js:3",
+      "required": false,
+      "suggestedChange": "Change the guard to `if (!(step > 0))`.",
+      "taskId": "T1"
+    }
+  ],
+  "recommendations": [],
+  "validationStatus": {
+    "status": "passed",
+    "commands": [
+      {
+        "kind": "test",
+        "command": "node --test",
+        "status": "passed",
+        "exitCode": 0
+      }
+    ]
+  }
+}

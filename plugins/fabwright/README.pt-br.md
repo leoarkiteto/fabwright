@@ -40,7 +40,8 @@ Enquanto um workflow está ativo, os hooks do plugin negam o seguinte, na sessã
 - publicação de pacotes, push de containers, deploys e alterações de cluster ou infraestrutura;
 - comandos destrutivos de banco de dados;
 - arquivos que correspondem a `security.protectedPaths` (`.env`, chaves, `secrets/`, …);
-- edições diretas nos manifests de workflow.
+- edições diretas nos manifests de workflow e no arquivo do pedido, e edições de `.fabwright/config.json`;
+- ferramentas de navegador para qualquer um além do verifier, páginas fora de `verification.allowedOrigins`, digitação em campos de senha, token ou código de uso único, e um brief do verifier que leve credenciais.
 
 Cada nova sessão também recebe um aviso curto listando os workflows que podem ser retomados. Após uma edição, os hooks validam `.fabwright/config.json` e os manifests. Quando um worker ou reviewer começa, um hook lhe entrega o contrato; quando termina, um hook confere o relatório JSON dele e, se o `fabwright-state` fosse rejeitá-lo, devolve-o uma vez para correção. Em repositórios sem `.fabwright/`, os hooks não fazem nada. Cada hook pode ser desligado em `hooks`, no `.fabwright/config.json`.
 

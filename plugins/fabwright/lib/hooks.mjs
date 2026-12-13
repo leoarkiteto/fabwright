@@ -56,6 +56,9 @@ export function isProtected(rel, config) {
 
 const MANIFEST = /^\.fabwright\/workflows\/[^/]+\/manifest\.json$/;
 export const isManifest = (rel) => MANIFEST.test(stripWorktree(rel));
+// The request as the user gave it; written once by fabwright-state new.
+const REQUEST = /^\.fabwright\/workflows\/[^/]+\/request\.md$/;
+export const isRequestFile = (rel) => REQUEST.test(stripWorktree(rel));
 export const isFabwrightConfig = (rel) => stripWorktree(rel) === ".fabwright/config.json";
 
 // ---------------------------------------------------------------------------
@@ -305,6 +308,8 @@ export function guardCommand(command, config, { root } = {}) {
     for (const target of [...redirects, ...(writes ? ws.slice(1) : [])]) {
       const rel = root ? relPath(root, target) : target.replace(/^\.\//, "");
       if (rel && isManifest(rel)) return deny("manifest-write", `writing ${rel} directly; workflow state changes go through fabwright-state`);
+      if (rel && isRequestFile(rel)) return deny("request-write", `writing ${rel}; the user's request is never edited`);
+      if (rel && isFabwrightConfig(rel)) return deny("config-write", `writing ${rel}; while a workflow is active, ask the user to edit it`);
     }
     if (root) {
       for (const w of ws.slice(1)) {
@@ -347,6 +352,14 @@ export function guardFile(toolName, toolInput, config, root, { manifestGuard = t
   if (manifestGuard && WRITE_TOOLS.has(toolName) && isManifest(rel)) {
     return { decision: "deny", rule: "manifest-write", reason: `${rel} is written only by fabwright-state; use the fabwright-state command for this change` };
   }
+  // The config holds the commands run-validation runs and the hook toggles: while a
+  // workflow is active only the user changes it (ADR-0026). This guard runs only then.
+  if (pathGuard && WRITE_TOOLS.has(toolName) && isFabwrightConfig(rel)) {
+    return { decision: "deny", rule: "config-write", reason: `${rel} sets the validation commands and the guards; while a workflow is active, ask the user to edit it` };
+  }
+  if (manifestGuard && WRITE_TOOLS.has(toolName) && isRequestFile(rel)) {
+    return { decision: "deny", rule: "request-write", reason: `${rel} is the user's request as given to fabwright-state new; it is never edited` };
+  }
   return null;
 }
 
@@ -358,6 +371,20 @@ const BROWSER_TOOL = /^mcp__.+__(browser_[a-z_]+)$/;
 // Tools that run code in the page, read local files, or open tabs the
 // navigation rule cannot see. The verifier's own tool list leaves them out too.
 const BROWSER_EXCLUDED = new Set(["browser_evaluate", "browser_run_code_unsafe", "browser_file_upload", "browser_tabs", "browser_install"]);
+
+// Field labels that ask for a secret. The labels come from the model's tool
+// input (the accessible name it read), so this is a heuristic, not a boundary (ADR-0025).
+const CREDENTIAL_FIELD = /pass(?:word|code|phrase)?\b|passwd|senha|contrase|secret|token|api[\s_-]?key|\botp\b|one[\s-]?time|verification code|2fa|mfa|\bpin\b|credential/i;
+
+/** The fields a typing tool writes to, as { label, text }. */
+function typedFields(tool, input) {
+  if (tool === "browser_type") return [{ label: input?.element, text: input?.text }];
+  if (tool === "browser_fill_form") return (input?.fields ?? []).map((f) => ({ label: f?.name, text: f?.value }));
+  return [];
+}
+
+/** The names of the secrets the server fills in (ADR-0029); the verifier may type these. */
+const secretNames = (config) => new Set(config.verification?.secretNames ?? []);
 
 /** The browser tool's short name ("browser_navigate"), or null for any other tool. */
 export function browserTool(toolName) {
@@ -380,6 +407,13 @@ export function guardBrowser(toolName, toolInput, config, root, { agentType, wor
   if (BROWSER_EXCLUDED.has(tool)) {
     return { decision: "deny", rule: "browser-tool", reason: `${tool} is not available to the verifier: it runs code, reads local files or opens unguarded tabs` };
   }
+  // A secret field takes only the name of a secret the server fills in (ADR-0029), never a value.
+  const names = secretNames(config);
+  const secretField = typedFields(tool, toolInput).find(({ label, text }) => CREDENTIAL_FIELD.test(String(label ?? "")) && !names.has(text));
+  if (secretField !== undefined) {
+    const allowed = names.size ? `type only a name from verification.secretNames (${[...names].join(", ")}), exactly as the brief gives it` : "no secret names are configured (verification.secretNames)";
+    return { decision: "deny", rule: "browser-credential", reason: `the verifier never types credentials into "${secretField.label}": ${allowed}. Otherwise report the criterion not_verifiable or the run blocked ("not signed in"). A signed-in session comes from secrets or a storage state configured on the Playwright MCP server` };
+  }
   if (tool === "browser_navigate") {
     const url = toolInput?.url;
     if (!originAllowed(url, config.verification?.allowedOrigins ?? [])) {
@@ -398,6 +432,39 @@ export function guardBrowser(toolName, toolInput, config, root, { agentType, wor
     }
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Verifier brief guard (ADR-0025): no credentials in the verifier's prompt
+// ---------------------------------------------------------------------------
+
+const AGENT_TOOLS = new Set(["Agent", "Task"]);
+const EMAIL = "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+";
+const SECRET_WORD = "\\b(?:pass(?:word|code|phrase)?|passwd|pwd|senha|contrase[ñn]a|secret|token|api[\\s_-]?key|otp)\\b";
+// An email address within a short distance of a secret word: a test account.
+const ACCOUNT = new RegExp(`${EMAIL}[\\s\\S]{0,80}${SECRET_WORD}|${SECRET_WORD}[\\s\\S]{0,80}${EMAIL}`, "i");
+// "password: hunter2", "senha = x", "token is abc": a secret word followed by a value.
+const SECRET_VALUE = /\b(?:pass(?:word|code|phrase)?|passwd|pwd|senha|contrase[ñn]a|secret|token|api[\s_-]?key)\b["'`*]*\s*(?::|=|\bis\b)\s*["'`]?([^\s"'`]{3,})/gi;
+
+export const isAgentTool = (toolName) => AGENT_TOOLS.has(toolName);
+
+/**
+ * Deny dispatching the verifier with a brief that carries credentials: a
+ * secret word with a value, or an email address within 80 characters of a secret word.
+ * Heuristic (ADR-0025): it catches a pasted test account, not every encoding.
+ */
+export function guardVerifierBrief(toolName, toolInput, config) {
+  if (!AGENT_TOOLS.has(toolName)) return null;
+  const verifier = config.roles?.verifier?.agent ?? "fabwright:verifier";
+  if (toolInput?.subagent_type !== verifier) return null;
+  // The names of the secrets the server fills in are not credentials (ADR-0029).
+  const names = secretNames(config);
+  let prompt = String(toolInput?.prompt ?? "");
+  const value = [...prompt.matchAll(SECRET_VALUE)].some((m) => !names.has(m[1].replace(/[.,;:)*]+$/, "")));
+  for (const name of names) prompt = prompt.split(name).join(" ");
+  const credential = value || ACCOUNT.test(prompt);
+  if (!credential) return null;
+  return { decision: "deny", rule: "verifier-credentials", reason: "the verifier brief contains what looks like credentials; never pass a password, token or test account to the verifier, even when the user offers one. Remove them: give the sign-in steps with the names in verification.secretNames, say the session starts signed out, or ask the user to configure secrets or a storage state on the Playwright MCP server (fabwright-state guide workflows/verification, \"Signed-in pages\")" };
 }
 
 // ---------------------------------------------------------------------------
