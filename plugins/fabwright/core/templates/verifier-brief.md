@@ -10,10 +10,11 @@
 <1–3 sentences: what the workflow built, which pages it touched. No code, no internal names beyond page paths.>
 
 ## Session
-<"The app starts signed out." or "The browser session starts signed in as a test user (storage state configured on the server)." Never put credentials here, not even ones the user offered: a hook denies the brief.>
+<"The app starts signed out.", "The app starts signed out; sign in with the secret names below." or "The browser session starts signed in as a test user (storage state configured on the server)." Never put credentials here, not even ones the user offered: a hook denies the brief. Names from verification.secretNames are not credentials.>
 
 ## Preflight
 - Open the base URL. The page must render the app (not a blank page or an error) and the console must show no failed script or chunk loads.
+- Sign-in: <only when signing in with secret names: the path; type <NAME> in "<field label>" for each field; click "<button>". The names are typed exactly as written: the server fills in the values. Otherwise "none">
 - Signed-in check: <path; what it shows only when signed in, from the plan's Validation strategy. Or "none: the criteria need no session">
 
 ## Criteria

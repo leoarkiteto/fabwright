@@ -355,3 +355,12 @@ test("verification config: the verifier is on by default, and baseUrl must be an
   assert.notDeepEqual(resolveConfig({ schemaVersion: 1, verification: { allowedOrigins: [] } }).errors, []);
   assert.notDeepEqual(resolveConfig({ schemaVersion: 1, verification: { baseUrl: "file:///x" } }).errors, []);
 });
+
+test("verification config: secretNames are dotenv-style names, never values (ADR-0029)", () => {
+  assert.deepEqual(loadDefaults().verification.secretNames, []);
+  const names = (secretNames) => resolveConfig({ schemaVersion: 1, verification: { secretNames } }).errors;
+  assert.deepEqual(names(["TEST_USER_EMAIL", "TEST_USER_PASSWORD"]), []);
+  for (const bad of [["password"], ["Hunter22-test"], ["AB"], ["TEST USER"], ["1PASSWORD"], ["X_X", "X_X"]]) {
+    assert.notDeepEqual(names(bad), [], JSON.stringify(bad));
+  }
+});

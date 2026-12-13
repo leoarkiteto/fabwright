@@ -6,6 +6,15 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Added
+
+- The verifier can sign in to pages behind a login without a saved session. Put a test account in a dotenv file read by the Playwright MCP server (`--secrets .fabwright/playwright-mcp/secrets/verifier.env`) and list the names, not the values, in the new config key `verification.secretNames`. The verifier types only the names; the server fills in the values, which reach neither the transcript nor the briefs. You set it up once and nothing expires. Plan approval now offers this first; the storage state remains for 2FA, SSO and sign-ins on another site ([ADR-0029](docs/adr/0029-verifier-signs-in-with-server-side-secrets.md)).
+
+### Changed
+
+- The credential hook lets the verifier type into a field labelled as a password only when the text is exactly one of `verification.secretNames`. Any other text is still denied, and so is a test account pasted into the conversation. The brief guard no longer treats those names as credentials ([ADR-0025](docs/adr/0025-verifier-credential-ban-enforced-by-hooks.md), amended).
+- The guides say Fabwright was tested with `@playwright/mcp@0.0.87` (was 0.0.86).
+
 ## [0.11.1-beta] - 2026-12-12
 
 ### Added

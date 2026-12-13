@@ -34,3 +34,7 @@ In a replay of a real ticket (SPK-988), two verifier runs landed on `/login`. Th
 - **An opt-in for local test accounts** (`verification.allowTestCredentials`). Rejected: it moves the credentials into the transcript on purpose, and turns a mid-run "exception" into configuration.
 - **Detecting `type="password"` from the page.** Not possible from the hook: the tool input names a field by its label and a snapshot `ref`, and the hook does not see the verifier's earlier tool results, so it cannot tell what that `ref` points to. Running code in the page (`browser_evaluate`) is excluded from the verifier on purpose.
 - **Only prompts, made stronger.** Rejected: the failure was a prompt rule being overridden.
+
+## Amended by ADR-0029 (2026-12-13)
+
+A field labelled as a secret may receive the **name** of a secret listed in `verification.secretNames`, which the Playwright MCP server replaces with the value from its `--secrets` file. Values are still never typed, and a pasted test account is still declined.

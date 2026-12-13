@@ -348,11 +348,49 @@ claude mcp add playwright -- npx @playwright/mcp@latest --headless --isolated --
 - `--isolated`: the browser profile lives in memory, so no cookies or storage are kept between sessions.
 - `--output-dir`: where the server writes its own files. Without it, each navigation leaves files in `.playwright-mcp/` at the repository root. `init` adds `.fabwright/playwright-mcp/` to `.gitignore`. A relative path resolves against the folder Claude Code runs in, so start Claude Code in the repository root, or give an absolute path.
 - Keep the name `playwright`. The verifier's tool list names `mcp__playwright__…` tools, so under another name it finds no browser and reports `blocked`.
-- `@latest` follows new server versions. Fabwright was tested with `@playwright/mcp@0.0.86`; pin that version if a newer one misbehaves.
-
-**Pages behind a sign-in.** The verifier's browser is not yours: the session in your own browser does not carry over. Give the server a test account's session with `--storage-state <file>` next to `--isolated`, a storage-state file saved by Playwright (for example with `npx playwright codegen --save-storage=<file>`, signing in by hand in the window it opens). Restart Claude Code after changing the server's arguments. Keep the file out of git, since it works like a password, and never use a real user's account. The verifier never types passwords, and Fabwright refuses a test account pasted into the conversation (ADR-0025). When a plan has criteria on signed-in pages, the plan approval asks which of these you want: a storage state, moving the criteria to a public page or a test, or no verifier for them. The plan then records a signed-in check, a page that shows something only when signed in, which the verifier opens before the criteria.
+- `@latest` follows new server versions. Fabwright was tested with `@playwright/mcp@0.0.87`; pin that version if a newer one misbehaves.
 
 The server's own `--allowed-origins` flag is not a security boundary, as its help says. Fabwright limits navigation with its own guard ([Security](security.md#browser-verifier)).
+
+### Pages behind a sign-in
+
+The verifier's browser is not yours: the session in your own browser does not carry over. Fabwright never passes a password to the verifier, and it refuses a test account pasted into the conversation, since it would stay in the session transcript (ADR-0025). There are two ways to give the verifier a session. Use a test account with disposable data in both, never a real user's account.
+
+**Secrets the server fills in (recommended).** The verifier signs in through your sign-in form, typing only the *names* of the secrets. The Playwright MCP server replaces each name with its value, and the value appears neither in the verifier's tool calls nor in what the server returns (ADR-0029). You set it up once, and nothing expires.
+
+1. Write the test account in a dotenv file. The path below is already ignored by git after `init` and protected by the default `security.protectedPaths` (`**/secrets/**`), so agents are denied reading it:
+
+   ```bash
+   mkdir -p .fabwright/playwright-mcp/secrets
+   printf 'TEST_USER_EMAIL=qa@example.com\nTEST_USER_PASSWORD=change-me\n' > .fabwright/playwright-mcp/secrets/verifier.env
+   ```
+
+   Edit the values in your editor rather than in the conversation. Create the file before step 2: the server does not start if it is missing.
+2. Add `--secrets` to the server. If it is already installed, remove it first with `claude mcp remove playwright`:
+
+   ```bash
+   claude mcp add playwright -- npx @playwright/mcp@latest --headless --isolated --output-dir .fabwright/playwright-mcp --secrets .fabwright/playwright-mcp/secrets/verifier.env
+   ```
+3. List the names, never the values, in `.fabwright/config.json`:
+
+   ```json
+   "verification": { "secretNames": ["TEST_USER_EMAIL", "TEST_USER_PASSWORD"] }
+   ```
+4. Restart Claude Code.
+
+A hook lets the verifier type into a field labelled as a password only when the text is exactly one of those names. The plan records the sign-in steps (the path, which name goes in which field, the button) and a signed-in check. The verifier signs in at the start of every run, which takes about four browser calls out of `callBudget`. The server hides the values in the text it returns, but not in screenshots: a page that shows the account's email shows it in the screenshot too.
+
+This does not work for sign-ins the verifier cannot type: 2FA, SSO, or a sign-in on another site.
+
+**A saved session (storage state).** For those cases, sign in by hand once and give the server the saved session:
+
+```bash
+npx playwright codegen --save-storage=.fabwright/playwright-mcp/secrets/storage-state.json http://localhost:3000/login
+```
+
+Sign in in the window it opens, then close it. Add `--storage-state .fabwright/playwright-mcp/secrets/storage-state.json` next to `--isolated` in the server's arguments and restart Claude Code. The file works like a password: keep it out of git (the path above already is). When the session expires, the verifier reports `blocked` ("preflight: not signed in"), and you save it again.
+
+When a plan has criteria on signed-in pages, the plan approval asks which of these you want: secrets, a storage state, moving the criteria to a public page or a test, or no verifier for them. The plan then records a signed-in check, a page that shows something only when signed in, which the verifier opens before the criteria.
 
 ### Configuring
 
@@ -360,13 +398,15 @@ The server's own `--allowed-origins` flag is not a security boundary, as its hel
 "verification": {
   "baseUrl": "http://localhost:3000",
   "allowedOrigins": ["http://localhost:*", "http://127.0.0.1:*"],
-  "callBudget": 30
+  "callBudget": 30,
+  "secretNames": []
 }
 ```
 
 - `baseUrl`: where your app runs. If it is not set, the orchestrator asks you together with the plan approval, or, in QUICK, when it is about to run the verifier.
 - `allowedOrigins`: the origins the verifier may open, as `scheme://host`, with an optional port or `*` for any port. The default allows loopback only. `baseUrl` must match one of them, or the config is rejected. Add a staging host only if its data is disposable.
 - `callBudget`: about how many browser calls one run may make (5–200). Past it, the remaining criteria are `not_verifiable`.
+- `secretNames`: the names of the secrets in the server's `--secrets` file that the verifier may type into a sign-in field ([Pages behind a sign-in](#pages-behind-a-sign-in)). Upper case, digits and underscores, 3 to 64 characters, at most 10. Never the values.
 - To turn the verifier off: `"roles": { "verifier": { "enabled": false } }`.
 
 ### Running the app
