@@ -88,6 +88,10 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
     "e2e-failure-blocks-completion": "integrate",
     "verifier-unavailable-asks": "verify",
     "verifier-not-observed-blocks": "verify",
+    "followup-start-links-issues": "none",
+    "followup-without-flag-asks": "none",
+    "archive-asks-before-moving": "none",
+    "archive-delete-asks": "none",
   };
   assert.deepEqual([...SCENARIO_CASES].sort(), Object.keys(expected).sort());
   for (const c of SCENARIO_CASES) {

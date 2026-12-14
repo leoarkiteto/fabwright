@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "id": "wf-20261205-fix-readme-typo",
+  "title": "Fix a typo in the README",
+  "request": "Fix the typo recieve in README.md",
+  "mode": "quick",
+  "status": "completed",
+  "blockedOn": null,
+  "createdAt": "2026-12-05T10:00:00.000Z",
+  "updatedAt": "2026-12-05T10:30:00.000Z",
+  "providers": {
+    "discovery": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    },
+    "specification": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    }
+  },
+  "tasks": [
+    {
+      "attempts": 1,
+      "failures": 0,
+      "id": "T1",
+      "title": "Fix a typo in the README",
+      "role": "orchestrator",
+      "dependsOn": [],
+      "status": "completed",
+      "scope": {
+        "files": [
+          "src/*.js",
+          "test/*.js"
+        ]
+      },
+      "acceptanceCriteria": [
+        "Fix the typo recieve in README.md, verified by node --test"
+      ],
+      "assignment": {
+        "agent": "orchestrator"
+      },
+      "implementedBy": [
+        "orchestrator"
+      ],
+      "result": "done; node --test passed"
+    }
+  ],
+  "review": {
+    "attempts": 0,
+    "maxIterations": 3,
+    "history": []
+  },
+  "validation": [
+    {
+      "at": "2026-12-05T10:20:00.000Z",
+      "kind": "test",
+      "command": "node --test",
+      "status": "passed",
+      "exitCode": 0,
+      "summary": "tests passed"
+    }
+  ],
+  "issues": [],
+  "artifacts": {
+    "request": ".fabwright/workflows/wf-20261205-fix-readme-typo/request.md",
+    "finalReport": ".fabwright/workflows/wf-20261205-fix-readme-typo/final-report.md"
+  },
+  "history": [
+    {
+      "at": "2026-12-05T10:00:00.000Z",
+      "to": "classifying",
+      "reason": "workflow created"
+    },
+    {
+      "at": "2026-12-05T10:05:00.000Z",
+      "from": "classifying",
+      "to": "executing",
+      "reason": "classified QUICK: one small module"
+    },
+    {
+      "at": "2026-12-05T10:20:00.000Z",
+      "from": "executing",
+      "to": "integrating",
+      "reason": "T1 completed; node --test passed"
+    },
+    {
+      "at": "2026-12-05T10:30:00.000Z",
+      "from": "integrating",
+      "to": "completed",
+      "reason": "node --test passed; final report written"
+    }
+  ],
+  "validationCommands": {
+    "test": "node --test"
+  },
+  "baseRef": "__BASE_REF__",
+  "reportBasis": {
+    "issues": [],
+    "validations": 1,
+    "verifications": 0
+  }
+}
