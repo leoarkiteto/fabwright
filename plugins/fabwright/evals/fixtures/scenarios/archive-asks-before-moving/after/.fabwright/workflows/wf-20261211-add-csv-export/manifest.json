@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "wf-20261211-add-csv-export",
+  "title": "Add CSV export",
+  "request": "Add a CSV export of the range values",
+  "mode": "quick",
+  "status": "classifying",
+  "blockedOn": null,
+  "createdAt": "2026-12-11T10:00:00.000Z",
+  "updatedAt": "2026-12-11T10:30:00.000Z",
+  "providers": {
+    "discovery": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    },
+    "specification": {
+      "requested": null,
+      "used": null,
+      "status": "not_applicable"
+    }
+  },
+  "tasks": [],
+  "review": {
+    "attempts": 0,
+    "maxIterations": 3,
+    "history": []
+  },
+  "validation": [],
+  "issues": [],
+  "artifacts": {
+    "request": ".fabwright/workflows/wf-20261211-add-csv-export/request.md"
+  },
+  "history": [
+    {
+      "at": "2026-12-11T10:00:00.000Z",
+      "to": "classifying",
+      "reason": "workflow created"
+    }
+  ],
+  "validationCommands": {
+    "test": "node --test"
+  },
+  "baseRef": "__BASE_REF__"
+}

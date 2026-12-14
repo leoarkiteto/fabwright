@@ -25,12 +25,24 @@ Guides
                                          names print them in order; no NAME lists them
 
 Workflows
-  new --title T (--request TEXT | --request-file F) [--base-ref REF]
-  list                                   all workflows with status
+  new --title T (--request TEXT | --request-file F) [--base-ref REF] [--follows WF:I1,I2]...
+                                         --follows: the earlier workflow's issues this one fixes; they are
+                                         resolved there when this one completes (ADR-0030)
+  list [--archived]                      all workflows with status (--archived: the archived ones)
   show [ID]                              summary + next action (default: most recent active)
   validate [ID]                          validate manifest(s) and config
   config                                 effective configuration and config errors
   resume-summary                         one line per active workflow (used by hooks)
+  issues [--all]                         unresolved issues of every workflow, archived ones included, with
+                                         the workflow fixing each (--all: resolved and accepted ones too)
+
+Archive (ADR-0030)
+  archive (ID... | --all) [--dry-run] [--user-approved]
+                                         move completed or cancelled workflows to .fabwright/workflows/.archive/;
+                                         refused with unresolved issues unless --user-approved; --all skips those
+  restore ID                             move an archived workflow back
+  delete ID... --user-approved           delete completed, cancelled or archived workflows for good
+  follows ID --drop WF:I1,I2             take back origin issues this workflow did not fix after all
 
 State
   transition ID STATUS --reason R [--mode M] [--user-approved]
@@ -87,7 +99,7 @@ permission checker refuses JSON in heredocs). For JSON, write the file to
 class UsageError extends Error {}
 
 // Flags that may be given more than once; they always parse to an array.
-const REPEATABLE = new Set(["artifact"]);
+const REPEATABLE = new Set(["artifact", "follows"]);
 
 function parseArgs(argv) {
   const positional = [];
@@ -183,9 +195,31 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const request = rf ? readFileSync(rf === "-" ? 0 : rf, "utf8").trim() : need(flags, "request");
         if (!request) throw new UsageError("empty request");
         const baseRef = typeof flags["base-ref"] === "string" ? flags["base-ref"] : gitHead(root);
-        const m = S.createWorkflow({ title, request, config, existingIds: store.listWorkflowIds(root), baseRef, branch: gitBranch(root) });
+        const followsUp = S.mergeFollowRefs((flags.follows ?? []).map((f) => {
+          if (f === true) throw new UsageError("--follows needs WF:I1,I2");
+          return S.parseFollowRef(f);
+        }));
+        // Archived IDs count too, so a new workflow never takes an archived one's folder name.
+        const existingIds = [...store.listWorkflowIds(root), ...store.listArchivedIds(root)];
+        const m = S.createWorkflow({ title, request, config, existingIds, baseRef, branch: gitBranch(root), followsUp });
+        // Link the origin issues first: every check runs before anything is written.
+        const activeIds = store.activeWorkflows(root).map((w) => w.id);
+        const origins = followsUp.map((f) => {
+          const before = store.loadManifest(root, f.workflow);
+          return { before, after: S.linkFollowUp(before, f.issues, m.id, { activeIds }) };
+        });
         const uncommitted = gitUncommitted(root);
-        save(m);
+        const saved = [];
+        try {
+          for (const o of origins) {
+            save(o.after);
+            saved.push(o);
+          }
+          save(m);
+        } catch (e) {
+          for (const o of saved) save(o.before);
+          throw e;
+        }
         // Briefs point to this file instead of repeating the request (written once, never edited: hooks guard it like the manifest).
         store.writeTextAtomic(join(root, m.artifacts.request), `${request}\n`);
         // On stderr: stdout stays the workflow ID alone.
@@ -193,11 +227,12 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           const shown = uncommitted.slice(0, 5).join(", ");
           stderr.write(`warning: ${uncommitted.length} tracked file(s) with uncommitted changes from before this workflow (${shown}${uncommitted.length > 5 ? ", …" : ""}); reviews read the diff against baseRef and will see them as part of it\n`);
         }
-        out(m.id, { id: m.id, dir: store.workflowDir(root, m.id), branch: m.branch ?? null, uncommitted });
+        for (const f of followsUp) stderr.write(`follows up ${f.workflow} ${f.issues.join(", ")}\n`);
+        out(m.id, { id: m.id, dir: store.workflowDir(root, m.id), branch: m.branch ?? null, uncommitted, followsUp });
         return 0;
       }
       case "list": {
-        const { workflows, broken } = store.loadAll(root);
+        const { workflows, broken } = flags.archived ? store.loadAll(root, store.listArchivedIds(root)) : store.loadAll(root);
         const lines = workflows.map((m) => S.summary(m));
         for (const b of broken) lines.push(`${b.id} BROKEN: ${b.message}`);
         out(lines.join("\n") || "no workflows", { workflows: workflows.map((m) => ({ id: m.id, mode: m.mode, status: m.status, blockedOn: m.blockedOn, updatedAt: m.updatedAt })), broken });
@@ -206,7 +241,10 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
       case "show": {
         const m = load(id);
         const next = S.nextAction(m, config);
-        out(`${S.summary(m)}\nnext: ${next.action} — ${next.detail}`, { manifest: m, next });
+        const archived = store.isArchived(root, m.id);
+        const follows = (m.followsUp ?? []).map((f) => `\nfollows up: ${f.workflow} ${f.issues.join(", ")}`).join("");
+        const taken = m.issues.filter((i) => i.followUp).map((i) => `\n${i.id} ${i.status} → ${i.status === "resolved" ? i.resolution : `being fixed in ${i.followUp}`}`).join("");
+        out(`${S.summary(m)}${archived ? " | archived" : ""}${follows}${taken}\nnext: ${next.action} — ${next.detail}`, { manifest: m, next, archived });
         return 0;
       }
       case "validate": {
@@ -360,10 +398,12 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const reportText = reportPath ? (existsSync(reportPath) ? readFileSync(reportPath, "utf8") : null) : undefined;
         const m = S.transition(m0, to, { reason: need(flags, "reason"), mode: flags.mode, userApproved: flags["user-approved"] === true, reportText }, config);
         save(m);
+        // The workflow's own state is saved; updating the origins of its follow-ups never undoes that.
+        const followNotes = to === "completed" || to === "cancelled" ? settleFollowUps(root, m, to, stderr) : [];
         const branch = to === "completed" ? gitBranch(root) : undefined;
         const moved = m.branch && branch && branch !== m.branch;
         const nextX = S.nextAction(m, config);
-        out(`${S.summary(m)}${moved ? `\nnote: the checkout is on ${branch}; the workflow started on ${m.branch}. Tell the user` : ""}\nnext: ${nextX.action} — ${nextX.detail}`, { manifest: m, next: nextX });
+        out(`${S.summary(m)}${followNotes.map((n) => `\n${n}`).join("")}${moved ? `\nnote: the checkout is on ${branch}; the workflow started on ${m.branch}. Tell the user` : ""}\nnext: ${nextX.action} — ${nextX.detail}`, { manifest: m, next: nextX, followUps: followNotes });
         return 0;
       }
       case "block": {
@@ -671,6 +711,81 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         out(`${issueId} ${i.status}`, i);
         return 0;
       }
+      case "issues": {
+        const ids = [...store.listWorkflowIds(root), ...store.listArchivedIds(root)];
+        const { workflows } = store.loadAll(root, ids);
+        const rows = [];
+        for (const w of workflows) {
+          for (const i of w.issues) {
+            const pending = i.status === "open" || i.status === "escalated";
+            if (!pending && flags.all !== true) continue;
+            const where = i.followUp ? (pending ? ` → being fixed in ${i.followUp}` : ` → ${i.resolution}`) : i.resolution ? ` → ${i.resolution}` : "";
+            rows.push({ workflow: w.id, archived: store.isArchived(root, w.id), ...i, line: `${w.id} ${i.id} ${i.severity} ${i.status}: ${i.description}${where}` });
+          }
+        }
+        out(rows.map((r) => r.line).join("\n") || (flags.all ? "no issues" : "no unresolved issues"), rows.map(({ line, ...r }) => r));
+        return 0;
+      }
+      case "follows": {
+        const drop = flags.drop;
+        if (!drop || drop === true) throw new UsageError("usage: follows ID --drop WF:I1,I2");
+        const ref = S.parseFollowRef(drop);
+        const m = save(S.dropFollowsUp(load(requireId()), ref.workflow, ref.issues));
+        let note = "";
+        try {
+          const { manifest, changed } = S.unlinkFollowUp(store.loadManifest(root, ref.workflow), ref.issues, m.id);
+          if (changed.length) save(manifest);
+          note = changed.length ? `; ${ref.workflow} ${changed.join(", ")} open again` : "";
+        } catch (e) {
+          stderr.write(`warning: could not update ${ref.workflow}: ${e.message}\n`);
+        }
+        out(`${m.id} no longer follows up ${ref.workflow} ${ref.issues.join(", ")}${note}`, { followsUp: m.followsUp ?? [] });
+        return 0;
+      }
+      case "archive": {
+        const all = flags.all === true;
+        if (all === (args.length > 0)) throw new UsageError("usage: archive (ID... | --all) [--dry-run] [--user-approved]");
+        const userApproved = flags["user-approved"] === true;
+        const dryRun = flags["dry-run"] === true;
+        const candidates = all ? store.loadAll(root).workflows.filter((w) => S.ARCHIVABLE.has(w.status)) : args.map((wid) => {
+          if (store.isArchived(root, wid)) throw new S.StateError(`${wid} is already archived`);
+          return store.loadManifest(root, wid);
+        });
+        const done = [], refused = [];
+        for (const w of candidates) {
+          const reasons = S.archiveCheck(w, { userApproved });
+          if (reasons.length) { refused.push({ id: w.id, reasons }); continue; }
+          if (!dryRun) store.archiveWorkflow(root, w.id);
+          done.push(w.id);
+        }
+        const verb = dryRun ? "would archive" : "archived";
+        const lines = [
+          ...done.map((wid) => `${verb} ${wid}`),
+          ...refused.map((r) => `${all ? "skipped" : "refused"} ${r.id}: ${r.reasons.join("; ")}`),
+        ];
+        if (!candidates.length) lines.push("no completed or cancelled workflows to archive");
+        out(lines.join("\n"), { archived: dryRun ? [] : done, wouldArchive: dryRun ? done : [], refused });
+        return !all && refused.length ? 1 : 0;
+      }
+      case "restore": {
+        store.restoreWorkflow(root, requireId());
+        out(`restored ${id}`, { id });
+        return 0;
+      }
+      case "delete": {
+        if (!args.length) throw new UsageError("usage: delete ID... --user-approved");
+        if (flags["user-approved"] !== true) throw new S.StateError("deleting a workflow is permanent and needs the user's approval (--user-approved); archive keeps it instead");
+        // Check them all before deleting any.
+        const targets = args.map((wid) => {
+          const w = store.loadManifest(root, wid);
+          const reasons = S.archiveCheck(w, { userApproved: true });
+          if (reasons.length) throw new S.StateError(`cannot delete ${wid}: ${reasons.join("; ")}`);
+          return wid;
+        });
+        for (const wid of targets) store.deleteWorkflow(root, wid);
+        out(targets.map((wid) => `deleted ${wid}`).join("\n"), { deleted: targets });
+        return 0;
+      }
       default:
         throw new UsageError(`unknown command ${command}`);
     }
@@ -793,6 +908,47 @@ function gitUncommitted(root) {
   } catch {
     return [];
   }
+}
+
+/**
+ * After a workflow with followsUp completes or is cancelled, update the
+ * workflows it follows up (ADR-0030): on completion their issues become
+ * resolved and their final report gets a "Follow-up status" line; on
+ * cancellation the issues are free for another workflow. A failure is a
+ * warning: this workflow's own state is already saved.
+ */
+function settleFollowUps(root, m, to, stderr) {
+  const notes = [];
+  const today = new Date().toISOString().slice(0, 10);
+  for (const f of m.followsUp ?? []) {
+    try {
+      const origin = store.loadManifest(root, f.workflow);
+      if (to === "cancelled") {
+        const { manifest, changed } = S.unlinkFollowUp(origin, f.issues, m.id);
+        if (changed.length) {
+          store.saveManifest(root, manifest);
+          notes.push(`${f.workflow} ${changed.join(", ")} open again (this follow-up was cancelled)`);
+        }
+        continue;
+      }
+      const { manifest, resolved, skipped } = S.resolveFollowUp(origin, f.issues, m.id);
+      if (resolved.length) {
+        store.saveManifest(root, manifest);
+        if (origin.artifacts.finalReport) {
+          const path = store.artifactPath(root, f.workflow, origin.artifacts.finalReport);
+          if (existsSync(path)) {
+            const lines = resolved.map((i) => `${i} resolved in ${m.id} (${today})`);
+            store.writeTextAtomic(path, S.withFollowUpStatus(readFileSync(path, "utf8"), lines));
+          }
+        }
+        notes.push(`resolved ${f.workflow} ${resolved.join(", ")}`);
+      }
+      if (skipped.length) notes.push(`not resolved in ${f.workflow}: ${skipped.join(", ")} (no longer open, or taken by another workflow)`);
+    } catch (e) {
+      stderr.write(`warning: could not update ${f.workflow} for follow-up ${m.id}: ${e.message}\n`);
+    }
+  }
+  return notes;
 }
 
 function mostRecentActive(root) {

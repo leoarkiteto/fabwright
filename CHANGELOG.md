@@ -8,6 +8,8 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ### Added
 
+- `/fabwright:archive` moves completed and cancelled workflows to `.fabwright/workflows/.archive/`, so they no longer crowd `/fabwright:status`. It asks first, skips workflows with unresolved issues unless you say otherwise, and can restore a workflow or delete it for good after a separate confirmation. CLI: `fabwright-state archive`, `restore`, `delete`, `list --archived` ([ADR-0030](docs/adr/0030-archive-finished-workflows-and-link-follow-ups.md)).
+- Follow-ups are linked to the issues they fix. The request at the end of a final report now carries `--follows <workflow>:I1,I2`. While the new workflow runs, the earlier one shows the issues as being fixed there. When it completes, the issues become `resolved` in the earlier workflow, and its final report gets a "Follow-up status" section saying which workflow fixed them. `fabwright-state issues` and `/fabwright:status` list the unresolved issues of every workflow ([ADR-0030](docs/adr/0030-archive-finished-workflows-and-link-follow-ups.md)).
 - The verifier can sign in to pages behind a login without a saved session. Put a test account in a dotenv file read by the Playwright MCP server (`--secrets .fabwright/playwright-mcp/secrets/verifier.env`) and list the names, not the values, in the new config key `verification.secretNames`. The verifier types only the names; the server fills in the values, which reach neither the transcript nor the briefs. You set it up once and nothing expires. Plan approval now offers this first; the storage state remains for 2FA, SSO and sign-ins on another site ([ADR-0029](docs/adr/0029-verifier-signs-in-with-server-side-secrets.md)).
 
 ### Changed

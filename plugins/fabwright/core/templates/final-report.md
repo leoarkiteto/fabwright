@@ -8,6 +8,10 @@ Workflow: `<id>` · Mode: <QUICK|STANDARD|FULL-SPEC> · Status: <COMPLETED|FAILE
 ## Outcome
 <2–4 sentences: what was delivered.>
 
+## Follow-up of
+<Only when `fabwright-state show` lists `follows up`. Otherwise omit the section.>
+- `<workflow>` `I<n>`: <how this change fixes it> — one line per issue still listed. Completing this workflow marks them resolved there.
+
 ## Changes
 | File | Change | Task |
 |---|---|---|
@@ -51,4 +55,5 @@ Fabwright opens no pull request and updates no ticket; this is what the PR's rev
 ## Open issues and follow-ups
 - `I<n>` (<severity>, <source>): <description> — one line per open issue from `fabwright-state show`. Then list out-of-scope problems that were noticed but not fixed.
 - If any are listed, end with the follow-up request the user can paste, because a completed workflow cannot be reopened. Write it in the language of the rest of this report:
-  `/fabwright:start Fix issues I<n>, I<m> from workflow <id>: <one clause per issue>`
+  `/fabwright:start --follows <id>:I<n>,I<m> Fix issues I<n>, I<m> from workflow <id>: <one clause per issue>`
+  With `--follows`, the new workflow is linked to these issues: when it completes, they are marked resolved here and listed under "Follow-up status" at the end of this report.

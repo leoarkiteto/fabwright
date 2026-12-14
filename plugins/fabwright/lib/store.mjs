@@ -1,7 +1,7 @@
 // File-system persistence for workflows under <repo>/.fabwright/workflows/.
 // Every write validates first and is atomic (temp file + rename).
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import { validateManifest, StateError, TERMINAL } from "./state.mjs";
@@ -44,8 +44,28 @@ export function findInstalledRoot(start) {
 }
 
 export const workflowsDir = (root) => join(root, FABWRIGHT_DIR, "workflows");
-export const workflowDir = (root, id) => join(workflowsDir(root), id);
+// Archived workflows (ADR-0030). A folder name that is no workflow ID, so
+// listWorkflowIds, the hooks and resume-summary never see what is inside.
+export const ARCHIVE = ".archive";
+export const archiveDir = (root) => join(workflowsDir(root), ARCHIVE);
+const activeDir = (root, id) => join(workflowsDir(root), id);
+const archivedDir = (root, id) => join(archiveDir(root), id);
+
+export const isArchived = (root, id) => !existsSync(join(activeDir(root, id), "manifest.json")) && existsSync(join(archivedDir(root, id), "manifest.json"));
+/** Where the workflow's folder is now: the active folder, or the archive. */
+export const workflowDir = (root, id) => (isArchived(root, id) ? archivedDir(root, id) : activeDir(root, id));
 export const manifestPath = (root, id) => join(workflowDir(root, id), "manifest.json");
+
+/**
+ * Absolute path of a repo-relative artifact path recorded in the workflow's
+ * manifest. Artifacts are recorded under .fabwright/workflows/<id>/; once the
+ * workflow is archived they live under .archive/<id>/.
+ */
+export function artifactPath(root, id, rel) {
+  const prefix = `${FABWRIGHT_DIR}/workflows/${id}/`;
+  if (isArchived(root, id) && rel.startsWith(prefix)) return join(archivedDir(root, id), rel.slice(prefix.length));
+  return join(root, rel);
+}
 
 export function writeTextAtomic(path, text) {
   mkdirSync(dirname(path), { recursive: true });
@@ -71,6 +91,39 @@ export function listWorkflowIds(root) {
     .sort();
 }
 
+/** IDs of archived workflows. */
+export function listArchivedIds(root) {
+  const dir = archiveDir(root);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "manifest.json")))
+    .map((d) => d.name)
+    .sort();
+}
+
+/** Move a workflow's folder into the archive. The caller checks that it may (state.archiveCheck). */
+export function archiveWorkflow(root, id) {
+  if (!existsSync(join(activeDir(root, id), "manifest.json"))) throw new StateError(`workflow ${id} not found among the active workflows`);
+  if (existsSync(archivedDir(root, id))) throw new StateError(`${ARCHIVE}/${id} already exists; restore or delete it first`);
+  mkdirSync(archiveDir(root), { recursive: true });
+  renameSync(activeDir(root, id), archivedDir(root, id));
+}
+
+/** Move an archived workflow back. */
+export function restoreWorkflow(root, id) {
+  if (!existsSync(join(archivedDir(root, id), "manifest.json"))) throw new StateError(`workflow ${id} is not archived`);
+  if (existsSync(activeDir(root, id))) throw new StateError(`.fabwright/workflows/${id} already exists`);
+  renameSync(archivedDir(root, id), activeDir(root, id));
+}
+
+/** Delete a workflow's folder, active or archived, for good. */
+export function deleteWorkflow(root, id) {
+  if (!/^wf-[0-9]{8}-[a-z0-9][a-z0-9-]{0,47}$/.test(id)) throw new StateError(`${id} is not a workflow ID`);
+  const dir = workflowDir(root, id);
+  if (!existsSync(join(dir, "manifest.json"))) throw new StateError(`workflow ${id} not found`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
 export function loadManifest(root, id) {
   const path = manifestPath(root, id);
   if (!existsSync(path)) throw new StateError(`workflow ${id} not found`);
@@ -92,11 +145,11 @@ export function saveManifest(root, m) {
   return m;
 }
 
-/** Load every workflow, collecting (not throwing on) broken ones. */
-export function loadAll(root) {
+/** Load every active workflow (or the given IDs), collecting (not throwing on) broken ones. */
+export function loadAll(root, ids = listWorkflowIds(root)) {
   const workflows = [];
   const broken = [];
-  for (const id of listWorkflowIds(root)) {
+  for (const id of ids) {
     try {
       workflows.push(loadManifest(root, id));
     } catch (e) {
