@@ -54,10 +54,11 @@ export function isProtected(rel, config) {
   return matchesAny(p, config.security?.protectedPaths ?? []);
 }
 
-const MANIFEST = /^\.fabwright\/workflows\/[^/]+\/manifest\.json$/;
+// Archived workflows (.archive/<id>/, ADR-0030) are guarded the same way.
+const MANIFEST = /^\.fabwright\/workflows\/(\.archive\/)?[^/]+\/manifest\.json$/;
 export const isManifest = (rel) => MANIFEST.test(stripWorktree(rel));
 // The request as the user gave it; written once by fabwright-state new.
-const REQUEST = /^\.fabwright\/workflows\/[^/]+\/request\.md$/;
+const REQUEST = /^\.fabwright\/workflows\/(\.archive\/)?[^/]+\/request\.md$/;
 export const isRequestFile = (rel) => REQUEST.test(stripWorktree(rel));
 export const isFabwrightConfig = (rel) => stripWorktree(rel) === ".fabwright/config.json";
 

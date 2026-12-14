@@ -41,6 +41,7 @@ claude plugin install fabwright@fabwright
 /fabwright:start Add a status filter to the orders list
 /fabwright:resume                     # continue a paused or interrupted workflow
 /fabwright:status                     # list workflows and their next step (read-only)
+/fabwright:archive                    # move completed or cancelled workflows out of the way
 ```
 
 Requires Claude Code ≥ 2.1.319 and Node.js ≥ 18. Two optional integrations: [`/grill-with-docs`](https://github.com/mattpocock/skills) for discovery and [GitHub Spec Kit](https://github.com/github/spec-kit) 1.x for specifications.
@@ -107,7 +108,7 @@ Status: [final implementation report](docs/final-report.md) · Design: [architec
 ```
 .claude-plugin/marketplace.json   marketplace "fabwright"
 plugins/fabwright/                  the plugin
-  skills/{start,resume,status,init}/  entry points (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:init)
+  skills/{start,resume,status,archive,init}/  entry points (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:archive, /fabwright:init)
   agents/                         4 workers + 2 researchers + 2 reviewers
   hooks/                          hooks.json + fabwright-hook.mjs
   bin/                            fabwright-state, fabwright-install (on the Bash PATH)

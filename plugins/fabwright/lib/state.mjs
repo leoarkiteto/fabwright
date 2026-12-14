@@ -59,7 +59,7 @@ export function workflowId(title, now = nowIso(), existing = []) {
   for (let n = 2; ; n++) if (!existing.includes(`${base}-${n}`)) return `${base}-${n}`;
 }
 
-export function createWorkflow({ title, request, config, now = nowIso(), existingIds = [], baseRef, branch }) {
+export function createWorkflow({ title, request, config, now = nowIso(), existingIds = [], baseRef, branch, followsUp }) {
   const m = {
     schemaVersion: 1,
     id: workflowId(title, now, existingIds),
@@ -88,6 +88,7 @@ export function createWorkflow({ title, request, config, now = nowIso(), existin
   if (Object.keys(config.validation?.env ?? {}).length) m.validationEnv = structuredClone(config.validation.env);
   if (baseRef) m.baseRef = baseRef;
   if (branch) m.branch = branch;
+  if (followsUp?.length) m.followsUp = structuredClone(followsUp);
   return assertValid(m);
 }
 
@@ -801,6 +802,133 @@ export function addIssue(m, issue, now = nowIso()) {
   return assertValid(next);
 }
 
+// ------------------------------------------- archive and follow-ups (ADR-0030)
+
+/** Statuses a workflow can be archived or deleted in. `failed` can still be resumed. */
+export const ARCHIVABLE = new Set(["completed", "cancelled"]);
+// Issues nobody has settled: no fix and no accepted risk.
+const PENDING_ISSUE = new Set(["open", "escalated"]);
+
+/** Why `m` cannot be archived (or deleted); [] when it can. */
+export function archiveCheck(m, { userApproved = false } = {}) {
+  const reasons = [];
+  if (!ARCHIVABLE.has(m.status)) {
+    reasons.push(m.status === "failed"
+      ? "status failed: it can still be resumed; cancel it first (transition <id> cancelled --user-approved)"
+      : `status ${m.status}: only completed or cancelled workflows are archived`);
+  }
+  const pending = m.issues.filter((i) => PENDING_ISSUE.has(i.status));
+  const taken = pending.filter((i) => i.followUp);
+  if (taken.length) reasons.push(`${taken.map((i) => `${i.id} is being fixed in ${i.followUp}`).join(", ")}; archive after that workflow ends`);
+  const loose = pending.filter((i) => !i.followUp);
+  if (loose.length && !userApproved) {
+    reasons.push(`unresolved issue(s) ${loose.map((i) => i.id).join(", ")}; start a follow-up for them, or repeat with --user-approved if the user accepts (fabwright-state issues still lists them)`);
+  }
+  return reasons;
+}
+
+/**
+ * Parse `wf-…:I1,I2` (the --follows and --drop argument) into { workflow, issues }.
+ */
+export function parseFollowRef(text) {
+  const match = /^(wf-[0-9]{8}-[a-z0-9][a-z0-9-]{0,47}):(I[0-9]{1,3}(?:,I[0-9]{1,3})*)$/.exec(String(text).trim());
+  if (!match) throw new StateError(`"${text}" is not <workflow>:<issues>, for example wf-20261214-login:I1,I3`);
+  return { workflow: match[1], issues: [...new Set(match[2].split(","))] };
+}
+
+/** Merge refs that name the same workflow. */
+export function mergeFollowRefs(refs) {
+  const byWorkflow = new Map();
+  for (const r of refs) byWorkflow.set(r.workflow, [...new Set([...(byWorkflow.get(r.workflow) ?? []), ...r.issues])]);
+  return [...byWorkflow].map(([workflow, issues]) => ({ workflow, issues }));
+}
+
+/**
+ * Mark `issueIds` of the origin workflow as taken on by `followId`. Each must
+ * exist and be unresolved. One already taken by another workflow is refused
+ * while that workflow is active (`activeIds`); a link to a finished one is stale.
+ */
+export function linkFollowUp(origin, issueIds, followId, { activeIds = [], now = nowIso() } = {}) {
+  if (origin.id === followId) throw new StateError("a workflow cannot follow up its own issues");
+  const next = clone(origin);
+  for (const id of issueIds) {
+    const issue = next.issues.find((i) => i.id === id);
+    if (!issue) throw new StateError(`${origin.id} has no issue ${id}`);
+    if (!PENDING_ISSUE.has(issue.status)) throw new StateError(`${origin.id} ${id} is ${issue.status}${issue.resolution ? ` (${issue.resolution})` : ""}; only open or escalated issues can be followed up`);
+    if (issue.followUp && issue.followUp !== followId && activeIds.includes(issue.followUp)) {
+      throw new StateError(`${origin.id} ${id} is already being fixed in ${issue.followUp}`);
+    }
+    issue.followUp = followId;
+  }
+  next.updatedAt = now;
+  return assertValid(next);
+}
+
+/** Take `issueIds` of the origin back from `followId` (it did not fix them, or it was cancelled). */
+export function unlinkFollowUp(origin, issueIds, followId, now = nowIso()) {
+  const next = clone(origin);
+  const changed = [];
+  for (const issue of next.issues) {
+    if (issueIds.includes(issue.id) && issue.followUp === followId && PENDING_ISSUE.has(issue.status)) {
+      delete issue.followUp;
+      changed.push(issue.id);
+    }
+  }
+  if (changed.length) next.updatedAt = now;
+  return { manifest: changed.length ? assertValid(next) : origin, changed };
+}
+
+/**
+ * Resolve the origin's issues that `followId` fixed. An issue another workflow
+ * has taken over since, or that is no longer pending, is left alone.
+ */
+export function resolveFollowUp(origin, issueIds, followId, now = nowIso()) {
+  const next = clone(origin);
+  const resolved = [];
+  const skipped = [];
+  for (const id of issueIds) {
+    const issue = next.issues.find((i) => i.id === id);
+    if (!issue || !PENDING_ISSUE.has(issue.status) || (issue.followUp && issue.followUp !== followId)) {
+      skipped.push(id);
+      continue;
+    }
+    issue.status = "resolved";
+    issue.resolution = `fixed in ${followId}`;
+    issue.followUp = followId;
+    resolved.push(id);
+  }
+  if (resolved.length) next.updatedAt = now;
+  return { manifest: resolved.length ? assertValid(next) : origin, resolved, skipped };
+}
+
+/** Remove issues from the workflow's own followsUp list (follows --drop). */
+export function dropFollowsUp(m, workflow, issueIds, now = nowIso()) {
+  if (TERMINAL.has(m.status)) throw new StateError(`${m.id} is ${m.status}; its follow-up links can no longer change`);
+  const entry = (m.followsUp ?? []).find((f) => f.workflow === workflow);
+  const missing = issueIds.filter((i) => !entry?.issues.includes(i));
+  if (missing.length) throw new StateError(`${m.id} does not follow up ${workflow} ${missing.join(", ")}`);
+  const next = clone(m);
+  next.followsUp = next.followsUp
+    .map((f) => (f.workflow === workflow ? { ...f, issues: f.issues.filter((i) => !issueIds.includes(i)) } : f))
+    .filter((f) => f.issues.length);
+  if (!next.followsUp.length) delete next.followsUp;
+  next.updatedAt = now;
+  return assertValid(next);
+}
+
+export const FOLLOW_UP_MARKER = "<!-- fabwright:follow-up-status -->";
+
+/**
+ * The origin's final report with `lines` appended under "Follow-up status".
+ * The section is created once, at the end, and later lines extend it.
+ */
+export function withFollowUpStatus(text, lines) {
+  const body = lines.map((l) => `- ${l}`).join("\n");
+  const trimmed = text.replace(/\s*$/, "");
+  if (trimmed.includes(FOLLOW_UP_MARKER)) return `${trimmed}\n${body}\n`;
+  return `${trimmed}\n\n## Follow-up status\n${FOLLOW_UP_MARKER}\n\nUpdated by Fabwright when a later workflow fixes an issue listed above.\n\n${body}\n`;
+}
+
 // --------------------------------------------------------- final report
 
 // Issues the final report must name: anything not resolved.
@@ -843,6 +971,8 @@ export function finalReportFailures(m, reportText) {
   else if (typeof reportText === "string") {
     const missing = m.issues.filter((i) => UNRESOLVED.has(i.status) && !new RegExp(`\\b${i.id}\\b`).test(reportText)).map((i) => i.id);
     if (missing.length) failures.push(`the final report does not mention unresolved issue(s) ${missing.join(", ")}; list them under Open issues and record the report again`);
+    const unnamed = (m.followsUp ?? []).filter((f) => !reportText.includes(f.workflow) || f.issues.some((i) => !new RegExp(`\\b${i}\\b`).test(reportText)));
+    if (unnamed.length) failures.push(`the final report does not name the follow-up issues this workflow fixes (${unnamed.map((f) => `${f.workflow} ${f.issues.join(", ")}`).join("; ")}); name them, or take back one it did not fix with fabwright-state follows ${m.id} --drop <workflow>:<issue>`);
   }
   return failures;
 }

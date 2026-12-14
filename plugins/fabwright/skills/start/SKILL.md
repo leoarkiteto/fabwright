@@ -1,7 +1,7 @@
 ---
 name: start
 description: Start an Fabwright workflow for a development request. Classifies it as QUICK, STANDARD or FULL-SPEC and runs the matching workflow with tracked state in .fabwright/.
-argument-hint: "[--mode quick|standard|full_spec] <development request>"
+argument-hint: "[--mode quick|standard|full_spec] [--follows wf-…:I1,I2] <development request>"
 disable-model-invocation: true
 allowed-tools: Bash(fabwright-state *) Edit(/.fabwright/**) Read Grep Glob
 ---
@@ -26,14 +26,18 @@ Request: $ARGUMENTS
 
 3. **Check for related active workflows.** If one is listed above and this request continues it, suggest `/fabwright:resume <id>` instead and wait. Unrelated active workflows can coexist, but they share this checkout: if one has started to change code, tell the user that the diffs will mix, and that `claude --worktree <name>` starts a session where a second workflow runs on its own. Let them choose.
 
-4. **Parse the mode override.** A leading `--mode <quick|standard|full_spec>` forces the mode. Remove it from the request text.
+4. **Parse the leading flags.** Remove them from the request text.
+   - `--mode <quick|standard|full_spec>` forces the mode.
+   - `--follows <workflow>:I<n>,I<m>` (may repeat) says the request fixes issues of an earlier workflow. Pass each one to `new` as it is.
+   - If the request names issues of an earlier workflow without `--follows` (for example "fix I2 from wf-20261210-login"), ask the user whether this workflow should take them on, and add `--follows` if they agree. `fabwright-state issues` lists the unresolved ones.
 
 5. **Create the workflow.** Pass the request **verbatim** through stdin:
    ```bash
-   fabwright-state new --title "<≤ 8-word title>" --request-file - <<'REQUEST'
-   <the request, exactly as written, without the --mode flag>
+   fabwright-state new --title "<≤ 8-word title>" [--follows <workflow>:I<n>,I<m>] --request-file - <<'REQUEST'
+   <the request, exactly as written, without the leading flags>
    REQUEST
    ```
+   If `--follows` is refused (an issue already resolved, or taken by an active workflow), tell the user why and ask whether to start without it.
    Note the printed workflow ID. If the command warned about uncommitted changes, show the user the files and ask before you go on: stash or commit them first (they do it, not you), run the request in `claude --worktree <name>` instead, or continue with them in the diff the reviewer reads. After a commit or a move to a worktree, cancel this workflow (`transition <id> cancelled --user-approved`) and create a new one, because this one's `baseRef` is the old commit. If they continue, list those files in the review brief as not part of the change. Run `fabwright-state config` once and keep the effective configuration in mind (validation commands, roles, review policy, protected paths). If it reports config errors, tell the user that defaults are in use and why.
 
 6. **Inspect the repository, read-only and focused.**

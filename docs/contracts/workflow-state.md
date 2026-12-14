@@ -23,6 +23,8 @@ Enforcement: schema validation in `lib/schema.mjs`; transition rules in `lib/sta
         ├── evidence/V<n>.md                   # verifier notes; V<n>/ holds snapshots and screenshots
         ├── validation/<kind>-<n>.log          # full output of a run-validation command
         └── final-report.md
+    └── .archive/
+        └── wf-YYYYMMDD-<slug>/  # an archived workflow, moved whole (ADR-0030)
 ```
 
 Durable domain knowledge (`GLOSSARY.md`, `docs/adr/`) follows the repository's conventions and is only *referenced* from `manifest.artifacts`, never copied into `.fabwright/`.
@@ -126,7 +128,25 @@ The header and the tables stay the model's text; these checks catch a report wri
 - **Verification gate:** a run is owed when `roles.verifier` is enabled and the plan has verifier criteria, or once any run was recorded. Only a run recorded after the workflow last entered `integrating` counts. While one is owed and missing, the latest is `blocked`, or a `not_observed` issue is open, `next` says `verify` and `transition completed` is refused. A blocked run, or `not_observed` issues accepted as `accepted_risk`, need `--user-approved`.
 - **Issue status:** issues are created `open` (`fabwright-state issue`). `fabwright-state issue-status <id> <I> --status resolved|accepted_risk|escalated --resolution '…'` changes the status, and every status except `open` needs a resolution: the fixing task or file, or the user's decision.
 
-## 5. Resumability
+## 5. Archive and follow-ups (ADR-0030)
+
+### Archive
+
+- `archive (ID… | --all) [--dry-run] [--user-approved]` moves a workflow's folder to `.fabwright/workflows/.archive/<id>/`. Only `completed` and `cancelled` workflows are archived (a `failed` one can still be resumed: cancel it first). A workflow with an `open` or `escalated` issue is refused unless `--user-approved`. One with an issue whose `followUp` names an active workflow is refused even then. `--all` skips the refused ones and says why; naming a refused ID exits `1`.
+- `.archive` is not a workflow ID, so `list`, `resume-summary`, the hooks and the default workflow of `show` see only active workflows. `show ID`, `issues` and `list --archived` read archived ones too. Archived manifests and requests are guarded by the hooks like active ones.
+- Artifact paths in an archived manifest keep their recorded form (`.fabwright/workflows/<id>/…`); `fabwright-state` resolves them under `.archive/<id>/`.
+- `restore ID` moves it back. `new` never reuses an archived workflow's ID.
+- `delete ID… --user-approved` removes the folders of completed, cancelled or archived workflows for good, under the same rules as `archive` with approval. Every ID is checked before any folder is removed.
+
+### Follow-ups
+
+- `new --follows WF:I1,I2` (repeatable) records `followsUp: [{ workflow, issues }]` in the new manifest and sets `issues[].followUp` to the new workflow's ID in the earlier one. Each issue must exist and be `open` or `escalated`, and not have a `followUp` naming another active workflow (a link to a finished workflow is stale and replaced). Nothing is written if a link is refused.
+- `follows ID --drop WF:I…` takes issues back before completion: they leave `followsUp`, and their `followUp` is cleared.
+- **Completion:** `transition completed` is refused while the final report does not name each `followsUp` workflow and issue. After the workflow is saved as completed, each linked issue that is still pending and not taken by another workflow becomes `resolved` with resolution `fixed in <id>`, and a line `I<n> resolved in <id> (<date>)` is appended to the earlier workflow's final report under `## Follow-up status` (marker `<!-- fabwright:follow-up-status -->`; later lines extend the section). This is the only write `fabwright-state` makes to another workflow. If the earlier workflow cannot be read, it prints a warning and the completion stands.
+- **Cancellation:** `transition cancelled` clears `followUp` on the linked issues, which are open again.
+- `issues [--all]` lists the `open` and `escalated` issues of every workflow, archived ones included, with the workflow fixing each; `--all` adds the others.
+
+## 6. Resumability
 
 A session can resume a workflow from `manifest.json` alone:
 

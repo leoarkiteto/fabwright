@@ -73,6 +73,7 @@ fabwright-state transition <id> integrating --reason "..."
   - **I added the env file**: run the kind again;
   - **accept it** as above. The final report then says "fails locally on the environment; passes with the CI's variables" when that was observed.
 - Mark every issue this workflow fixed as `resolved` (`issue-status … --resolution '<task or file>'`), so the manifest matches the final report.
+- **A follow-up** (`fabwright-state show <id>` prints `follows up: <workflow> I<n>, …`): check each of those issues against the change. Take back one this workflow did not fix with `fabwright-state follows <id> --drop <workflow>:I<n>`, and tell the user. Name the others in the final report as `<workflow> I<n>`. When this workflow completes, the CLI marks them `resolved` in the earlier workflow and adds a line to its final report; never change the earlier workflow yourself.
 - Write `.fabwright/workflows/<id>/final-report.md` from `fabwright-state guide templates/final-report` only once every decision above is made: no failing validation waiting for the user, no open verifier question. Keep it short for QUICK.
 - `fabwright-state artifact <id> finalReport .fabwright/workflows/<id>/final-report.md`
 - `fabwright-state transition <id> completed --reason "<validation summary>"`. If it is refused, the report is out of date: after the decision, rewrite it and record the artifact again. The CLI refuses a report older than the last issue, validation or verifier change, or one that leaves out an unresolved issue ID.

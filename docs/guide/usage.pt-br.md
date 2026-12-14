@@ -76,7 +76,7 @@ A espera é registrada como `blockedOn` no manifest.
 - Tarefas interrompidas (`running` quando uma sessão terminou) são conferidas contra `git status` / `git diff` antes de serem tentadas de novo.
 - No início da sessão, um hook lista os workflows inacabados. O Claude os menciona, mas não os retoma por conta própria.
 - Quando o Claude Code compacta a conversa no meio de um workflow, o hook lembra o orquestrador de onde ele estava (próximo passo e playbook), para que ele continue sem um `/fabwright:resume`.
-- `/fabwright:status [ID]` mostra todos os workflows e o próximo passo dos ativos, sem alterar nada.
+- `/fabwright:status [ID]` mostra todos os workflows e o próximo passo dos ativos, e as issues não resolvidas de todos os workflows, sem alterar nada.
 - **Para abandonar um workflow,** por exemplo para reformular o pedido, peça ao Claude para cancelá-lo, ou execute `fabwright-state transition <id> cancelled --reason "…" --user-approved`. Workflows cancelados são finais e deixam de aparecer como ativos. O código já alterado permanece na árvore de trabalho.
 
 ## FULL-SPEC: discovery e especificação
@@ -123,8 +123,21 @@ O workflow nunca faz commit, push ou deploy, e permanece na branch em que você 
 Um workflow pode terminar com issues em aberto, por exemplo achados de revisão que não eram obrigatórios e não foram corrigidos na rodada extra ([configuração](configuration.pt-br.md)). Eles ficam registrados no manifest (`fabwright-state show <id>`) e listados no relatório final com um pedido pronto para colar.
 
 - Um workflow `completed` é final. O `/fabwright:resume` não o reabre.
-- **Para corrigir os follow-ups com o Fabwright**, faça commit (ou stash) da mudança concluída primeiro, para que o diff do novo workflow contenha só as correções. Depois inicie um novo workflow que os cite, por exemplo `/fabwright:start Corrigir as issues I1, I2 do workflow wf-…: …`. Ele é classificado como qualquer pedido, geralmente QUICK. Você ganha validação, os guards e, quando o risco pede, uma revisão.
+- **Para corrigir os follow-ups com o Fabwright**, faça commit (ou stash) da mudança concluída primeiro, para que o diff do novo workflow contenha só as correções. Depois cole o pedido do fim do relatório final, por exemplo `/fabwright:start --follows wf-…:I1,I2 Corrigir as issues I1, I2 do workflow wf-…: …`. Ele é classificado como qualquer pedido, geralmente QUICK. Você ganha validação, os guards e, quando o risco pede, uma revisão.
+- **O `--follows` liga os dois workflows.** Enquanto o novo roda, o anterior mostra `I1 open → being fixed in wf-…`, e nenhum outro workflow pode pegar a mesma issue. Quando o novo termina, o Fabwright marca as issues como `resolved` no workflow anterior ("fixed in wf-…") e acrescenta uma seção **Follow-up status** ao fim do relatório final dele; assim, ao ler aquele relatório, você vê o que foi corrigido depois. Se o novo workflow for cancelado, as issues voltam a ficar abertas. Uma issue que acabou não sendo corrigida é devolvida antes da conclusão (`fabwright-state follows <id> --drop wf-…:I2`).
+- **`fabwright-state issues`** lista as issues não resolvidas de todos os workflows, inclusive os arquivados, com o workflow que está corrigindo cada uma. `--all` inclui as resolvidas e as aceitas. O `/fabwright:status` mostra a mesma lista.
 - **Para corrigi-los sem o Fabwright**, peça diretamente ao Claude, sem slash command. Isso serve para mudanças pequenas, mas nenhum workflow está ativo: nada é rastreado, os guards ficam inativos e não há revisão independente.
+
+## Arquivando workflows concluídos
+
+Cada workflow mantém sua pasta em `.fabwright/workflows/`. Com o tempo, os concluídos lotam o `/fabwright:status`. O `/fabwright:archive` move os workflows concluídos e cancelados para `.fabwright/workflows/.archive/<id>/`:
+
+- Ele mostra o que moveria e pergunta antes. Um workflow arquivado deixa de aparecer no `/fabwright:status` e no início da sessão, mas `fabwright-state show <id>`, `fabwright-state issues` e `fabwright-state list --archived` continuam lendo-o, e `/fabwright:archive --restore <id>` o traz de volta.
+- Um workflow com issues não resolvidas é pulado, para que seus follow-ups não sejam esquecidos: inicie um follow-up, ou arquive mesmo assim se você disser. Um cuja issue está sendo corrigida por outro workflow espera esse workflow terminar. Um workflow `failed` ainda pode ser retomado, então ele é cancelado antes.
+- `/fabwright:archive --delete <id>` apaga de vez a pasta de um workflow concluído, depois de uma confirmação à parte.
+- `.archive/` fica dentro de `.fabwright/workflows/`, que o bloco do `.gitignore` criado pelo `/fabwright:init` já ignora. Se você faz commit dos workflows, faça commit da mudança também.
+
+Os mesmos comandos sem skill: `fabwright-state archive (ID… | --all) [--dry-run] [--user-approved]`, `restore ID`, `delete ID… --user-approved`.
 
 ## Rodando um workflow em um worktree próprio
 
