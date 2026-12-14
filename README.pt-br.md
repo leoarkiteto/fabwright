@@ -27,6 +27,16 @@ Uma rubrica determinística classifica cada pedido. O estado do workflow fica em
 
 O Fabwright usa dois termos da manufatura enxuta. O **takt** é o ritmo que um pedido recebe: a escolha da rubrica entre QUICK, STANDARD e FULL-SPEC. O **andon** é a corda que para a linha: os hooks de guard, cujas negações começam com `Fabwright andon:`.
 
+## Como funciona
+
+<p align="center">
+  <a href="docs/diagrams/system-overview.html">
+    <img src="assets/diagrams/system-overview.png" alt="Visão geral do Fabwright: o classificador escolhe QUICK, STANDARD ou FULL-SPEC; o orquestrador distribui tarefas para subagentes workers; revisores independentes conferem o trabalho antes da integração, da validação e do relatório final" width="900" />
+  </a>
+</p>
+
+O estado do workflow, a configuração e os hooks do Claude Code apoiam toda a execução. Abra a [versão interativa](docs/diagrams/system-overview.html) deste diagrama (em inglês), ou veja cada modo passo a passo nos [diagramas de workflow](docs/guide/workflows.pt-br.md).
+
 ## Início rápido
 
 ```bash
