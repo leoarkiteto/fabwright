@@ -6,6 +6,8 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+## [0.12.0-beta] - 2026-12-14
+
 ### Added
 
 - `/fabwright:archive` moves completed and cancelled workflows to `.fabwright/workflows/.archive/`, so they no longer crowd `/fabwright:status`. It asks first, skips workflows with unresolved issues unless you say otherwise, and can restore a workflow or delete it for good after a separate confirmation. CLI: `fabwright-state archive`, `restore`, `delete`, `list --archived` ([ADR-0030](docs/adr/0030-archive-finished-workflows-and-link-follow-ups.md)).
@@ -192,7 +194,8 @@ First tagged release: the QUICK, STANDARD and FULL-SPEC workflows, delegated wor
 - A workflow can be cancelled, with your approval.
 - Review findings that do not block completion are recorded as open issues.
 
-[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.11.1-beta...HEAD
+[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.12.0-beta...HEAD
+[0.12.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.11.1-beta...v0.12.0-beta
 [0.11.1-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.11.0-beta...v0.11.1-beta
 [0.11.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.10.0-beta...v0.11.0-beta
 [0.10.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.9.0-beta...v0.10.0-beta
