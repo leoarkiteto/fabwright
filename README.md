@@ -27,6 +27,16 @@ A deterministic rubric classifies each request. Workflow state lives in `.fabwri
 
 Fabwright borrows two words from lean manufacturing. The **takt** is the pace a request gets: the rubric's choice of QUICK, STANDARD or FULL-SPEC. The **andon** is the cord that stops the line: the guard hooks, whose denials start with `Fabwright andon:`.
 
+## How it works
+
+<p align="center">
+  <a href="docs/diagrams/system-overview.html">
+    <img src="assets/diagrams/system-overview.png" alt="Fabwright system overview: the task classifier picks QUICK, STANDARD or FULL-SPEC; the orchestrator assigns tasks to worker subagents; independent reviewers check the work before integration, validation and the final report" width="900" />
+  </a>
+</p>
+
+Workflow state, configuration and the Claude Code hooks support the whole run. Open the [interactive version](docs/diagrams/system-overview.html) of this diagram, or see each mode step by step in the [workflow diagrams](docs/guide/workflows.md).
+
 ## Quick start
 
 ```bash
