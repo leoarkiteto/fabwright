@@ -336,9 +336,27 @@ Você não pede. O orquestrador decide durante o planejamento e marca um critér
 
 Quando valem, todo critério assim vai para o verifier, não uma amostra: um pedido que cita várias páginas ganha um critério por página. Um teste de hook ou provider não conta para uma página que ele nunca renderiza. Sem o servidor instalado, nada muda. A *Validation strategy* do plano diz quais critérios o verifier confere.
 
+### Configurando tudo de uma vez
+
+Rode `/fabwright:init --verifier`. Ele pergunta onde o seu app roda e se as páginas exigem login, mostra um único plano e, depois que você aprova (ADR-0031):
+
+- define `verification.baseUrl` e `verification.secretNames`;
+- cria `.fabwright/playwright-mcp/secrets/verifier.env` com um placeholder `REPLACE_ME` por nome, se você pediu login;
+- registra o servidor Playwright MCP para você neste repositório (`claude mcp add -s local`). Um servidor que você já tem mantém os argumentos dele e ganha os que faltam.
+
+Depois, troque os placeholders no seu editor e reinicie o Claude Code. O `/fabwright:init --status` diz qual parte ainda falta. Em um shell:
+
+```bash
+fabwright-install verifier --base-url http://localhost:3000 --secret-names TEST_USER_EMAIL,TEST_USER_PASSWORD
+fabwright-install verifier --base-url http://localhost:3000 --secret-names TEST_USER_EMAIL,TEST_USER_PASSWORD --apply --plan-hash <hash>
+fabwright-install verifier --check
+```
+
+Acrescente `--no-server` para que os comandos `claude mcp` sejam mostrados em vez de executados. As duas próximas seções explicam cada parte, para quem prefere configurar à mão.
+
 ### Instalando o servidor
 
-O Fabwright não o instala. Na raiz do repositório:
+À mão, na raiz do repositório:
 
 ```bash
 claude mcp add playwright -- npx @playwright/mcp@latest --headless --isolated --output-dir .fabwright/playwright-mcp
@@ -356,7 +374,7 @@ A flag `--allowed-origins` do próprio servidor não é uma barreira de seguran�
 
 O navegador do verifier não é o seu: a sessão do seu navegador não é herdada. O Fabwright nunca passa uma senha ao verifier, e recusa uma conta de teste colada na conversa, porque ela ficaria no transcript da sessão (ADR-0025). Há duas formas de dar uma sessão ao verifier. Nas duas, use uma conta de teste com dados descartáveis, nunca a conta de um usuário real.
 
-**Segredos preenchidos pelo servidor (recomendado).** O verifier faz login pelo seu formulário, digitando só os *nomes* dos segredos. O servidor Playwright MCP troca cada nome pelo valor, e o valor não aparece nem nas chamadas de ferramenta do verifier nem no que o servidor devolve (ADR-0029). Você configura uma vez, e nada expira.
+**Segredos preenchidos pelo servidor (recomendado).** O verifier faz login pelo seu formulário, digitando só os *nomes* dos segredos. O servidor Playwright MCP troca cada nome pelo valor, e o valor não aparece nem nas chamadas de ferramenta do verifier nem no que o servidor devolve (ADR-0029). Você configura uma vez, e nada expira. O `/fabwright:init --verifier` faz os passos 1 a 3 por você ([Configurando tudo de uma vez](#configurando-tudo-de-uma-vez)); à mão:
 
 1. Escreva a conta de teste num arquivo dotenv. O caminho abaixo já fica fora do git depois do `init` e é protegido pelo `security.protectedPaths` padrão (`**/secrets/**`), então os agentes não conseguem lê-lo:
 
