@@ -8,7 +8,7 @@ Stages: `classifying → discovering → specifying → planning → executing �
 
 ## 1. Repository discovery (before talking to the user)
 
-Inspect the repository for everything the request touches: modules, data models, existing behaviour, tests, `CLAUDE.md` and rules, project skills in `.claude/skills/`, `GLOSSARY.md` / `GLOSSARY-MAP.md`, `docs/adr/`, `.specify/`. For a wide sweep you may delegate to the `Explore` agent. Collect facts with file references.
+Inspect the repository for everything the request touches: modules, data models, existing behaviour, tests, `CLAUDE.md` and rules, project skills in `.claude/skills/` (names and descriptions only, never their bodies), `GLOSSARY.md` / `GLOSSARY-MAP.md`, `docs/adr/`, `.specify/`. For a wide sweep you may delegate to the `Explore` agent. Collect facts with file references.
 
 ## 2. Discovery (`discovering`)
 

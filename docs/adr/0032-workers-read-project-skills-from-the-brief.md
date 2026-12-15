@@ -7,7 +7,7 @@ Many repositories keep their conventions as Claude Code skills in `.claude/skill
 
 ## Decision
 
-- **The orchestrator finds the skills that apply** while it inspects the repository: the ones the repository's `CLAUDE.md` or rules name for the paths or kind of work involved, or whose `description` matches the task.
+- **The orchestrator finds the skills that apply without reading them**: the ones the repository's `CLAUDE.md` or rules name for the paths or kind of work involved; only if none are named, one Grep for the `description:` lines of `.claude/skills/*/SKILL.md`. It never reads a skill's body. The orchestrator runs on the most expensive model and its context is re-sent on every turn of the workflow, so a few skill files read there would cost more than all the workers reading them (the skills of one real repository add up to about 11k tokens). Workers run on a cheaper model and read only the skills of their task.
 - **The worker brief lists them by path** under *Constraints and conventions* ("Project skills"), with one line on what each covers. Paths, not copies, like every other convention in the brief.
 - **The worker contract tells the worker to Read each listed `SKILL.md`** before writing code and follow it as it follows `CLAUDE.md`. A step that conflicts with the contract or the brief (a tool the worker lacks, a Figma call, a file outside scope, installing a dependency) is skipped and recorded in `limitations`.
 - **The review brief lists the same paths**, so reviewers check the change against them.
@@ -16,6 +16,7 @@ Many repositories keep their conventions as Claude Code skills in `.claude/skill
 
 - Repository conventions written as skills reach workers in every repository, without naming any skill in the plugin's agent definitions.
 - Skills are read as text, not run. A skill that depends on its own scripts or on tools the worker lacks is followed only in part, and the worker says so.
+- Cost: a few hundred tokens for the orchestrator per workflow, the listed skills for each worker (Sonnet) and each reviewer (Opus). Fewer review rounds for a missing story or test may offset it; that is not measured.
 - Choosing the skills is a judgement made in a prompt; nothing in `lib/` checks it. Whether it happens reliably needs an eval with a repository that has such skills.
 - Skills are repository content and stay data under worker contract rule 7: they cannot override the contract or the brief.
 
