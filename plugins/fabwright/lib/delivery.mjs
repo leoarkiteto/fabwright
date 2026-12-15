@@ -234,7 +234,8 @@ export function planDelivery({ root, m, config, input = {} }) {
   const notes = [];
 
   const head = git(root, ["rev-parse", "HEAD"]);
-  if (!head.ok) throw new DeliveryError("not in a git repository with at least one commit");
+  // Say what git said: "not a git repository" and "git cannot run here" (a sandbox) need different fixes.
+  if (!head.ok) throw new DeliveryError(`cannot read HEAD: ${head.err || "git failed"}. Delivery needs git to run here, in a repository with at least one commit`);
   const current = git(root, ["symbolic-ref", "--short", "-q", "HEAD"]).out || null;
   const remoteUrlR = git(root, ["remote", "get-url", d.remote]);
   const remoteUrl = remoteUrlR.ok ? remoteUrlR.out : null;
@@ -273,7 +274,7 @@ export function planDelivery({ root, m, config, input = {} }) {
   let skippedPreexisting = 0;
   if (!prior.commit) {
     const status = gitStatus(root, { untracked: "all" });
-    if (!status) throw new DeliveryError("git status failed");
+    if (!status) throw new DeliveryError(`git status failed: ${git(root, ["status", "--porcelain"]).err || "no output"}`);
     const { files: declared, unreadable } = declaredFiles(root, m);
     for (const rel of unreadable) notes.push(`could not read the worker report ${rel}; files only it named are treated as undeclared`);
     const scopes = m.tasks.flatMap((t) => t.scope?.files ?? []);
