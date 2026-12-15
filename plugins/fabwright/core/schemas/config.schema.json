@@ -390,6 +390,51 @@
         }
       }
     },
+    "delivery": {
+      "description": "Delivery of a completed workflow as a branch, one commit and a pull request (ADR-0033). Runs only from a plan the user approved.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "branchName": {
+          "description": "Templates for a new branch, used when the checked-out branch is the default branch or a protected one. Placeholders: {ref}, {slug} (from the workflow ID), {id}. The result is lowercased.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "withRef": {
+              "description": "When the workflow has a ticket reference; must contain {ref}, so trackers link the PR.",
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^(?=.*\\{ref\\})(?:[A-Za-z0-9._/-]|\\{(?:ref|slug|id)\\})+$"
+            },
+            "withoutRef": {
+              "description": "When it has none; must contain {slug} or {id}, and cannot use {ref}.",
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^(?=.*\\{(?:slug|id)\\})(?:[A-Za-z0-9._/-]|\\{(?:slug|id)\\})+$"
+            }
+          }
+        },
+        "protectedBranches": {
+          "description": "Branches delivery never commits to directly, in addition to the remote's default branch. * matches within one path segment, e.g. \"release/*\".",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9*][A-Za-z0-9._/*-]{0,99}$" }
+        },
+        "remote": {
+          "description": "The git remote delivery pushes to.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "pullRequest": {
+          "description": "How the pull request is opened: auto (gh or glab, from the remote's host, when installed and signed in; otherwise none), gh, glab, or none (stop after the push and print the title and body).",
+          "enum": ["auto", "gh", "glab", "none"]
+        },
+        "draft": {
+          "description": "Open the pull request as a draft.",
+          "type": "boolean"
+        }
+      }
+    },
     "artifacts": {
       "type": "object",
       "additionalProperties": false,

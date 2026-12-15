@@ -143,6 +143,25 @@ The orchestrator itself runs at your session's effort (`/effort`). The `CLAUDE_C
 
 See [security](security.md) and [hooks contract](../contracts/hooks.md).
 
+**Delivery.**
+
+```json
+"delivery": {
+  "branchName": { "withRef": "{ref}-{slug}", "withoutRef": "fabwright/{slug}" },
+  "protectedBranches": [],
+  "remote": "origin",
+  "pullRequest": "auto",
+  "draft": true
+}
+```
+
+These keys shape `/fabwright:deliver`, which turns a completed workflow into a branch, one commit and a pull request after you approve its plan ([ADR-0033](../adr/0033-deliver-a-completed-workflow-as-a-branch-and-pull-request.md)).
+
+- `branchName` is used only when you are on the default branch or a protected one; otherwise the commit goes on the branch you are on. With a ticket reference (`SPK-994`) the default gives `spk-994-<slug>`, which Linear, Jira and GitHub link to the issue through their own git integration. Without one, `fabwright/<slug>`.
+- `protectedBranches` adds branches that never get a direct commit, for example `["develop", "release/*"]`. The remote's default branch is always protected.
+- `pullRequest` is `auto` (`gh` or `glab`, depending on the remote), `gh`, `glab` or `none`. With `none`, delivery stops after the push and prints the PR title and body to paste.
+- `draft: false` opens a ready-for-review PR.
+
 **Artifacts.**
 
 ```json

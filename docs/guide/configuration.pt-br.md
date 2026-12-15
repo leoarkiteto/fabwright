@@ -143,6 +143,25 @@ O próprio orquestrador roda no effort da sua sessão (`/effort`). A variável d
 
 Veja [segurança](security.pt-br.md) e o [contrato de hooks](../contracts/hooks.md) (em inglês).
 
+**Entrega.**
+
+```json
+"delivery": {
+  "branchName": { "withRef": "{ref}-{slug}", "withoutRef": "fabwright/{slug}" },
+  "protectedBranches": [],
+  "remote": "origin",
+  "pullRequest": "auto",
+  "draft": true
+}
+```
+
+Estas chaves definem o `/fabwright:deliver`, que transforma um workflow concluído em uma branch, um commit e um pull request depois que você aprova o plano ([ADR-0033](../adr/0033-deliver-a-completed-workflow-as-a-branch-and-pull-request.md), em inglês).
+
+- `branchName` só é usado quando você está na branch padrão ou numa branch protegida; caso contrário, o commit vai para a branch em que você está. Com uma referência de ticket (`SPK-994`), o padrão gera `spk-994-<slug>`, que o Linear, o Jira e o GitHub ligam à issue pela própria integração com o git. Sem referência, `fabwright/<slug>`.
+- `protectedBranches` acrescenta branches que nunca recebem commit direto, por exemplo `["develop", "release/*"]`. A branch padrão do remote é sempre protegida.
+- `pullRequest` é `auto` (`gh` ou `glab`, conforme o remote), `gh`, `glab` ou `none`. Com `none`, a entrega para depois do push e mostra o título e o corpo do PR para colar.
+- `draft: false` abre o PR já pronto para revisão.
+
 **Artefatos.**
 
 ```json
