@@ -12,9 +12,10 @@ claude plugin install fabwright@fabwright
 ```
 
 - `/fabwright:init`: configuração opcional por repositório (config, `.gitignore`, permissões, regras). Escreve apenas o que você aprovar, e `--remove` desfaz. `--verifier` configura as verificações no navegador.
-- `/fabwright:start <pedido>`: classifica o pedido e executa o workflow correspondente (`--mode` para forçar um, `--follows <workflow>:I1,I2` para corrigir issues de um workflow anterior).
+- `/fabwright:start <pedido>`: classifica o pedido e executa o workflow correspondente (`--mode` para forçar um, `--follows <workflow>:I1,I2` para corrigir issues de um workflow anterior, `--ref <ticket>` para a branch e o PR).
 - `/fabwright:resume [workflow-id] [resposta]`: continua um workflow pausado ou interrompido.
 - `/fabwright:status [workflow-id]`: lista os workflows e o próximo passo de cada um ativo, e as issues não resolvidas de todos os workflows. Somente leitura.
+- `/fabwright:deliver [workflow-id]`: transforma um workflow concluído em uma branch, um commit, um push e um pull request em rascunho (gh ou glab), depois que você aprova o plano.
 - `/fabwright:archive [workflow-id...]`: move workflows concluídos ou cancelados para `.fabwright/workflows/.archive/`, restaura um, ou os apaga de vez depois que você confirma.
 
 Requer Node.js ≥ 18 (ferramentas determinísticas de estado, expostas como `fabwright-state` no `PATH` do Bash). A documentação completa, os contratos e as decisões de design ficam no repositório do kit, em `docs/` (os guias têm versão em português: `docs/guide/*.pt-br.md`).

@@ -6,7 +6,7 @@
 
 1. **O sistema de permissões do Claude Code.**
    - O Fabwright nunca concede permissões a si mesmo.
-   - Ela pede que você adicione exatamente duas regras de allow restritas (`Bash(fabwright-state *)`, `Edit(/.fabwright/**)`, ADR-0010).
+   - Ela pede que você adicione exatamente duas regras de allow restritas (`Bash(fabwright-state *)`, `Edit(/.fabwright/**)`, ADR-0010), e uma regra de ask, para o Claude Code perguntar antes de o `fabwright-state deliver --approve` fazer commit, push e abrir um pull request (ADR-0033).
    - Ela pode propor regras de deny para segredos e `git push`.
    - As regras de deny são a fronteira real: valem em todas as sessões e para todas as ferramentas.
 2. **Os hooks de guard do Fabwright** (apenas durante workflows ativos). Eles negam:

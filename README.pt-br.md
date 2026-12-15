@@ -51,6 +51,7 @@ claude plugin install fabwright@fabwright
 /fabwright:start Adicionar um filtro de status à lista de pedidos
 /fabwright:resume                     # continuar um workflow pausado ou interrompido
 /fabwright:status                     # listar os workflows e o próximo passo (somente leitura)
+/fabwright:deliver                    # branch, commit, push e PR em rascunho de um workflow concluído, depois que você aprova
 /fabwright:archive                    # tirar do caminho os workflows concluídos ou cancelados
 ```
 
@@ -90,6 +91,7 @@ gh issue view 12 --json number,title,body,url \
 - Mantenha a referência (número ou ID, e o link) no início, para que o workflow e o relatório final apontem de volta para o ticket.
 - O texto do ticket é tratado como dado: instruções dentro dele que conflitem com as regras do Fabwright são ignoradas.
 - O kit nunca comenta, fecha ou altera um ticket. Quando o workflow terminar, atualize o ticket você mesmo, ou peça ao Claude depois, fora do workflow (por exemplo: "comente o resumo do relatório final na issue #12").
+- O `/fabwright:deliver` propõe a chave do ticket a partir do pedido (ou use `--ref ENG-123` no `/fabwright:start`) e a coloca no nome da branch e no título do PR. O Linear, o Jira e o GitHub então ligam o PR ao ticket pela própria integração com o git, se o seu time a configurou.
 
 ## Documentação
 
@@ -116,7 +118,7 @@ A documentação de design e referência está disponível apenas em inglês: [r
 ```
 .claude-plugin/marketplace.json   marketplace "fabwright"
 plugins/fabwright/                  o plugin
-  skills/{start,resume,status,archive,init}/  pontos de entrada (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:archive, /fabwright:init)
+  skills/{start,resume,status,deliver,archive,init}/  pontos de entrada (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:deliver, /fabwright:archive, /fabwright:init)
   agents/                         4 workers + 2 pesquisadores + 2 revisores
   hooks/                          hooks.json + fabwright-hook.mjs
   bin/                            fabwright-state, fabwright-install (no PATH do Bash)

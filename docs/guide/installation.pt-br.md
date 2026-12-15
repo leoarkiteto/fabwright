@@ -52,7 +52,7 @@ Execute `/fabwright:init` dentro do Claude Code, no repositório alvo. Ele:
 |---|---|---|
 | `config` | `.fabwright/config.json`: versão do schema mais os comandos de validação que você confirmou | recomendado |
 | `gitignore-block` | bloco marcado no `.gitignore` ignorando `.fabwright/workflows/` | recomendado |
-| `settings-permissions` | adiciona `Bash(fabwright-state *)` e `Edit(/.fabwright/**)` a `.claude/settings.local.json` (ou `.claude/settings.json`) | recomendado |
+| `settings-permissions` | adiciona `Bash(fabwright-state *)` e `Edit(/.fabwright/**)` a `permissions.allow`, e `Bash(fabwright-state deliver *--approve*)` a `permissions.ask`, em `.claude/settings.local.json` (ou `.claude/settings.json`) | recomendado |
 | `settings-permissions` com regras de deny | adiciona `Read(./.env)`, `Read(./.env.*)`, `Read(./**/*.pem)`, `Read(./**/*.key)`, `Read(./**/secrets/**)` e `Bash(git push *)` a `permissions.deny`. Elas valem em **todas** as sessões | opcional |
 | `discovery-permissions` | adiciona `Read(~/.claude/skills/domain-modeling/**)` ao mesmo arquivo de configurações, para que o `/grill-with-docs` leia seus arquivos de formato (`GLOSSARY-FORMAT.md`, `ADR-FORMAT.md`) sem perguntar. Somente leitura; escrever `GLOSSARY.md` e `docs/adr/` ainda pede permissão. É ignorado quando a skill está no repositório (nenhuma regra necessária) ou não está em `~/.claude/skills/` | opcional; oferecido quando o `/grill-with-docs` está instalado no escopo do usuário |
 | `rules` | `.claude/rules/fabwright-workflow.md`: instruções permanentes curtas | opcional |
@@ -61,6 +61,8 @@ Execute `/fabwright:init` dentro do Claude Code, no repositório alvo. Ele:
 **Por que as regras de allow.** Uma skill pré-aprova suas ferramentas apenas no próprio turno, e essa aprovação termina quando os workers delegados retornam. Sem as duas regras, o Claude Code pergunta toda vez que o orquestrador registra um resultado (ADR-0010). As duas regras são restritas:
 - o `fabwright-state` só escreve estado validado em `.fabwright/`;
 - a regra de edição cobre apenas `.fabwright/`.
+
+**Por que a regra de ask.** O único comando do `fabwright-state` que vai além do seu checkout é o `deliver --approve`, que faz commit, push e abre um pull request. O Claude Code confere as regras de ask antes das de allow, então pergunta antes de esse comando rodar mesmo com `Bash(fabwright-state *)` liberado (ADR-0033).
 
 O que o `init` registra: `.fabwright/install.json`, um recibo com o hash de cada arquivo, bloco ou conjunto de entradas que ele possui.
 

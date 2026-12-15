@@ -21,7 +21,7 @@ The plugin works without `init`. It falls back to the defaults and creates `.fab
 | `gitignore-block` | `.gitignore` | marked block | proposed when `artifacts.commitWorkflows` is false |
 | `rules` | `.claude/rules/fabwright-workflow.md` | whole file | optional |
 | `claude-md-block` | `CLAUDE.md` | marked block | **off**; the rules file is preferred because it needs no edit to `CLAUDE.md` |
-| `settings-permissions` | `.claude/settings.json` (or `.local.json`, user's choice) | specific array entries: **allow** `Bash(fabwright-state *)` and `Edit(/.fabwright/**)` (needed for delegated workflows, ADR-0010), plus optional **deny** entries for protected paths and push/deploy | proposed (allow), optional (deny) |
+| `settings-permissions` | `.claude/settings.json` (or `.local.json`, user's choice) | specific array entries: **allow** `Bash(fabwright-state *)` and `Edit(/.fabwright/**)` (needed for delegated workflows, ADR-0010), **ask** `Bash(fabwright-state deliver *--approve*)` (ask is checked before allow, so running a delivery plan prompts, ADR-0033), plus optional **deny** entries for protected paths and push/deploy | proposed (allow), optional (deny) |
 | `discovery-permissions` | same settings file as `settings-permissions` | one **allow** entry, `Read(~/.claude/skills/domain-modeling/**)`, so `/grill-with-docs` reads `GLOSSARY-FORMAT.md` and `ADR-FORMAT.md` without a prompt. Only when that skill is in user scope; a project-scope skill needs no rule, and a plugin install is skipped with a note | optional |
 
 Marked blocks use comment delimiters:
@@ -29,7 +29,7 @@ Marked blocks use comment delimiters:
 - in Markdown, `<!-- fabwright:begin v1 -->` … `<!-- fabwright:end -->` (Claude Code strips HTML block comments before injection, so the markers cost no context);
 - in `.gitignore`, `# fabwright:begin v1` … `# fabwright:end`.
 
-JSON settings get no markers. The receipt records exactly which array entries were added (`permissions.allow` and/or `permissions.deny`).
+JSON settings get no markers. The receipt records exactly which array entries were added (`permissions.allow`, `permissions.ask` and/or `permissions.deny`).
 
 ## 3. Procedure (`/fabwright:init`)
 
@@ -89,7 +89,7 @@ The hooks recognise a repository that still has only `.factory/`. At session sta
 ## 5. Removal (`/fabwright:init --remove`)
 
 - Removes only receipt entries whose hash still matches.
-- Removes marked blocks and their markers, and `permissions.deny` entries listed in `addedEntries`.
+- Removes marked blocks and their markers, and the `permissions.allow`, `permissions.ask` and `permissions.deny` entries listed in `addedEntries`.
 - Leaves `.fabwright/workflows/` alone unless the user explicitly asks.
 - Modified entries are listed for manual handling.
 - Uninstalling the plugin itself is `claude plugin uninstall fabwright`.
