@@ -305,3 +305,14 @@ test("delivery helpers: remotes, branch names, PR body fallback, input checks", 
   assert.equal(twice.match(/## Delivery/g).length, 1);
   assert.match(twice, /Pushed to: `origin`[\s\S]*## Follow-up status\n- later/);
 });
+
+test("deliver repeats git's own error when it cannot read HEAD", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fabwright-deliver-nogit-"));
+  try {
+    const m = { id: "wf-20261215-x", status: "completed", tasks: [], artifacts: {} };
+    const config = { delivery: { remote: "origin", protectedBranches: [], pullRequest: "none", draft: true, branchName: { withRef: "{ref}-{slug}", withoutRef: "fabwright/{slug}" } }, security: { protectedPaths: [] } };
+    assert.throws(() => D.planDelivery({ root: dir, m, config }), /cannot read HEAD: .*not a git repository/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
