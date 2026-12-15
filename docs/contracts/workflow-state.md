@@ -92,6 +92,12 @@ any non-terminal status, or failed → cancelled   (user-approved only; final)
 
 `fabwright-state new` records `baseRef` (the commit) and `branch` (absent on a detached HEAD or outside git), and writes the request, verbatim, to `request.md` (`artifacts.request`). Worker and review briefs point to that file instead of repeating the request; hooks deny edits to it as they do for the manifest. It warns on stderr when tracked files outside `.fabwright/` already have uncommitted changes, because reviews read the diff against `baseRef`. `transition completed` prints a note when the checkout is on another branch by then. Neither blocks: Fabwright does not switch branches itself.
 
+It also records `preexisting`: the paths outside `.fabwright/` that already had uncommitted changes or were untracked (untracked folders as `dir/`, both paths of a rename). Delivery never stages them (ADR-0033). An empty list means a clean checkout; the field is absent outside git, in older manifests, and when there were more than 1000 such paths (`new` then warns that delivery will ask about every file outside the tasks' scopes).
+
+### Ticket reference
+
+`new --ref R` stores `ref`, a ticket reference in plain text (`SPK-994`, `#123`). `ref ID` prints it, `ref ID R` sets it and `ref ID --clear` removes it, in any status, completed included, because delivery may ask for it after completion. Delivery puts it in the branch name and the PR title, so trackers link the PR through their own git integration; Fabwright never calls a tracker (ADR-0033). Because it goes into a branch name and a command line, it is 1–64 characters of letters, digits and `. _ # / -`, starts with a letter, digit or `#`, and has no `..`, `//` or trailing `.` or `/`. `show` prints it.
+
 ### The final report must be current
 
 Recording the `finalReport` artifact also records `reportBasis`: each issue's status and the number of validation results and verifier runs at that moment. `transition completed` is refused when:

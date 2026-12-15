@@ -89,6 +89,18 @@
       "description": "Branch checked out when the workflow was created. Absent on a detached HEAD, outside git, and in older manifests.",
       "type": "string"
     },
+    "ref": {
+      "description": "Ticket reference in plain text (fabwright-state new --ref, or ref). Delivery puts it in the branch name and the PR title, so trackers link the PR through their own git integration (ADR-0033). Optional.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9#][A-Za-z0-9._#/-]{0,63}$"
+    },
+    "preexisting": {
+      "description": "Paths that already had uncommitted changes, or were untracked, when the workflow was created; untracked folders end with /. Delivery never stages them (ADR-0033). Absent outside git, when there were too many to record, and in older manifests.",
+      "type": "array",
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "followsUp": {
       "description": "Issues of earlier workflows that this workflow fixes (fabwright-state new --follows). On completion they are set to resolved in those workflows (ADR-0030).",
       "type": "array",

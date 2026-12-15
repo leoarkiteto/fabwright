@@ -686,3 +686,25 @@ test("after two verifier runs in a row that observed nothing, next says stop and
   assert.deepEqual(S.unobservingRuns(v), []);
   assert.equal(S.nextAction(v, withVerifier).action, "integrate");
 });
+
+test("ref: plain ticket references are accepted, anything unsafe for a branch or a command line is not (ADR-0033)", () => {
+  for (const ok of ["SPK-994", "#123", "PROJ-42", "team/ABC-1", "v1.2_fix"]) assert.equal(S.parseRef(` ${ok} `), ok);
+  for (const bad of ["", "-f", "--force", "a b", "SPK-1;rm", "a..b", "a//b", "x/", "x.", "$(id)", "a".repeat(65)]) {
+    assert.throws(() => S.parseRef(bad), S.StateError, bad);
+  }
+  const m = S.createWorkflow({ title: "t", request: "r", config, now: T0, ref: "SPK-994", preexisting: ["a.txt", "notes/", "a.txt"] });
+  assert.equal(m.ref, "SPK-994");
+  assert.deepEqual(m.preexisting, ["a.txt", "notes/"]);
+  assert.equal(wf().ref, undefined);
+  assert.equal(wf().preexisting, undefined, "absent unless recorded");
+  assert.throws(() => S.createWorkflow({ title: "t", request: "r", config, now: T0, ref: "--force" }), S.StateError);
+});
+
+test("setRef sets and clears the reference in any status, completed included", () => {
+  const done = { ...wf(), status: "completed" };
+  const m = S.setRef(done, "SPK-988", T0);
+  assert.equal(m.ref, "SPK-988");
+  assert.equal(S.setRef(m, null, T0).ref, undefined);
+  assert.throws(() => S.setRef(m, "a b"), S.StateError);
+  assert.equal(done.ref, undefined, "the input manifest is not changed");
+});

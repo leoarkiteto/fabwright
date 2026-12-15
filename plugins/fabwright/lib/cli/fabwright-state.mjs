@@ -25,9 +25,11 @@ Guides
                                          names print them in order; no NAME lists them
 
 Workflows
-  new --title T (--request TEXT | --request-file F) [--base-ref REF] [--follows WF:I1,I2]...
+  new --title T (--request TEXT | --request-file F) [--base-ref REF] [--follows WF:I1,I2]... [--ref R]
                                          --follows: the earlier workflow's issues this one fixes; they are
                                          resolved there when this one completes (ADR-0030)
+                                         --ref: ticket reference in plain text (SPK-994, #123), used by delivery
+  ref ID [R | --clear]                   show, set or clear the ticket reference (ADR-0033)
   list [--archived]                      all workflows with status (--archived: the archived ones)
   show [ID]                              summary + next action (default: most recent active)
   validate [ID]                          validate manifest(s) and config
@@ -201,14 +203,18 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         }));
         // Archived IDs count too, so a new workflow never takes an archived one's folder name.
         const existingIds = [...store.listWorkflowIds(root), ...store.listArchivedIds(root)];
-        const m = S.createWorkflow({ title, request, config, existingIds, baseRef, branch: gitBranch(root), followsUp });
+        if (flags.ref === true) throw new UsageError("--ref needs a ticket reference, for example SPK-994");
+        const status = gitStatus(root);
+        // Delivery leaves these out of its commit (ADR-0033). Too many to keep in a manifest every hook reads: none recorded.
+        const preexisting = status && status.all.length <= PREEXISTING_MAX ? status.all : undefined;
+        const m = S.createWorkflow({ title, request, config, existingIds, baseRef, branch: gitBranch(root), followsUp, ref: flags.ref, preexisting });
         // Link the origin issues first: every check runs before anything is written.
         const activeIds = store.activeWorkflows(root).map((w) => w.id);
         const origins = followsUp.map((f) => {
           const before = store.loadManifest(root, f.workflow);
           return { before, after: S.linkFollowUp(before, f.issues, m.id, { activeIds }) };
         });
-        const uncommitted = gitUncommitted(root);
+        const uncommitted = status?.tracked ?? [];
         const saved = [];
         try {
           for (const o of origins) {
@@ -227,8 +233,9 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           const shown = uncommitted.slice(0, 5).join(", ");
           stderr.write(`warning: ${uncommitted.length} tracked file(s) with uncommitted changes from before this workflow (${shown}${uncommitted.length > 5 ? ", …" : ""}); reviews read the diff against baseRef and will see them as part of it\n`);
         }
+        if (status && !preexisting) stderr.write(`warning: ${status.all.length} changed or untracked paths before this workflow, more than ${PREEXISTING_MAX}; none recorded, so delivery will ask about every file outside the tasks' scopes\n`);
         for (const f of followsUp) stderr.write(`follows up ${f.workflow} ${f.issues.join(", ")}\n`);
-        out(m.id, { id: m.id, dir: store.workflowDir(root, m.id), branch: m.branch ?? null, uncommitted, followsUp });
+        out(m.id, { id: m.id, dir: store.workflowDir(root, m.id), branch: m.branch ?? null, ref: m.ref ?? null, uncommitted, followsUp });
         return 0;
       }
       case "list": {
@@ -242,9 +249,10 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const m = load(id);
         const next = S.nextAction(m, config);
         const archived = store.isArchived(root, m.id);
+        const ref = m.ref ? `\nref: ${m.ref}` : "";
         const follows = (m.followsUp ?? []).map((f) => `\nfollows up: ${f.workflow} ${f.issues.join(", ")}`).join("");
         const taken = m.issues.filter((i) => i.followUp).map((i) => `\n${i.id} ${i.status} → ${i.status === "resolved" ? i.resolution : `being fixed in ${i.followUp}`}`).join("");
-        out(`${S.summary(m)}${archived ? " | archived" : ""}${follows}${taken}\nnext: ${next.action} — ${next.detail}`, { manifest: m, next, archived });
+        out(`${S.summary(m)}${archived ? " | archived" : ""}${ref}${follows}${taken}\nnext: ${next.action} — ${next.detail}`, { manifest: m, next, archived });
         return 0;
       }
       case "validate": {
@@ -726,6 +734,18 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         out(rows.map((r) => r.line).join("\n") || (flags.all ? "no issues" : "no unresolved issues"), rows.map(({ line, ...r }) => r));
         return 0;
       }
+      case "ref": {
+        const m0 = load(requireId());
+        const value = args[1];
+        if (value === undefined && !flags.clear) {
+          out(m0.ref ?? "no ref", { id: m0.id, ref: m0.ref ?? null });
+          return 0;
+        }
+        if (value !== undefined && flags.clear) throw new UsageError("usage: ref ID [R | --clear]");
+        const m = save(S.setRef(m0, flags.clear ? null : value));
+        out(m.ref ? `${m.id}: ref ${m.ref}` : `${m.id}: ref cleared`, { id: m.id, ref: m.ref ?? null });
+        return 0;
+      }
       case "follows": {
         const drop = flags.drop;
         if (!drop || drop === true) throw new UsageError("usage: follows ID --drop WF:I1,I2");
@@ -896,18 +916,40 @@ function gitBranch(root) {
   }
 }
 
+const PREEXISTING_MAX = 1000;
+
 /**
- * Tracked files with uncommitted changes, without Fabwright's own .fabwright/.
- * Untracked files are left out: most checkouts have some, and they are not in
- * the `git diff` that reviews read.
+ * Uncommitted paths, without Fabwright's own .fabwright/, or null outside git.
+ * `tracked`: tracked files with changes (renames give both paths); the warning
+ * in `new` names only these, because untracked files are not in the `git diff`
+ * that reviews read. `all` adds untracked paths, folders collapsed to `dir/`,
+ * for delivery (ADR-0033).
  */
-function gitUncommitted(root) {
+function gitStatus(root) {
+  let raw;
   try {
-    return execFileSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
-      .split("\n").filter(Boolean).map((l) => l.slice(3)).filter((p) => !/(^|\/)\.fabwright\//.test(p));
+    raw = execFileSync("git", ["status", "--porcelain=v1", "-z", "--untracked-files=normal"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
   } catch {
-    return [];
+    return null;
   }
+  const own = (p) => /(^|\/)\.fabwright(\/|$)/.test(p);
+  const tracked = [];
+  const untracked = [];
+  const entries = raw.split("\0");
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (e.length < 4) continue;
+    const code = e.slice(0, 2);
+    const path = e.slice(3);
+    if (code === "??") untracked.push(path);
+    else if (code !== "!!") {
+      tracked.push(path);
+      // -z: a rename or copy is followed by its original path as its own entry.
+      if (/[RC]/.test(code) && entries[i + 1]) tracked.push(entries[++i]);
+    }
+  }
+  const keep = (list) => list.filter((p) => !own(p));
+  return { tracked: keep(tracked), all: [...new Set([...keep(tracked), ...keep(untracked)])] };
 }
 
 /**

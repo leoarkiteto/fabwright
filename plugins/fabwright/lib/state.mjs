@@ -59,7 +59,7 @@ export function workflowId(title, now = nowIso(), existing = []) {
   for (let n = 2; ; n++) if (!existing.includes(`${base}-${n}`)) return `${base}-${n}`;
 }
 
-export function createWorkflow({ title, request, config, now = nowIso(), existingIds = [], baseRef, branch, followsUp }) {
+export function createWorkflow({ title, request, config, now = nowIso(), existingIds = [], baseRef, branch, followsUp, ref, preexisting }) {
   const m = {
     schemaVersion: 1,
     id: workflowId(title, now, existingIds),
@@ -89,6 +89,8 @@ export function createWorkflow({ title, request, config, now = nowIso(), existin
   if (baseRef) m.baseRef = baseRef;
   if (branch) m.branch = branch;
   if (followsUp?.length) m.followsUp = structuredClone(followsUp);
+  if (ref !== undefined) m.ref = parseRef(ref);
+  if (preexisting) m.preexisting = [...new Set(preexisting)];
   return assertValid(m);
 }
 
@@ -834,6 +836,29 @@ export function parseFollowRef(text) {
   const match = /^(wf-[0-9]{8}-[a-z0-9][a-z0-9-]{0,47}):(I[0-9]{1,3}(?:,I[0-9]{1,3})*)$/.exec(String(text).trim());
   if (!match) throw new StateError(`"${text}" is not <workflow>:<issues>, for example wf-20261214-login:I1,I3`);
   return { workflow: match[1], issues: [...new Set(match[2].split(","))] };
+}
+
+// A ticket reference is plain text (ADR-0033): delivery puts it in a branch
+// name, a commit subject and a command line, so only a safe set of characters
+// is accepted, and it cannot start like an option.
+export const REF_PATTERN = /^[A-Za-z0-9#][A-Za-z0-9._#/-]{0,63}$/;
+
+/** A ticket reference such as SPK-994, #123 or PROJ-42, trimmed and checked. */
+export function parseRef(text) {
+  const ref = String(text).trim();
+  if (!REF_PATTERN.test(ref) || ref.includes("..") || ref.includes("//") || /[./]$/.test(ref)) {
+    throw new StateError(`"${text}" is not a ticket reference: use letters, digits and . _ # / - (up to 64 characters), for example SPK-994 or #123`);
+  }
+  return ref;
+}
+
+/** Set or clear the ticket reference. Allowed in any status: delivery runs after completion. */
+export function setRef(m, ref, now = nowIso()) {
+  const next = clone(m);
+  if (ref === null) delete next.ref;
+  else next.ref = parseRef(ref);
+  next.updatedAt = now;
+  return assertValid(next);
 }
 
 /** Merge refs that name the same workflow. */
