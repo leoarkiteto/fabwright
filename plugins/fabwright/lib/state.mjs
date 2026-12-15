@@ -861,6 +861,25 @@ export function setRef(m, ref, now = nowIso()) {
   return assertValid(next);
 }
 
+/**
+ * Merge a delivery step into `delivery` (ADR-0033). Only a completed workflow
+ * is delivered. A key set to null or undefined is removed (a rerun clears the
+ * last error this way).
+ */
+export function recordDelivery(m, patch, now = nowIso()) {
+  if (m.status !== "completed") throw new StateError(`${m.id} is ${m.status}; only a completed workflow can be delivered`);
+  const next = clone(m);
+  const d = { ...(next.delivery ?? {}) };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null || v === undefined) delete d[k];
+    else d[k] = structuredClone(v);
+  }
+  d.at = now;
+  next.delivery = d;
+  next.updatedAt = now;
+  return assertValid(next);
+}
+
 /** Merge refs that name the same workflow. */
 export function mergeFollowRefs(refs) {
   const byWorkflow = new Map();

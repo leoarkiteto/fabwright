@@ -17,6 +17,8 @@ import { isProtected, guardCommand } from "../hooks.mjs";
 import * as V from "../validation-run.mjs";
 import { redCheck } from "../red-check.mjs";
 import { scopeWarnings } from "../glob.mjs";
+import { gitStatus } from "../git.mjs";
+import * as D from "../delivery.mjs";
 
 const USAGE = `fabwright-state <command> [args] [--root DIR] [--json]
 
@@ -30,6 +32,14 @@ Workflows
                                          resolved there when this one completes (ADR-0030)
                                          --ref: ticket reference in plain text (SPK-994, #123), used by delivery
   ref ID [R | --clear]                   show, set or clear the ticket reference (ADR-0033)
+
+Delivery (ADR-0033)
+  deliver ID [--file F] [--include P]... [--reset]
+                                         plan the branch, commit, push and pull request of a completed workflow;
+                                         prints the plan and its hash, changes nothing. F: {subject?, body?,
+                                         title?, prBody?}; --include adds an undeclared changed file. Both are
+                                         kept for later calls; --reset forgets them first
+  deliver ID --approve HASH              run the plan the user approved; refused if the plan changed since
   list [--archived]                      all workflows with status (--archived: the archived ones)
   show [ID]                              summary + next action (default: most recent active)
   validate [ID]                          validate manifest(s) and config
@@ -101,7 +111,7 @@ permission checker refuses JSON in heredocs). For JSON, write the file to
 class UsageError extends Error {}
 
 // Flags that may be given more than once; they always parse to an array.
-const REPEATABLE = new Set(["artifact", "follows"]);
+const REPEATABLE = new Set(["artifact", "follows", "include"]);
 
 function parseArgs(argv) {
   const positional = [];
@@ -746,6 +756,69 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         out(m.ref ? `${m.id}: ref ${m.ref}` : `${m.id}: ref cleared`, { id: m.id, ref: m.ref ?? null });
         return 0;
       }
+      case "deliver": {
+        const m0 = load(requireId());
+        const inputRel = `${D.deliveryDir(m0)}/input.json`;
+        const inputPath = join(root, inputRel);
+        if (flags.reset && existsSync(inputPath)) rmSync(inputPath);
+        let input = existsSync(inputPath) ? store.readJson(inputPath) : {};
+        const include = (flags.include ?? []).map((p) => {
+          if (p === true) throw new UsageError("--include needs a path");
+          return p;
+        });
+        if (flags.approve !== undefined && (flags.file || include.length || flags.reset)) throw new UsageError("--approve runs the plan as shown; change --file or --include in a planning call first");
+        if (flags.file || include.length) {
+          const next = { ...input, ...(flags.file ? readInput(flags.file) : {}) };
+          if (include.length) next.include = include;
+          const errors = D.inputErrors(next);
+          if (errors.length) throw new S.StateError("delivery input rejected", errors.map((message) => ({ path: "$", message })));
+          input = next;
+          store.writeJsonAtomic(inputPath, input);
+        }
+        const plan = D.planDelivery({ root, m: m0, config, input });
+        if (flags.approve === undefined) {
+          out(D.formatPlan(plan, m0), plan);
+          return plan.problems.length ? 1 : 0;
+        }
+        if (flags.approve === true) throw new UsageError("--approve needs the plan's hash");
+        if (plan.problems.length) {
+          out(D.formatPlan(plan, m0), plan);
+          return 1;
+        }
+        if (flags.approve !== plan.hash) {
+          stderr.write(`refused: the plan changed since it was approved (approved ${flags.approve}, now ${plan.hash}). Show the user the new plan below and ask again.\n`);
+          out(D.formatPlan(plan, m0), plan);
+          return 1;
+        }
+        if (!plan.steps.length) {
+          out(`${m0.id} is already delivered`, { delivery: m0.delivery ?? null });
+          return 0;
+        }
+        const write = (rel, text) => store.writeTextAtomic(join(root, rel), text);
+        let latest = m0;
+        const record = (patch) => (latest = save(S.recordDelivery(store.loadManifest(root, m0.id), patch)));
+        const finish = () => {
+          try {
+            const rel = latest.artifacts.finalReport;
+            write(rel, D.withDeliverySection(readFileSync(join(root, rel), "utf8"), latest.delivery));
+          } catch (e) {
+            stderr.write(`warning: could not add the Delivery section to the final report: ${e.message}\n`);
+          }
+        };
+        try {
+          D.executeDelivery({ root, m: m0, plan, record, write });
+        } catch (e) {
+          if (latest.delivery) finish();
+          throw e;
+        }
+        finish();
+        const d = latest.delivery;
+        const lines = [`${m0.id} delivered: branch ${d.branch}${d.commit ? `, commit ${d.commit.slice(0, 12)}` : ""}${d.pushed ? `, pushed to ${d.remote}` : ""}`];
+        if (d.pullRequest?.url) lines.push(`pull request: ${d.pullRequest.url}`);
+        else if (d.pullRequest?.provider === "none") lines.push(`no pull request opened; title: ${plan.pullRequest.title}`, `body: ${D.deliveryDir(m0)}/pr-body.md`);
+        out(lines.join("\n"), { delivery: d });
+        return 0;
+      }
       case "follows": {
         const drop = flags.drop;
         if (!drop || drop === true) throw new UsageError("usage: follows ID --drop WF:I1,I2");
@@ -819,7 +892,7 @@ function handleError(e, flags, stdout, stderr) {
     stderr.write(`usage error: ${e.message}\n\n${USAGE}\n`);
     return 2;
   }
-  if (e instanceof S.StateError || e instanceof ClassificationError) {
+  if (e instanceof S.StateError || e instanceof ClassificationError || e instanceof D.DeliveryError) {
     const detail = e.errors?.length ? `\n${formatErrors(e.errors)}` : "";
     if (flags.json) stdout.write(`${JSON.stringify({ error: e.message, errors: e.errors ?? [] }, null, 2)}\n`);
     else stderr.write(`rejected: ${e.message}${detail}\n`);
@@ -918,39 +991,6 @@ function gitBranch(root) {
 
 const PREEXISTING_MAX = 1000;
 
-/**
- * Uncommitted paths, without Fabwright's own .fabwright/, or null outside git.
- * `tracked`: tracked files with changes (renames give both paths); the warning
- * in `new` names only these, because untracked files are not in the `git diff`
- * that reviews read. `all` adds untracked paths, folders collapsed to `dir/`,
- * for delivery (ADR-0033).
- */
-function gitStatus(root) {
-  let raw;
-  try {
-    raw = execFileSync("git", ["status", "--porcelain=v1", "-z", "--untracked-files=normal"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
-  } catch {
-    return null;
-  }
-  const own = (p) => /(^|\/)\.fabwright(\/|$)/.test(p);
-  const tracked = [];
-  const untracked = [];
-  const entries = raw.split("\0");
-  for (let i = 0; i < entries.length; i++) {
-    const e = entries[i];
-    if (e.length < 4) continue;
-    const code = e.slice(0, 2);
-    const path = e.slice(3);
-    if (code === "??") untracked.push(path);
-    else if (code !== "!!") {
-      tracked.push(path);
-      // -z: a rename or copy is followed by its original path as its own entry.
-      if (/[RC]/.test(code) && entries[i + 1]) tracked.push(entries[++i]);
-    }
-  }
-  const keep = (list) => list.filter((p) => !own(p));
-  return { tracked: keep(tracked), all: [...new Set([...keep(tracked), ...keep(untracked)])] };
-}
 
 /**
  * After a workflow with followsUp completes or is cancelled, update the
