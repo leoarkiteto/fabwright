@@ -259,7 +259,7 @@ Uma tarefa que falhou é tentada de novo (no máximo 2 tentativas no total) ou r
 - as issues em aberto;
 - qualquer coisa que o orquestrador fez por conta própria.
 
-**O Fabwright não faz commit nem push.** Você revisa o diff e então:
+**O workflow em si não faz commit nem push.** Você revisa o diff. Depois, execute `/fabwright:deliver`, que mostra um plano com a branch, o commit, o push e o pull request em rascunho e o executa depois que você aprova, ou faça você mesmo:
 
 ```bash
 git checkout -b feature/sso-auth

@@ -19,7 +19,7 @@ The scores below are what the orchestrator should find. The real ones depend on 
 | | QUICK | STANDARD | FULL-SPEC |
 |---|---|---|---|
 | Example | Order date shown in UTC | Pagination for orders (API + mobile) | SSO authentication and authorization |
-| Commands you type | `/fabwright:start` and, at the end, your own git commit | `/fabwright:start`, answers to one question round, plan approval, git commit | `/fabwright:start`, `/grill-with-docs`, several `/fabwright:resume` (discovery, spec, plan), git commit |
+| Commands you type | `/fabwright:start` and, at the end, `/fabwright:deliver` or your own git commit | `/fabwright:start`, answers to one question round, plan approval, `/fabwright:deliver` or git commit | `/fabwright:start`, `/grill-with-docs`, several `/fabwright:resume` (discovery, spec, plan), `/fabwright:deliver` or git commit |
 | Pauses for you | none (unless confirmation is needed) | questions (if any), plan approval | discovery, spec approval, plan approval |
 | Plan / spec | none | `plan.md` with FR and AC | `discovery-summary.md`, `spec.md`, `plan.md` |
 | Who implements | the orchestrator itself | workers (in parallel when files do not overlap) | workers (in parallel when files do not overlap) |
@@ -57,7 +57,7 @@ You can interrupt or resume any mode at any time with `/fabwright:resume`.
 |---|---|---|
 | 1 | Start | `/fabwright:start <request>` |
 | 2 | Only if the kit asks you to confirm the mode (low confidence) | `/fabwright:resume yes` |
-| 3 | After the summary | `git diff`, then `git commit` yourself |
+| 3 | After the summary | `git diff`, then `/fabwright:deliver` (branch, commit, push and draft PR, after you approve) or `git commit` yourself |
 
 That is the whole interaction. If the fix turns out bigger than expected (for example, the API also sends dates in the wrong format), the orchestrator tells you and escalates to STANDARD, keeping the workflow.
 
@@ -109,7 +109,7 @@ That is the whole interaction. If the fix turns out bigger than expected (for ex
 | 2 | The workflow pauses with numbered questions | `/fabwright:resume 1 yes, 2 no` (or `/fabwright:resume use the recommendations`) |
 | 3 | The workflow pauses with the plan and the tasks | `/fabwright:resume approved`, or `/fabwright:resume change: …` |
 | 4 | Only if the review loop escalates (3 rounds without approval) | `/fabwright:resume accept the risk: …`, or guidance, or `stop` |
-| 5 | After the final report | review `git diff`, then commit / PR yourself |
+| 5 | After the final report | review `git diff`, then `/fabwright:deliver`, or commit and open the PR yourself |
 
 ---
 
@@ -147,7 +147,7 @@ That is the whole interaction. If the fix turns out bigger than expected (for ex
 | 5 | The workflow pauses with the spec summary (scope, FR, AC) | `/fabwright:resume yes, approved`, or `/fabwright:resume change FR-4: …` |
 | 6 | The workflow pauses with the reviewed plan and tasks | `/fabwright:resume approved`, or `/fabwright:resume change: …` |
 | 7 | Only on escalation (review rounds exhausted, a task failed twice, an unmet AC) | `/fabwright:resume <decision or guidance>` |
-| 8 | After the final report | review `git diff`, then commit / PR yourself |
+| 8 | After the final report | review `git diff`, then `/fabwright:deliver`, or commit and open the PR yourself |
 
 If `/grill-with-docs` is not installed, step 3 changes. The kit offers three options:
 - install it, then resume;

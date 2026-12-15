@@ -6,11 +6,12 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+## [0.13.0-beta] - 2026-12-15
+
 ### Added
 
 - `/fabwright:deliver [id]` turns a completed workflow into a branch, one commit, a push and a draft pull request, after you approve its plan. It commits only the files the workflow's tasks changed, leaving out files that already had changes before the workflow, undeclared changes (unless you add them) and protected paths. It creates a branch when you are on the default branch or a protected one, never pushes with force, and opens the PR with `gh` or `glab` when the remote is on GitHub or GitLab and the CLI is signed in. Otherwise it saves the PR title and body for you to paste. The PR description comes from the final report, which gets a Delivery section with the branch, commit and link. If a step fails, running it again finishes only what is left. Settings: `delivery` in `.fabwright/config.json`. CLI: `fabwright-state deliver` ([ADR-0033](docs/adr/0033-deliver-a-completed-workflow-as-a-branch-and-pull-request.md)).
 - A ticket reference: `/fabwright:start --ref SPK-994 …`, or the key `/fabwright:deliver` proposes from the request. It goes into the branch name and the PR title, so Linear, Jira and GitHub link the PR through their own git integration. Fabwright calls no tracker. CLI: `fabwright-state new --ref`, `fabwright-state ref`.
-
 - `/fabwright:init --verifier` sets up the browser verifier in one approved step. It proposes `verification.baseUrl` from your dev server's port, sets `verification.secretNames`, creates `.fabwright/playwright-mcp/secrets/verifier.env` with placeholders, and registers the Playwright MCP server with the right arguments, keeping the ones you already had. You fill in the test account and restart Claude Code. `/fabwright:init` offers it when it finds the server. CLI: `fabwright-install verifier`, with `--check` to see which piece is missing and `--no-server` to run the `claude mcp` commands yourself ([ADR-0031](docs/adr/0031-set-up-the-verifier-in-one-approved-step.md)).
 - Workers follow your repository's own skills. When `.claude/skills/` holds skills for the code a task touches (for example how components, stories or tests are written), the orchestrator lists their `SKILL.md` paths in the worker brief without reading them itself, the worker reads and follows them, and the review brief lists them so reviewers check the change against them. Workers still cannot invoke skills; a step they cannot carry out is reported as a limitation. When the orchestrator writes the code itself, as in QUICK, it reads the skills that apply ([ADR-0032](docs/adr/0032-workers-read-project-skills-from-the-brief.md)).
 
@@ -208,7 +209,8 @@ First tagged release: the QUICK, STANDARD and FULL-SPEC workflows, delegated wor
 - A workflow can be cancelled, with your approval.
 - Review findings that do not block completion are recorded as open issues.
 
-[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.12.0-beta...HEAD
+[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.13.0-beta...HEAD
+[0.13.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.12.0-beta...v0.13.0-beta
 [0.12.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.11.1-beta...v0.12.0-beta
 [0.11.1-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.11.0-beta...v0.11.1-beta
 [0.11.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.10.0-beta...v0.11.0-beta

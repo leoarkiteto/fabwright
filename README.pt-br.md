@@ -31,11 +31,11 @@ O Fabwright usa dois termos da manufatura enxuta. O **takt** é o ritmo que um p
 
 <p align="center">
   <a href="docs/diagrams/system-overview.html">
-    <img src="assets/diagrams/system-overview.png" alt="Visão geral do Fabwright: o classificador escolhe QUICK, STANDARD ou FULL-SPEC; o orquestrador distribui tarefas para subagentes workers; revisores independentes conferem o trabalho antes da integração, da validação e do relatório final" width="900" />
+    <img src="assets/diagrams/system-overview.png" alt="Visão geral do Fabwright: o classificador escolhe QUICK, STANDARD ou FULL-SPEC; o orquestrador distribui tarefas para subagentes workers; revisores independentes conferem o trabalho antes da integração, da validação e do relatório final; a entrega como pull request em rascunho é opcional" width="900" />
   </a>
 </p>
 
-O estado do workflow, a configuração e os hooks do Claude Code apoiam toda a execução. Abra a [versão interativa](docs/diagrams/system-overview.html) deste diagrama (em inglês), ou veja cada modo passo a passo nos [diagramas de workflow](docs/guide/workflows.pt-br.md).
+O estado do workflow, a configuração e os hooks do Claude Code apoiam toda a execução. Quando um workflow termina, o `/fabwright:deliver` pode transformá-lo em um pull request em rascunho, depois que você aprova o plano. Abra a [versão interativa](docs/diagrams/system-overview.html) deste diagrama (em inglês), ou veja cada modo passo a passo nos [diagramas de workflow](docs/guide/workflows.pt-br.md).
 
 ## Início rápido
 
@@ -107,7 +107,7 @@ gh issue view 12 --json number,title,body,url \
 | [Solução de problemas](docs/guide/troubleshooting.pt-br.md) | pedidos de permissão, comandos negados, estado inválido, provedores |
 | [Testes](docs/guide/testing.pt-br.md) | testes unitários e evals comportamentais |
 
-**Versão: 0.12.0-beta.** O `/fabwright:archive` tira do caminho os workflows concluídos, um follow-up iniciado com `--follows` marca como resolvidas as issues que corrige no workflow que as deixou, e o verifier pode fazer login com nomes de segredos que o servidor Playwright MCP preenche ([changelog](CHANGELOG.md)). 0.11.1-beta: Uma review que encontra um critério sem teste agora precisa classificá-lo como `medium` ou mais e devolvê-lo à sua tarefa, e o plano manda ao verifier todo critério de página que nenhum teste cobre ([changelog](CHANGELOG.md)). 0.11.0-beta: correções vindas da replay de dois tickets reais: `fabwright-state run-validation` roda os comandos de validação numa chamada e não repete verificações que já passaram no mesmo código, o `red-check` prova que um teste de regressão falha sem o fix, o verifier roda antes do build e confere suas pré-condições, hooks mantêm credenciais longe do verifier, e o relatório final não pode mais afirmar uma conclusão que o workflow não alcançou ([changelog](CHANGELOG.md)). **Mudança de comportamento:** enquanto um workflow roda, o modelo não pode editar o `.fabwright/config.json`.
+**Versão: 0.13.0-beta.** O `/fabwright:deliver` transforma um workflow concluído em uma branch, um commit, um push e um pull request em rascunho depois que você aprova o plano, o `/fabwright:init --verifier` configura o verifier do navegador em um único passo aprovado, e quem escreve o código segue as skills do seu repositório em `.claude/skills/` ([changelog](CHANGELOG.md)). 0.12.0-beta: O `/fabwright:archive` tira do caminho os workflows concluídos, um follow-up iniciado com `--follows` marca como resolvidas as issues que corrige no workflow que as deixou, e o verifier pode fazer login com nomes de segredos que o servidor Playwright MCP preenche ([changelog](CHANGELOG.md)). 0.11.1-beta: Uma review que encontra um critério sem teste agora precisa classificá-lo como `medium` ou mais e devolvê-lo à sua tarefa, e o plano manda ao verifier todo critério de página que nenhum teste cobre ([changelog](CHANGELOG.md)). 0.11.0-beta: correções vindas da replay de dois tickets reais: `fabwright-state run-validation` roda os comandos de validação numa chamada e não repete verificações que já passaram no mesmo código, o `red-check` prova que um teste de regressão falha sem o fix, o verifier roda antes do build e confere suas pré-condições, hooks mantêm credenciais longe do verifier, e o relatório final não pode mais afirmar uma conclusão que o workflow não alcançou ([changelog](CHANGELOG.md)). **Mudança de comportamento:** enquanto um workflow roda, o modelo não pode editar o `.fabwright/config.json`.
 
 [Changelog](CHANGELOG.md) · [Relatar uma vulnerabilidade](SECURITY.md) (em inglês)
 
@@ -119,7 +119,7 @@ A documentação de design e referência está disponível apenas em inglês: [r
 .claude-plugin/marketplace.json   marketplace "fabwright"
 plugins/fabwright/                  o plugin
   skills/{start,resume,status,deliver,archive,init}/  pontos de entrada (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:deliver, /fabwright:archive, /fabwright:init)
-  agents/                         4 workers + 2 pesquisadores + 2 revisores
+  agents/                         4 workers + 2 pesquisadores + 2 revisores + o verifier
   hooks/                          hooks.json + fabwright-hook.mjs
   bin/                            fabwright-state, fabwright-install (no PATH do Bash)
   lib/                            núcleo determinístico (máquina de estados, DAG, classificador, instalador, guards)

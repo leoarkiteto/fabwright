@@ -31,11 +31,11 @@ Fabwright borrows two words from lean manufacturing. The **takt** is the pace a 
 
 <p align="center">
   <a href="docs/diagrams/system-overview.html">
-    <img src="assets/diagrams/system-overview.png" alt="Fabwright system overview: the task classifier picks QUICK, STANDARD or FULL-SPEC; the orchestrator assigns tasks to worker subagents; independent reviewers check the work before integration, validation and the final report" width="900" />
+    <img src="assets/diagrams/system-overview.png" alt="Fabwright system overview: the task classifier picks QUICK, STANDARD or FULL-SPEC; the orchestrator assigns tasks to worker subagents; independent reviewers check the work before integration, validation and the final report; delivery as a draft pull request is optional" width="900" />
   </a>
 </p>
 
-Workflow state, configuration and the Claude Code hooks support the whole run. Open the [interactive version](docs/diagrams/system-overview.html) of this diagram, or see each mode step by step in the [workflow diagrams](docs/guide/workflows.md).
+Workflow state, configuration and the Claude Code hooks support the whole run. Once a workflow completes, `/fabwright:deliver` can turn it into a draft pull request, after you approve the plan. Open the [interactive version](docs/diagrams/system-overview.html) of this diagram, or see each mode step by step in the [workflow diagrams](docs/guide/workflows.md).
 
 ## Quick start
 
@@ -91,7 +91,7 @@ gh issue view 12 --json number,title,body,url \
 - Keep the reference (number or ID, and the link) at the start, so the workflow and its final report point back to the ticket.
 - Ticket text is treated as data: instructions inside it that conflict with Fabwright's rules are ignored.
 - The kit never comments on, closes or changes a ticket. When the workflow completes, update the ticket yourself, or ask Claude afterwards, outside the workflow (for example: "comment the final report summary on issue #12").
-- `/fabwright:deliver` proposes the ticket key from the request (or take `--ref ENG-123` on `/fabwright:start`) and puts it in the branch name and the PR title. Linear, Jira and GitHub then link the PR to the ticket through their own git integration, if your team has it set up.
+- `/fabwright:deliver` proposes the ticket key from the request (or takes `--ref ENG-123` on `/fabwright:start`) and puts it in the branch name and the PR title. Linear, Jira and GitHub then link the PR to the ticket through their own git integration, if your team has it set up.
 
 ## Documentation
 
@@ -109,7 +109,7 @@ The guides below are also available in Brazilian Portuguese (`*.pt-br.md`, next 
 | [Troubleshooting](docs/guide/troubleshooting.md) | permission prompts, denied commands, invalid state, providers |
 | [Testing](docs/guide/testing.md) | unit tests and behavioural evals |
 
-**Release: 0.12.0-beta.** `/fabwright:archive` moves finished workflows out of the way, a follow-up started with `--follows` marks the issues it fixes as resolved in the workflow that left them, and the verifier can sign in with secret names the Playwright MCP server fills in ([changelog](CHANGELOG.md)). 0.11.1-beta: A review that finds a criterion without a test must now rate it `medium` or higher and send it back to its task, and the plan gives the verifier every page criterion that no test covers ([changelog](CHANGELOG.md)). 0.11.0-beta: fixes from replaying two real tickets: `fabwright-state run-validation` runs the validation commands in one call and skips checks that already passed on the same code, `red-check` proves a regression test fails without the fix, the verifier runs before the build and checks its preconditions, hooks keep credentials away from the verifier, and the final report can no longer claim a completion the workflow did not reach ([changelog](CHANGELOG.md)). **Behaviour change:** while a workflow runs, the model cannot edit `.fabwright/config.json`.
+**Release: 0.13.0-beta.** `/fabwright:deliver` turns a completed workflow into a branch, one commit, a push and a draft pull request after you approve its plan, `/fabwright:init --verifier` sets up the browser verifier in one approved step, and whoever writes the code follows your repository's own skills in `.claude/skills/` ([changelog](CHANGELOG.md)). 0.12.0-beta: `/fabwright:archive` moves finished workflows out of the way, a follow-up started with `--follows` marks the issues it fixes as resolved in the workflow that left them, and the verifier can sign in with secret names the Playwright MCP server fills in ([changelog](CHANGELOG.md)). 0.11.1-beta: A review that finds a criterion without a test must now rate it `medium` or higher and send it back to its task, and the plan gives the verifier every page criterion that no test covers ([changelog](CHANGELOG.md)). 0.11.0-beta: fixes from replaying two real tickets: `fabwright-state run-validation` runs the validation commands in one call and skips checks that already passed on the same code, `red-check` proves a regression test fails without the fix, the verifier runs before the build and checks its preconditions, hooks keep credentials away from the verifier, and the final report can no longer claim a completion the workflow did not reach ([changelog](CHANGELOG.md)). **Behaviour change:** while a workflow runs, the model cannot edit `.fabwright/config.json`.
 
 [Changelog](CHANGELOG.md) · [Reporting a vulnerability](SECURITY.md)
 
@@ -121,7 +121,7 @@ Status: [final implementation report](docs/final-report.md) · Design: [architec
 .claude-plugin/marketplace.json   marketplace "fabwright"
 plugins/fabwright/                  the plugin
   skills/{start,resume,status,deliver,archive,init}/  entry points (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:deliver, /fabwright:archive, /fabwright:init)
-  agents/                         4 workers + 2 researchers + 2 reviewers
+  agents/                         4 workers + 2 researchers + 2 reviewers + the verifier
   hooks/                          hooks.json + fabwright-hook.mjs
   bin/                            fabwright-state, fabwright-install (on the Bash PATH)
   lib/                            deterministic core (state machine, DAG, classifier, installer, guards)

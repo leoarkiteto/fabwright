@@ -6220,7 +6220,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / PLACA 04">
-      <svg viewBox="0 0 1085 1092" data-reader-fit="width-first" data-layout-contract="readable-v2" role="img" lang="pt-BR" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="">
+      <svg viewBox="0 0 1085 1326" data-reader-fit="width-first" data-layout-contract="readable-v2" role="img" lang="pt-BR" aria-labelledby="archify-diagram-title archify-diagram-description" data-animation="trace" data-preset="classic" data-quality-profile="showcase" data-node-ui="">
         <title id="archify-diagram-title">Modo STANDARD</title>
         <desc id="archify-diagram-description">Um diagrama de fluxo de trabalho gerado pelo Archify.</desc>
         <!-- Definitions -->
@@ -6280,6 +6280,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-3" x="40" y="754" width="1029" height="214" rx="10" class="c-lane" stroke-width="1"/>
         <text x="54" y="776" class="t-muted" font-size="10" font-weight="600">04 / Integração</text>
 
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-4" x="40" y="988" width="1029" height="214" rx="10" class="c-lane" stroke-width="1"/>
+        <text x="54" y="1010" class="t-muted" font-size="10" font-weight="600">05 / Entrega (opcional)</text>
+
         <!-- Phase headers -->
 
 
@@ -6294,20 +6297,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path data-edge-from="decision" data-edge-to="escalation" data-edge-label="limite de rodadas ou BLOCKED" data-edge-key="4" data-edge-id="decision-to-escalation" data-composition-routing="workflow-v2-auto" data-edge-role="error" data-composition-points="788,616;788,510;968.4,510;968.4,434" d="M 788 616 L 788 518 Q 788 510 796 510 L 960.4 510 Q 968.4 510 968.4 502 L 968.4 434" class="a-security" data-animate="edge" style="--step:4" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="decision" data-edge-to="executing" data-edge-label="NEEDS_CHANGES, restam rodadas" data-edge-key="5" data-edge-id="decision-to-executing" data-composition-routing="workflow-v2-auto" data-edge-role="return" data-composition-points="754,616;754,600;94,600;94,616" d="M 754 616 L 754 608 Q 754 600 746 600 L 102 600 Q 94 600 94 608 L 94 616" class="a-security" data-animate="edge" style="--step:5" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="decision" data-edge-to="record_findings" data-edge-label="APPROVED" data-edge-key="6" data-edge-id="decision-to-record_findings" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="824,642;880.4,642" d="M 824 642 L 880.4 642" class="a-emphasis" data-animate="edge" style="--step:6" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="executing" data-edge-to="workers" data-edge-key="7" data-edge-id="executing-to-workers" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="140,642;172,642" d="M 140 642 L 172 642" class="a-default" data-animate="edge" style="--step:7" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="final_check" data-edge-to="completed" data-edge-key="8" data-edge-id="final_check-to-completed" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="876,876;922.4,876" d="M 876 876 L 922.4 876" class="a-default" data-animate="edge" style="--step:8" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="integrating" data-edge-to="final_check" data-edge-key="9" data-edge-id="integrating-to-final_check" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="642,876;680,876" d="M 642 876 L 680 876" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="open_questions" data-edge-to="plan_md" data-edge-label="não" data-edge-key="10" data-edge-id="open_questions-to-plan_md" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="664,174;702,174" d="M 664 174 L 702 174" class="a-emphasis" data-animate="edge" style="--step:10" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="open_questions" data-edge-to="questions" data-edge-label="sim" data-edge-key="11" data-edge-id="open_questions-to-questions" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="596,200;596,382" d="M 596 200 L 596 382" class="a-default" data-animate="edge" style="--step:11" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="plan_md" data-edge-to="approve_plan" data-edge-key="12" data-edge-id="plan_md-to-approve_plan" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="802,200;802,264;850,264;850,408;834,408" d="M 802 200 L 802 256 Q 802 264 810 264 L 842 264 Q 850 264 850 272 L 850 400 Q 850 408 842 408 L 834 408" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="planning" data-edge-to="open_questions" data-edge-key="13" data-edge-id="planning-to-open_questions" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="308,174;528,174" d="M 308 174 L 528 174" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="planning" data-edge-to="ref_workers" data-edge-label="se preciso" data-edge-key="14" data-edge-id="planning-to-ref" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="262,148;262,112;336,112" d="M 262 148 L 262 120 Q 262 112 270 112 L 336 112" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
-        <path data-edge-from="questions" data-edge-to="plan_md" data-edge-key="15" data-edge-id="questions-to-plan_md" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="620,382;620,264;742,264;742,200" d="M 620 382 L 620 272 Q 620 264 628 264 L 734 264 Q 742 264 742 256 L 742 200" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="record_findings" data-edge-to="integrating" data-edge-key="16" data-edge-id="record_findings-to-integrating" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="968.4,668;968.4,744;596,744;596,850" d="M 968.4 668 L 968.4 736 Q 968.4 744 960.4 744 L 604 744 Q 596 744 596 752 L 596 850" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="ref_workers" data-edge-to="open_questions" data-edge-label="notas" data-edge-key="17" data-edge-id="ref-to-open_questions" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="524,112;596,112;596,148" d="M 524 112 L 588 112 Q 596 112 596 120 L 596 148" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
-        <path data-edge-from="reviewers" data-edge-to="decision" data-edge-key="18" data-edge-id="reviewers-to-decision" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="684,642;732,642" d="M 684 642 L 732 642" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="reviewing" data-edge-to="reviewers" data-edge-key="19" data-edge-id="reviewing-to-reviewers" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="476,642;508,642" d="M 476 642 L 508 642" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="workers" data-edge-to="reviewing" data-edge-key="20" data-edge-id="workers-to-reviewing" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="352,642;384,642" d="M 352 642 L 384 642" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="deliver_approve" data-edge-to="deliver_run" data-edge-label="aprovada" data-edge-key="7" data-edge-id="e-approve-run" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="846,1110;908.4,1110" d="M 846 1110 L 908.4 1110" class="a-emphasis" data-animate="edge" style="--step:7" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="completed" data-edge-to="deliver_cmd" data-edge-key="8" data-edge-id="e-completed-deliver" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="968.4,902;968.4,978;596,978;596,1084" d="M 968.4 902 L 968.4 970 Q 968.4 978 960.4 978 L 604 978 Q 596 978 596 986 L 596 1084" class="a-dashed" data-animate="edge" style="--step:8" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="deliver_cmd" data-edge-to="deliver_approve" data-edge-key="9" data-edge-id="e-deliver-approve" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="656,1110;710,1110" d="M 656 1110 L 710 1110" class="a-default" data-animate="edge" style="--step:9" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="executing" data-edge-to="workers" data-edge-key="10" data-edge-id="executing-to-workers" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="140,642;172,642" d="M 140 642 L 172 642" class="a-default" data-animate="edge" style="--step:10" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="final_check" data-edge-to="completed" data-edge-key="11" data-edge-id="final_check-to-completed" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="878,876;922.4,876" d="M 878 876 L 922.4 876" class="a-default" data-animate="edge" style="--step:11" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="integrating" data-edge-to="final_check" data-edge-key="12" data-edge-id="integrating-to-final_check" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="642,876;678,876" d="M 642 876 L 678 876" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="open_questions" data-edge-to="plan_md" data-edge-label="não" data-edge-key="13" data-edge-id="open_questions-to-plan_md" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="664,174;702,174" d="M 664 174 L 702 174" class="a-emphasis" data-animate="edge" style="--step:12" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="open_questions" data-edge-to="questions" data-edge-label="sim" data-edge-key="14" data-edge-id="open_questions-to-questions" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="596,200;596,382" d="M 596 200 L 596 382" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="plan_md" data-edge-to="approve_plan" data-edge-key="15" data-edge-id="plan_md-to-approve_plan" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="802,200;802,264;850,264;850,408;834,408" d="M 802 200 L 802 256 Q 802 264 810 264 L 842 264 Q 850 264 850 272 L 850 400 Q 850 408 842 408 L 834 408" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="planning" data-edge-to="open_questions" data-edge-key="16" data-edge-id="planning-to-open_questions" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="308,174;528,174" d="M 308 174 L 528 174" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="planning" data-edge-to="ref_workers" data-edge-label="se preciso" data-edge-key="17" data-edge-id="planning-to-ref" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="262,148;262,112;336,112" d="M 262 148 L 262 120 Q 262 112 270 112 L 336 112" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="questions" data-edge-to="plan_md" data-edge-key="18" data-edge-id="questions-to-plan_md" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="620,382;620,264;742,264;742,200" d="M 620 382 L 620 272 Q 620 264 628 264 L 734 264 Q 742 264 742 256 L 742 200" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="record_findings" data-edge-to="integrating" data-edge-key="19" data-edge-id="record_findings-to-integrating" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="968.4,668;968.4,744;596,744;596,850" d="M 968.4 668 L 968.4 736 Q 968.4 744 960.4 744 L 604 744 Q 596 744 596 752 L 596 850" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="ref_workers" data-edge-to="open_questions" data-edge-label="notas" data-edge-key="20" data-edge-id="ref-to-open_questions" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="524,112;596,112;596,148" d="M 524 112 L 588 112 Q 596 112 596 120 L 596 148" class="a-dashed" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="reviewers" data-edge-to="decision" data-edge-key="21" data-edge-id="reviewers-to-decision" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="684,642;732,642" d="M 684 642 L 732 642" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="reviewing" data-edge-to="reviewers" data-edge-key="22" data-edge-id="reviewing-to-reviewers" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="476,642;508,642" d="M 476 642 L 508 642" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="workers" data-edge-to="reviewing" data-edge-key="23" data-edge-id="workers-to-reviewing" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="352,642;384,642" d="M 352 642 L 384 642" class="a-default" data-animate="edge" style="--step:12" stroke-width="1.4" marker-end="url(#arrowhead)"/>
 
         <!-- Nodes -->
         <g id="node-classifying" data-node-id="classifying" data-node-label="classifying" tabindex="0" role="button" aria-label="Focar classifying, Planejamento" aria-pressed="false" data-node-kind="messagebus" data-node-context="Planejamento">
@@ -6489,15 +6495,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text data-node-label="" x="596" y="882.2" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">integrating</text>
         </g>
 
-        <g id="node-final_check" data-node-id="final_check" data-node-label="Validação final" tabindex="0" role="button" aria-label="Focar Validação final, conferir cada AC, relatório + follow-up, Integração" aria-pressed="false" data-node-kind="backend" data-node-sublabel="conferir cada AC, relatório + follow-up" data-node-context="Integração">
-          <title>Validação final · conferir cada AC, relatório + follow-up · Integração</title>
-          <rect x="680" y="850" width="196" height="52" rx="8" class="c-mask"/>
-          <rect x="680" y="850" width="196" height="52" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(686 856) scale(0.6875)">
+        <g id="node-final_check" data-node-id="final_check" data-node-label="Validação final" tabindex="0" role="button" aria-label="Focar Validação final, cada AC, verifier se previsto, relatório, Integração" aria-pressed="false" data-node-kind="backend" data-node-sublabel="cada AC, verifier se previsto, relatório" data-node-context="Integração">
+          <title>Validação final · cada AC, verifier se previsto, relatório · Integração</title>
+          <rect x="678" y="850" width="200" height="52" rx="8" class="c-mask"/>
+          <rect x="678" y="850" width="200" height="52" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(684 856) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="778" y="871" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Validação final</text>
-          <text data-detail="context" x="778" y="888" class="t-muted" font-size="8" text-anchor="middle">conferir cada AC, relatório + follow-up</text>
+          <text data-detail="context" x="778" y="888" class="t-muted" font-size="8" text-anchor="middle">cada AC, verifier se previsto, relatório</text>
         </g>
 
         <g id="node-completed" data-node-id="completed" data-node-label="completed" tabindex="0" role="button" aria-label="Focar completed, Integração" aria-pressed="false" data-node-kind="messagebus" data-node-context="Integração">
@@ -6511,6 +6517,40 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
           </g>
           <text data-node-label="" x="971.1" y="871" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">completed</text>
+        </g>
+
+        <g id="node-deliver_cmd" data-node-id="deliver_cmd" data-node-label="/fabwright:deliver" tabindex="0" role="button" aria-label="Focar /fabwright:deliver, você inicia · só planeja, Entrega (opcional)" aria-pressed="false" data-node-kind="backend" data-node-sublabel="você inicia · só planeja" data-node-context="Entrega (opcional)">
+          <title>/fabwright:deliver · você inicia · só planeja · Entrega (opcional)</title>
+          <rect x="536" y="1084" width="120" height="52" rx="8" class="c-mask"/>
+          <rect x="536" y="1084" width="120" height="52" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(542 1090) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="596" y="1115.4" class="t-primary" font-size="10.3" font-weight="600" text-anchor="middle">/fabwright:deliver</text>
+          <text data-detail="context" x="596" y="1129.8" class="t-muted" font-size="7.7" text-anchor="middle">você inicia · só planeja</text>
+        </g>
+
+        <g id="node-deliver_approve" data-node-id="deliver_approve" data-node-label="⏸ Aprovar a entrega" tabindex="0" role="button" aria-label="Focar ⏸ Aprovar a entrega, branch, arquivos, mensagem, PR, Entrega (opcional)" aria-pressed="false" data-node-kind="external" data-node-sublabel="branch, arquivos, mensagem, PR" data-node-context="Entrega (opcional)">
+          <title>⏸ Aprovar a entrega · branch, arquivos, mensagem, PR · Entrega (opcional)</title>
+          <rect x="710" y="1084" width="136" height="52" rx="8" class="c-mask"/>
+          <rect x="710" y="1084" width="136" height="52" rx="8" class="c-external" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(716 1090) scale(0.6875)">
+            <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
+            <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="778" y="1116.2" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">⏸ Aprovar a entrega</text>
+          <text data-detail="context" x="778" y="1130.1" class="t-muted" font-size="7.1" text-anchor="middle">branch, arquivos, mensagem, PR</text>
+        </g>
+
+        <g id="node-deliver_run" data-node-id="deliver_run" data-node-label="Commit, push e PR" tabindex="0" role="button" aria-label="Focar Commit, push e PR, PR em rascunho · sem force, Entrega (opcional)" aria-pressed="false" data-node-kind="backend" data-node-sublabel="PR em rascunho · sem force" data-node-context="Entrega (opcional)">
+          <title>Commit, push e PR · PR em rascunho · sem force · Entrega (opcional)</title>
+          <rect x="908.4" y="1084" width="120" height="52" rx="8" class="c-mask"/>
+          <rect x="908.4" y="1084" width="120" height="52" rx="8" class="c-backend" data-animate="node" style="--step:12" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(914.4 1090) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="968.4" y="1116.1" class="t-primary" font-size="10.9" font-weight="600" text-anchor="middle">Commit, push e PR</text>
+          <text data-detail="context" x="968.4" y="1129.9" class="t-muted" font-size="7.1" text-anchor="middle">PR em rascunho · sem force</text>
         </g>
 
         <!-- Edge labels -->
@@ -6539,26 +6579,32 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="828" y="622" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="852.2" y="632" class="t-edge-emphasis" font-size="8" text-anchor="middle">APPROVED</text>
         </g>
+        <g data-detail="context" data-edge-from="deliver_approve" data-edge-to="deliver_run" data-edge-label="aprovada" data-edge-key="7" data-edge-id="e-approve-run">
+          <rect x="853" y="1090" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="877.2" y="1100" class="t-edge-emphasis" font-size="8" text-anchor="middle">aprovada</text>
+        </g>
 
 
 
-        <g data-detail="context" data-edge-from="open_questions" data-edge-to="plan_md" data-edge-label="não" data-edge-key="10" data-edge-id="open_questions-to-plan_md">
+
+
+        <g data-detail="context" data-edge-from="open_questions" data-edge-to="plan_md" data-edge-label="não" data-edge-key="13" data-edge-id="open_questions-to-plan_md">
           <rect x="668" y="154" width="30" height="14" rx="3" class="c-mask"/>
           <text x="683" y="164" class="t-edge-emphasis" font-size="8" text-anchor="middle">não</text>
         </g>
-        <g data-detail="context" data-edge-from="open_questions" data-edge-to="questions" data-edge-label="sim" data-edge-key="11" data-edge-id="open_questions-to-questions">
+        <g data-detail="context" data-edge-from="open_questions" data-edge-to="questions" data-edge-label="sim" data-edge-key="14" data-edge-id="open_questions-to-questions">
           <rect x="581" y="281" width="30" height="14" rx="3" class="c-mask"/>
           <text x="596" y="291" class="t-muted" font-size="8" text-anchor="middle">sim</text>
         </g>
 
 
-        <g data-detail="context" data-edge-from="planning" data-edge-to="ref_workers" data-edge-label="se preciso" data-edge-key="14" data-edge-id="planning-to-ref">
+        <g data-detail="context" data-edge-from="planning" data-edge-to="ref_workers" data-edge-label="se preciso" data-edge-key="17" data-edge-id="planning-to-ref">
           <rect x="270" y="92" width="58" height="14" rx="3" class="c-mask"/>
           <text x="299" y="102" class="t-edge-dashed" font-size="8" text-anchor="middle">se preciso</text>
         </g>
 
 
-        <g data-detail="context" data-edge-from="ref_workers" data-edge-to="open_questions" data-edge-label="notas" data-edge-key="17" data-edge-id="ref-to-open_questions">
+        <g data-detail="context" data-edge-from="ref_workers" data-edge-to="open_questions" data-edge-label="notas" data-edge-key="20" data-edge-id="ref-to-open_questions">
           <rect x="543" y="92" width="34" height="14" rx="3" class="c-mask"/>
           <text x="560" y="102" class="t-edge-dashed" font-size="8" text-anchor="middle">notas</text>
         </g>
@@ -6568,26 +6614,26 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         <!-- Legend -->
         <g data-legend="" data-legend-bridge="">
-          <text x="20" y="992" class="t-primary" font-size="12" font-weight="650">Legenda</text>
-          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="UI do usuário" data-legend-x="20" data-legend-baseline="1012" data-legend-width="104">
-            <rect x="20" y="1004" width="14" height="9" rx="2" class="c-frontend" stroke-width="1"/>
-            <text x="42" y="1012" class="t-muted" font-size="7.5" font-weight="500">UI do usuário</text>
+          <text x="20" y="1226" class="t-primary" font-size="12" font-weight="650">Legenda</text>
+          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="Worker somente leitura" data-legend-x="20" data-legend-baseline="1246" data-legend-width="146">
+            <rect x="20" y="1238" width="14" height="9" rx="2" class="c-frontend" stroke-width="1"/>
+            <text x="42" y="1246" class="t-muted" font-size="7.5" font-weight="500">Worker somente leitura</text>
           </g>
-          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Ação" data-legend-x="131" data-legend-baseline="1012" data-legend-width="62">
-            <rect x="131" y="1004" width="14" height="9" rx="2" class="c-backend" stroke-width="1"/>
-            <text x="153" y="1012" class="t-muted" font-size="7.5" font-weight="500">Ação</text>
+          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Ação" data-legend-x="173" data-legend-baseline="1246" data-legend-width="62">
+            <rect x="173" y="1238" width="14" height="9" rx="2" class="c-backend" stroke-width="1"/>
+            <text x="195" y="1246" class="t-muted" font-size="7.5" font-weight="500">Ação</text>
           </g>
-          <g data-legend-semantic-kind="messagebus" data-legend-kind="messagebus" data-legend-label="Status do workflow" data-legend-x="200" data-legend-baseline="1012" data-legend-width="127">
-            <rect x="200" y="1004" width="14" height="9" rx="2" class="c-messagebus" stroke-width="1"/>
-            <text x="222" y="1012" class="t-muted" font-size="7.5" font-weight="500">Status do workflow</text>
+          <g data-legend-semantic-kind="messagebus" data-legend-kind="messagebus" data-legend-label="Status do workflow" data-legend-x="242" data-legend-baseline="1246" data-legend-width="127">
+            <rect x="242" y="1238" width="14" height="9" rx="2" class="c-messagebus" stroke-width="1"/>
+            <text x="264" y="1246" class="t-muted" font-size="7.5" font-weight="500">Status do workflow</text>
           </g>
-          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="Decisão" data-legend-x="334" data-legend-baseline="1012" data-legend-width="76">
-            <rect x="334" y="1004" width="14" height="9" rx="2" class="c-cloud" stroke-width="1"/>
-            <text x="356" y="1012" class="t-muted" font-size="7.5" font-weight="500">Decisão</text>
+          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="Decisão" data-legend-x="376" data-legend-baseline="1246" data-legend-width="76">
+            <rect x="376" y="1238" width="14" height="9" rx="2" class="c-cloud" stroke-width="1"/>
+            <text x="398" y="1246" class="t-muted" font-size="7.5" font-weight="500">Decisão</text>
           </g>
-          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="⏸ Pausa para você" data-legend-x="417" data-legend-baseline="1012" data-legend-width="123">
-            <rect x="417" y="1004" width="14" height="9" rx="2" class="c-external" stroke-width="1"/>
-            <text x="439" y="1012" class="t-muted" font-size="7.5" font-weight="500">⏸ Pausa para você</text>
+          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="⏸ Pausa para você" data-legend-x="459" data-legend-baseline="1246" data-legend-width="123">
+            <rect x="459" y="1238" width="14" height="9" rx="2" class="c-external" stroke-width="1"/>
+            <text x="481" y="1246" class="t-muted" font-size="7.5" font-weight="500">⏸ Pausa para você</text>
           </g>
         </g>
       </svg>
@@ -6808,6 +6854,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>Um critério de aceite não atendido bloqueia a conclusão, a menos que você o aceite.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>Skills do repositório</h3>
+        </div>
+        <ul>
+          <li>O brief lista as skills de .claude/skills/ que se aplicam, pelo caminho; o worker as lê antes de escrever código.</li>
+          <li>Em uma tarefa que o próprio orquestrador implementa, é ele quem as lê.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>Depois da conclusão</h3>
+        </div>
+        <ul>
+          <li>O workflow em si nunca faz commit nem push; completed é seu último status.</li>
+          <li>A entrega faz commit só dos arquivos que as tarefas mudaram. Sem gh ou glab, ela para depois do push e salva o texto do PR.</li>
         </ul>
       </div>
 

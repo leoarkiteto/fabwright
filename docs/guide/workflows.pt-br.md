@@ -2,7 +2,7 @@
 
 # Diagramas de workflow
 
-Estes diagramas seguem os procedimentos de runtime em `plugins/fabwright/core/workflows/` (`quick.md`, `standard.md`, `full-spec.md`, `execution.md`, `review.md`). Se um diagrama e um procedimento discordarem, o procedimento está certo.
+Estes diagramas seguem os procedimentos de runtime em `plugins/fabwright/core/workflows/` (`quick.md`, `standard.md`, `full-spec.md`, `execution.md`, `review.md`) e a skill `/fabwright:deliver`. Se um diagrama e um procedimento discordarem, o procedimento está certo.
 
 **Legenda**
 - Caixas arredondadas são **status** do workflow, como armazenados no manifest.
@@ -38,7 +38,7 @@ Mudanças pequenas e isoladas. Não há documento de plano nem delegação: o pr
 
 ```mermaid
 flowchart TD
-    S(["classifying"]) --> A["Análise focada:<br/>código alvo, chamadores, testes"]
+    S(["classifying"]) --> A["Análise focada:<br/>código alvo, chamadores, testes,<br/>skills do projeto que se aplicam"]
     A --> B{"Ainda é QUICK?"}
     B -- não --> ESC["Reclassificar, ou escalar<br/>para STANDARD (avisar o usuário)"]
     B -- sim --> RQ{"Depende de uma API externa,<br/>ou cita um design?"}
@@ -54,13 +54,17 @@ flowchart TD
     R -- sim --> RV(["reviewing:<br/>code-reviewer independente"])
     R -- não --> IN(["integrating"])
     RV --> IN
-    IN --> FIN["Validação final,<br/>relatório final curto"]
+    IN --> FIN["Validação final, verifier se previsto,<br/>relatório final curto"]
     FIN --> C(["completed"])
+    C -. "opcional" .-> DP["/fabwright:deliver:<br/>planeja, não muda nada"]
+    DP --> DA[/"⏸ Aprovar o plano de entrega"/]
+    DA -- aprovado --> DR["Branch, um commit,<br/>push, pull request em rascunho"]
 ```
 
 [Versão interativa](../diagrams/quick-mode.pt-br.html)
 
 - Um escalonamento depois que a execução começou passa por `replanning → planning` com `--mode standard`.
+- O orquestrador lê as skills do próprio repositório em `.claude/skills/` que se aplicam antes de definir o escopo, porque nenhum worker as lê por ele ([uso](usage.pt-br.md#as-convenções-e-skills-do-seu-repositório)).
 - Como o orquestrador implementa, uma revisão, quando obrigatória, precisa ir para o `fabwright:code-reviewer`. O orquestrador nunca revisa o próprio trabalho.
 
 ## 3. STANDARD
@@ -80,7 +84,7 @@ flowchart TD
     PL --> U2[/"⏸ Aprovar o plano"/]
     U2 -- "mudanças pedidas" --> PL
     U2 -- aprovado --> E(["executing"])
-    E --> W["Workers executam as tarefas prontas<br/>(em paralelo quando os escopos não se sobrepõem)"]
+    E --> W["Workers leem as skills do projeto citadas<br/>no brief e executam as tarefas prontas<br/>(em paralelo quando os escopos não se sobrepõem)"]
     W --> RV(["reviewing"])
     RV --> CR["code-reviewer (sempre)<br/>+ architecture-reviewer (em caso de risco)"]
     CR --> D{"Decisão"}
@@ -89,8 +93,11 @@ flowchart TD
     D -- "limite de rodadas atingido,<br/>ou BLOCKED" --> U3[/"⏸ Escalonamento: aceitar o risco,<br/>replanejar ou parar"/]
     D -- "APPROVED<br/>(com ou sem avisos)" --> FU["Registrar achados não obrigatórios<br/>como issues em aberto"]
     FU --> IN(["integrating"])
-    IN --> AC["Validação final, conferir cada AC,<br/>relatório final com pedido de follow-up"]
+    IN --> AC["Validação final, verifier se previsto,<br/>conferir cada AC,<br/>relatório final com pedido de follow-up"]
     AC --> C(["completed"])
+    C -. "opcional" .-> DP["/fabwright:deliver:<br/>planeja, não muda nada"]
+    DP --> DA[/"⏸ Aprovar o plano de entrega"/]
+    DA -- aprovado --> DR["Branch, um commit,<br/>push, pull request em rascunho"]
 ```
 
 [Versão interativa](../diagrams/standard-mode.pt-br.html)
@@ -133,8 +140,11 @@ flowchart TD
     PR -- aprovado --> U2[/"⏸ Aprovar o plano"/]
     U2 --> EX(["executing ⇄ reviewing<br/>como no STANDARD, com revisão de<br/>código e de arquitetura sempre"])
     EX --> IN(["integrating"])
-    IN --> V["Percorrer cada FR, NFR, AC e SC<br/>com evidências, relatório final"]
+    IN --> V["Verifier se previsto, percorrer cada FR,<br/>NFR, AC e SC com evidências, relatório final"]
     V --> C(["completed"])
+    C -. "opcional" .-> DP["/fabwright:deliver:<br/>planeja, não muda nada"]
+    DP --> DA[/"⏸ Aprovar o plano de entrega"/]
+    DA -- aprovado --> DR["Branch, um commit,<br/>push, pull request em rascunho"]
 ```
 
 [Versão interativa](../diagrams/full-spec-mode.pt-br.html)
@@ -147,7 +157,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     N["fabwright-state next"] --> A{"Próxima ação"}
-    A -- run_tasks --> B["Preparar o brief de cada tarefa pronta<br/>(citando as notas de pesquisa e design que ela usa)<br/>e despachá-la para seu worker"]
+    A -- run_tasks --> B["Preparar o brief de cada tarefa pronta<br/>(citando as notas de pesquisa e design que ela usa,<br/>listando as skills do projeto que se aplicam)<br/>e despachá-la para seu worker"]
     B --> R["Coletar o relatório JSON,<br/>conferir contra o git status"]
     R --> N
     A -- retry_tasks --> RT["Tarefa volta para pending,<br/>o brief carrega a falha"]
@@ -157,7 +167,7 @@ flowchart TD
     RPL --> N
     A -- review --> RV(["reviewing"])
     RV --> SNAP["Snapshot do git status"]
-    SNAP --> RVS["Revisores em paralelo,<br/>independentes de quem implementou,<br/>com os caminhos das notas"]
+    SNAP --> RVS["Revisores em paralelo,<br/>independentes de quem implementou,<br/>com as mesmas notas e skills"]
     RVS --> CHK{"Árvore inalterada?"}
     CHK -- não --> DISC["Descartar essa revisão<br/>e registrar uma issue"]
     CHK -- sim --> SUB["fabwright-state review<br/>imprime a decisão"]
@@ -213,5 +223,6 @@ stateDiagram-v2
 - Um workflow FULL-SPEC não chega a `planning` nem a `executing` antes do discovery e da especificação, mesmo quando escala a partir de outro modo.
 - `failed` significa que o trabalho não pôde ser feito. Ele pode ser retomado para `replanning` com a sua aprovação.
 - `cancelled` significa que você abandonou o workflow. Exige `--user-approved` e é final.
+- O `/fabwright:deliver` roda depois de `completed` e não acrescenta um status. Ele registra os passos no manifest, então uma entrega interrompida pode continuar: veja [entrega](usage.pt-br.md#entregando-branch-commit-e-pull-request).
 - `completed` é final. Follow-ups iniciam um novo workflow: veja [uso](usage.pt-br.md#após-a-conclusão-follow-ups).
 - Tabela completa de transições: [contrato de workflow-state](../contracts/workflow-state.md) (em inglês).
