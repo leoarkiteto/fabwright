@@ -30,6 +30,7 @@ For each task ID:
    - the dependency results, taken from their reports in `.fabwright/workflows/<id>/reports/`;
    - the research notes the task relies on (`manifest.artifacts.research`), by path, with the answers it needs quoted;
    - the design notes and images the task relies on (`manifest.artifacts.design`), by path, with the parts it needs quoted;
+   - the repository's own skills that apply to the task (`.claude/skills/<name>/SKILL.md`), by path: the ones its `CLAUDE.md` or rules name for the paths or the kind of work the task touches, or whose `description` matches the task. Workers cannot invoke skills; they read these files and follow them as conventions;
    - for a rework attempt, the review findings for this task;
    - for a task with `reopenedBy`, see "Reopened dependants" below.
 
