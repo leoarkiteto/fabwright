@@ -50,6 +50,18 @@ JSON settings get no markers. The receipt records exactly which array entries we
    - Probe hooks with a synthetic payload: they must be silent outside a workflow.
 7. **Report.** List what was written, what was skipped and why, and how to undo it. Write or refresh `.fabwright/install.json`.
 
+### Verifier setup (`/fabwright:init --verifier`, ADR-0031)
+
+`fabwright-install verifier` follows the same procedure with its own plan and hash, and needs an existing config. It is not a component and is not recorded in the receipt.
+
+| Piece | What it does | Refuses or skips |
+|---|---|---|
+| `.fabwright/config.json` | Sets `verification.baseUrl` and `verification.secretNames`; other keys are kept. The file then counts as edited by the user (section 4) | Refuses if the result is invalid, for example a URL outside `allowedOrigins` |
+| `.fabwright/playwright-mcp/secrets/verifier.env` | Creates it (mode 0600) with each name set to `REPLACE_ME`, or appends the missing names | Refuses if git does not ignore it or `security.protectedPaths` does not cover it. Never prints a value |
+| Playwright MCP server | Runs `claude mcp add -s local`, after `claude mcp remove -s local` when a local registration needs new arguments. Restores the old one on failure | Skips a registration with environment variables or that is not a local command, and everything with `--no-server`; prints what to run |
+
+`fabwright-install verifier --check` reads the three pieces and exits 1 if they do not agree. `--remove` leaves the secrets file and the server registration in place.
+
 ## 4. Update
 
 Re-running `init` after a plugin update compares the receipt against the files on disk:
@@ -88,7 +100,7 @@ The installer never:
 
 - overwrites or reformats a file it does not own;
 - deletes user content;
-- edits `~/.claude/` (user scope);
-- installs third-party skills or plugins on its own (it prints the command instead);
+- edits `~/.claude/` or `~/.claude.json` itself. It reads the latter to find the Playwright MCP server;
+- installs third-party skills or plugins on its own (it prints the command instead). The one command it runs is `claude mcp` for the Playwright MCP server, from an approved verifier plan;
 - runs `specify init`;
 - adds any `permissions.allow` entry other than the two Fabwright rules from ADR-0010. Those two are shown verbatim and approved individually.

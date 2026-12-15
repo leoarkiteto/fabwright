@@ -6,6 +6,10 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Added
+
+- `/fabwright:init --verifier` sets up the browser verifier in one approved step. It proposes `verification.baseUrl` from your dev server's port, sets `verification.secretNames`, creates `.fabwright/playwright-mcp/secrets/verifier.env` with placeholders, and registers the Playwright MCP server with the right arguments, keeping the ones you already had. You fill in the test account and restart Claude Code. `/fabwright:init` offers it when it finds the server. CLI: `fabwright-install verifier`, with `--check` to see which piece is missing and `--no-server` to run the `claude mcp` commands yourself ([ADR-0031](docs/adr/0031-set-up-the-verifier-in-one-approved-step.md)).
+
 ## [0.12.0-beta] - 2026-12-14
 
 ### Added

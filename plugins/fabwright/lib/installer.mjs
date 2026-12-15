@@ -37,16 +37,16 @@ export function kitVersion() {
   return JSON.parse(readFileSync(join(PLUGIN_ROOT, ".claude-plugin", "plugin.json"), "utf8")).version;
 }
 
-function read(root, rel) {
+export function read(root, rel) {
   const p = join(root, rel);
   return existsSync(p) ? readFileSync(p, "utf8") : null;
 }
 
-function writeAtomic(root, rel, content) {
+export function writeAtomic(root, rel, content, mode) {
   const p = join(root, rel);
   mkdirSync(dirname(p), { recursive: true });
   const tmp = `${p}.fabwright-${process.pid}.tmp`;
-  writeFileSync(tmp, content);
+  writeFileSync(tmp, content, mode ? { mode } : {});
   renameSync(tmp, p);
 }
 
@@ -132,7 +132,7 @@ function parseJsonFile(root, rel) {
   return parseJsonText(read(root, rel));
 }
 
-function parseJsonText(text) {
+export function parseJsonText(text) {
   if (text === null) return { exists: false };
   try {
     const value = JSON.parse(text);
@@ -254,7 +254,7 @@ function withoutBlock(text, begin, end) {
 
 const settingsPath = (target) => (target === "shared" ? ".claude/settings.json" : ".claude/settings.local.json");
 
-function indentOf(text) {
+export function indentOf(text) {
   const m = text?.match(/\n([ \t]+)"/);
   return m ? m[1] : 2;
 }

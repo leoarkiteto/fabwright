@@ -73,6 +73,8 @@ fabwright-install apply --plan-hash <hash> --components config,gitignore-block,s
 fabwright-install status
 ```
 
+**Verificações no navegador.** Se o seu repositório é um app web, o `/fabwright:init --verifier` configura o verifier: a URL do app, um arquivo para uma conta de teste e o servidor Playwright MCP, em um único plano aprovado. O `init` oferece isso quando encontra o servidor ([Configuração](configuration.pt-br.md#configurando-tudo-de-uma-vez)).
+
 (O `fabwright-install` está no `PATH` dentro do Claude Code. Em um terminal, use `<diretório do plugin>/bin/fabwright-install`.)
 
 ## 3. Adoção pelo time

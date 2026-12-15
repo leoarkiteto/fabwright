@@ -11,7 +11,7 @@ claude plugin marketplace add leoarkiteto/fabwright
 claude plugin install fabwright@fabwright
 ```
 
-- `/fabwright:init`: optional per-repository setup (config, `.gitignore`, permissions, rules). It writes only what you approve, and `--remove` undoes it.
+- `/fabwright:init`: optional per-repository setup (config, `.gitignore`, permissions, rules). It writes only what you approve, and `--remove` undoes it. `--verifier` sets up browser checks.
 - `/fabwright:start <request>`: classify the request and run the matching workflow (`--mode` to force one, `--follows <workflow>:I1,I2` to fix an earlier workflow's issues).
 - `/fabwright:resume [workflow-id] [answer]`: continue a paused or interrupted workflow.
 - `/fabwright:status [workflow-id]`: list the workflows and the next step of each active one, and the unresolved issues of every workflow. Read-only.

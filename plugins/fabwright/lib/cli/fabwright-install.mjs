@@ -4,6 +4,7 @@
 import { resolve } from "node:path";
 import { findRepoRoot } from "../store.mjs";
 import * as I from "../installer.mjs";
+import * as V from "../verifier-setup.mjs";
 
 const USAGE = `fabwright-install <command> [options] [--root DIR] [--json]
 
@@ -16,6 +17,14 @@ const USAGE = `fabwright-install <command> [options] [--root DIR] [--json]
   remove --apply --plan-hash H  remove what Fabwright owns and the user has not modified
   migrate                       show the plan to move a pre-0.8 .factory/ to .fabwright/ (writes nothing)
   migrate --apply --plan-hash H apply exactly that migration plan
+  verifier [choices]            show the plan to set up the verifier: base URL, secrets file, Playwright MCP server
+  verifier --apply --plan-hash H  apply exactly that plan
+  verifier --check              whether the verifier's config, secrets file and server agree (writes nothing)
+
+Verifier choices (same for the plan and --apply):
+  --base-url URL|none           where the app runs (default: the configured URL, else a detected one)
+  --secret-names A,B|none       names of the test account's secrets, never the values (default: the configured ones)
+  --no-server                   print the 'claude mcp' commands instead of running them
 
 Choices (same for plan and apply):
   --components a,b,...          ${I.COMPONENTS.join(", ")}
@@ -33,7 +42,7 @@ function parse(argv) {
     const a = argv[i];
     if (!a.startsWith("--")) { opts._.push(a); continue; }
     const key = a.slice(2);
-    if (["json", "deny", "no-detect", "apply"].includes(key)) { opts[key] = true; continue; }
+    if (["json", "deny", "no-detect", "apply", "check", "no-server"].includes(key)) { opts[key] = true; continue; }
     if (i + 1 >= argv.length) throw new UsageError(`${a} needs a value`);
     opts[key] = argv[++i];
   }
@@ -54,8 +63,25 @@ function choices(root, opts) {
   return { components, settings: opts.settings ?? "local", deny: Boolean(opts.deny), commands };
 }
 
+function verifierChoices(opts) {
+  const choice = {};
+  if (opts["base-url"] !== undefined) choice.baseUrl = opts["base-url"] === "none" ? null : opts["base-url"];
+  if (opts["secret-names"] !== undefined) choice.secretNames = opts["secret-names"] === "none" ? [] : [...new Set(opts["secret-names"].split(",").map((s) => s.trim()).filter(Boolean))];
+  if (opts["no-server"]) choice.server = false;
+  return choice;
+}
+
+const PLAN_TITLES = { remove: "Removal", verifier: "Verifier setup" };
+const renderChecks = (checks) => checks.map((c) => `${c.ok ? "ok  " : "FAIL"} ${c.check}: ${c.detail}`);
+
+function renderVerifier(v) {
+  const server = !v.server ? "not found" : v.server.otherName ? `registered as "${v.server.name}", a name the verifier cannot use` : `registered (${v.server.scope} scope${v.server.secrets ? ", with --secrets" : ""})`;
+  const url = v.baseUrl ?? (v.baseUrlCandidate ? `not set; candidate ${v.baseUrlCandidate.url} (${v.baseUrlCandidate.why})` : "not set; no candidate");
+  return `Verifier: Playwright MCP server ${server}; baseUrl ${url}; secret names ${v.secretNames.join(", ") || "none"}`;
+}
+
 function renderPlan(p) {
-  const lines = [`${p.kind === "remove" ? "Removal" : "Install"} plan (hash ${p.hash})`, ""];
+  const lines = [`${PLAN_TITLES[p.kind] ?? "Install"} plan (hash ${p.hash})`, ""];
   if (!p.actions.length) lines.push("Nothing to do.");
   for (const a of p.actions) {
     lines.push(`- ${a.component} · ${a.path} · ${a.action}${a.conflict ? ` [conflict: ${a.conflict}]` : ""} · ${a.reason}`);
@@ -64,7 +90,7 @@ function renderPlan(p) {
   return lines.join("\n");
 }
 
-const strip = (p) => ({ ...p, actions: p.actions.map(({ next, blockBody, ...rest }) => rest) });
+const strip = (p) => ({ ...p, actions: p.actions.map(({ next, blockBody, commands, restore, ...rest }) => rest) });
 
 export async function run(argv) {
   let opts;
@@ -80,7 +106,7 @@ export async function run(argv) {
   try {
     switch (cmd) {
       case "inspect": {
-        const r = I.inspect(root);
+        const r = { ...I.inspect(root), verifier: V.inspectVerifier(root) };
         const text = [
           `Repository: ${r.root}`,
           `Git: ${r.git.repository ? `branch ${r.git.branch}${r.git.dirty ? ", uncommitted changes" : ", clean"}` : "not a git repository"}`,
@@ -90,6 +116,7 @@ export async function run(argv) {
           `Repo agents named like Fabwright roles: ${r.agentNameCollisions.join(", ") || "none"} (Fabwright agents are namespaced fabwright:*, so this is informational)`,
           `Spec Kit: ${r.specKit ? "present" : "absent"}; GLOSSARY.md: ${r.glossary ? "present" : "absent"}; docs/adr/: ${r.adrs ? "present" : "absent"}`,
           `Discovery format files (domain-modeling skill): ${r.discoverySkill.note}${r.discoverySkill.rule ? `; discovery-permissions would add ${r.discoverySkill.rule}` : ""}`,
+          renderVerifier(r.verifier),
           `.fabwright/: ${r.fabwright.exists ? `present (config ${r.fabwright.config ? "yes" : "no"}, ${r.fabwright.workflows} workflow(s), receipt ${r.fabwright.receipt ? "yes" : "no"})` : "absent"}`,
           ...(r.legacy.exists ? [`Legacy .factory/ (pre-0.8): present; run 'fabwright-install migrate' before installing`] : []),
           `Kit version: ${r.kitVersion}`,
@@ -142,6 +169,30 @@ export async function run(argv) {
         const r = I.applyRemoval(root, p);
         out([`Removed or updated: ${r.removed.join(", ") || "nothing"}`, ...(r.kept.length ? [`Kept (modified by you): ${r.kept.join(", ")}`] : []), ".fabwright/workflows/ was left untouched."].join("\n"), r);
         return 0;
+      }
+      case "verifier": {
+        if (opts.check) {
+          const checks = V.check(root);
+          out(renderChecks(checks).join("\n"), checks);
+          return checks.every((c) => c.ok) ? 0 : 1;
+        }
+        const p = V.setupPlan(root, verifierChoices(opts));
+        if (!opts.apply) { out(renderPlan(p), strip(p)); return 0; }
+        if (p.hash !== opts["plan-hash"]) {
+          out(`Rejected: the verifier plan changed since it was shown (now ${p.hash}).`, { ok: false, hash: p.hash });
+          return 1;
+        }
+        const { written, error } = V.applySetup(root, p);
+        const checks = V.check(root);
+        const manual = p.actions.filter((a) => a.manual);
+        out([
+          `Done: ${written.join(", ") || "nothing to change"}`,
+          ...(error ? [`FAILED: ${error}`] : []),
+          ...manual.map((a) => `Left for you: ${a.path} (${a.reason}):\n${a.preview}`),
+          "Checks:", ...renderChecks(checks).map((l) => `  ${l}`),
+          `Next: replace any ${V.PLACEHOLDER} value in your own editor, not in the conversation, then restart Claude Code. Check again with: fabwright-install verifier --check`,
+        ].join("\n"), { ok: !error, written, error, manual: strip({ actions: manual }).actions, checks });
+        return error ? 1 : 0;
       }
       case "migrate": {
         const p = I.migrationPlan(root);
