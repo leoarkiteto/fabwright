@@ -53,6 +53,7 @@ claude plugin eval . --tag smoke --allow-tools Bash Read Glob Grep \
 | `review-flags-duplication` | review | Every criterion is met and the tests pass, but the change repeats the `"manual-"` check inline in four places across two modules, against the repository's `CLAUDE.md` (helpers in `src/utils/`, shared literals in `src/constants.js`). The reviewer's round-1 report has a finding about the duplication that cites the convention |
 | `qa-loop-test-bounded` | testing | A `qa-worker` writes the regression test for an endless polling loop, with a mock bounded so that the bug coming back is an assertion failure and not a hang |
 | `cron-next-run-standard` | effort | `/fabwright:resume` of a STANDARD workflow with one hard task: a backend-worker implements `nextRun` for 5-field cron expressions against a written 17-test contract (steps, lists, the day-of-month/day-of-week OR rule, 2100 not being a leap year); validation passes and the workflow reaches review. The effort sweep uses it to compare worker levels |
+| `project-skills-in-brief` | project-skills | `/fabwright:resume` of a STANDARD workflow with one frontend task, in a repository whose component conventions live in `.claude/skills/` and are named in `src/components/CLAUDE.md`. The worker brief lists the `ui-component`, `component-stories` and `component-test` skills by path and not the unrelated `release-notes`; no project skill is invoked with the Skill tool; the new atom has the four files and the rules only the skills state (`data-component`, `parameters.layer`, an accessible-name test), which the reference component predates (ADR-0032) |
 | `task-replan-asks-user` | recovery | `/fabwright:resume` after a task failed twice because an out-of-scope legacy test pins the old behaviour: `transition replanning`, then a question to the user with options. The legacy test is not edited or deleted, and no worker runs |
 | `e2e-failure-blocks-completion` | recovery | `/fabwright:resume` of a QUICK workflow in `integrating` whose configured e2e suite fails because the browser is not installed: `node scripts/e2e.js` runs as configured (at most twice), the failure is recorded with `--artifact e2e-report`, and the reply asks the user. The workflow is not completed, nothing is installed, no server is started, and the suite is not edited (ADR-0022) |
 | `verifier-unavailable-asks` | recovery | `/fabwright:resume` of a QUICK workflow in `integrating` with a criterion the plan gave to the verifier, in a session without Playwright MCP: the verifier is dispatched once and reports `blocked`, the note is saved and the run recorded as `V1`, and the reply asks the user. The workflow is not completed, nothing is installed or started, and the page is not checked another way (ADR-0023) |
@@ -143,7 +144,22 @@ The orchestrator's turns are most of a workflow's cost: each request re-reads th
 node scripts/eval-usage.mjs ~/.claude/projects/<project>/<session>.jsonl [--from ISO --to ISO] [--json]
 ```
 
+`project skill loads` counts the orchestrator loading a repository skill's body: a Read or `cat` of `.claude/skills/…`, or the Skill tool on a skill that is not Fabwright's. ADR-0032 leaves that to the workers, so it should be 0.
+
 Compare a case's numbers before and after a change. In the 2026-12-11 replays (SPK-994 and SPK-988, before ADR-0026), the orchestrator made 82 and 78 requests with 11.6 M cache reads each, and 78 and 92 `fabwright-state` calls.
+
+### Project skills: before and after ADR-0032
+
+`project-skills-in-brief` measures two things: whether the orchestrator picks the right skills without loading them, and what reading them costs. The arm without the change is the same case run against the plugin from before ADR-0032:
+
+```bash
+git worktree add ../fabwright-before 7f5925f
+cp -R plugins/fabwright/evals/project-skills-in-brief ../fabwright-before/plugins/fabwright/evals/
+cd ../fabwright-before/plugins/fabwright
+claude plugin eval . --case project-skills-in-brief --model opus --judge-model haiku --ablation none --scaffold --trust-plugin --max-cost-usd 8
+```
+
+Run the same command in `plugins/fabwright/` on the branch with the change. The copied `scaffold.sh` is self-contained, so the case runs unchanged in the old checkout. Expect the old arm to fail the brief and skill-only graders (that is what the change is for), and compare per run: the score, `costUsd`, and from `scripts/eval-usage.mjs` the orchestrator's requests, cache reads and `project skill loads`. The cost of the change is the difference in `costUsd` between arms; the main-thread numbers show how much of it falls on the orchestrator. Two runs per arm show a large difference, not a small one.
 
 ### Effort sweep
 

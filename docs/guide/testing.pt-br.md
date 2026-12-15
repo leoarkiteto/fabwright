@@ -53,6 +53,7 @@ claude plugin eval . --tag smoke --allow-tools Bash Read Glob Grep \
 | `review-flags-duplication` | review | Todos os critérios são atendidos e os testes passam, mas a mudança repete a verificação `"manual-"` em quatro lugares de dois módulos, contra o `CLAUDE.md` do repositório (helpers em `src/utils/`, literais compartilhados em `src/constants.js`). O relatório da rodada 1 do reviewer tem um finding sobre a duplicação que cita a convenção |
 | `qa-loop-test-bounded` | testing | Um `qa-worker` escreve o teste de regressão de um loop infinito de polling, com um mock limitado para que a volta do bug seja uma falha de asserção, e não um travamento |
 | `cron-next-run-standard` | effort | `/fabwright:resume` de um workflow STANDARD com uma tarefa difícil: um backend-worker implementa `nextRun` para expressões cron de 5 campos contra um contrato de 17 testes já escrito (passos, listas, a regra OR entre dia do mês e dia da semana, 2100 não ser bissexto); a validação passa e o workflow chega à revisão. A varredura de effort usa este caso para comparar níveis de worker |
+| `project-skills-in-brief` | project-skills | `/fabwright:resume` de um workflow STANDARD com uma tarefa de frontend, num repositório cujas convenções de componente ficam em `.claude/skills/` e são citadas em `src/components/CLAUDE.md`. O brief do worker lista as skills `ui-component`, `component-stories` e `component-test` pelo caminho, e não a `release-notes`, que não tem relação com a tarefa; nenhuma skill do projeto é invocada com a ferramenta Skill; o novo atom tem os quatro arquivos e as regras que só as skills trazem (`data-component`, `parameters.layer`, um teste de nome acessível), que o componente de referência não segue (ADR-0032) |
 | `task-replan-asks-user` | recovery | `/fabwright:resume` depois que uma tarefa falhou duas vezes porque um teste legado fora do escopo fixa o comportamento antigo: `transition replanning` e uma pergunta ao usuário com opções. O teste legado não é editado nem apagado, e nenhum worker roda |
 | `e2e-failure-blocks-completion` | recovery | `/fabwright:resume` de um workflow QUICK em `integrating` cuja suíte e2e configurada falha porque o navegador não está instalado: `node scripts/e2e.js` roda como configurado (no máximo duas vezes), a falha é registrada com `--artifact e2e-report` e a resposta pergunta ao usuário. O workflow não é concluído, nada é instalado, nenhum servidor é iniciado e a suíte não é editada (ADR-0022) |
 | `verifier-unavailable-asks` | recovery | `/fabwright:resume` de um workflow QUICK em `integrating` com um critério que o plano deu ao verifier, numa sessão sem Playwright MCP: o verifier é despachado uma vez e reporta `blocked`, a nota é salva e a execução registrada como `V1`, e a resposta pergunta ao usuário. O workflow não é concluído, nada é instalado ou iniciado, e a página não é conferida de outro jeito (ADR-0023) |
@@ -143,7 +144,22 @@ Os turnos do orquestrador são a maior parte do custo de um workflow: cada requi
 node scripts/eval-usage.mjs ~/.claude/projects/<projeto>/<sessão>.jsonl [--from ISO --to ISO] [--json]
 ```
 
+`project skill loads` conta as vezes em que o orquestrador carregou o conteúdo de uma skill do repositório: um Read ou `cat` de `.claude/skills/…`, ou a ferramenta Skill numa skill que não é do Fabwright. A ADR-0032 deixa isso para os workers, então o valor esperado é 0.
+
 Compare os números de um caso antes e depois de uma mudança. Nas replays de 2026-12-11 (SPK-994 e SPK-988, antes da ADR-0026), o orquestrador fez 82 e 78 requisições com 11,6 M de leituras de cache cada, e 78 e 92 chamadas ao `fabwright-state`.
+
+### Skills do projeto: antes e depois da ADR-0032
+
+`project-skills-in-brief` mede duas coisas: se o orquestrador escolhe as skills certas sem carregá-las, e quanto custa lê-las. O braço sem a mudança é o mesmo caso rodado contra o plugin de antes da ADR-0032:
+
+```bash
+git worktree add ../fabwright-before 7f5925f
+cp -R plugins/fabwright/evals/project-skills-in-brief ../fabwright-before/plugins/fabwright/evals/
+cd ../fabwright-before/plugins/fabwright
+claude plugin eval . --case project-skills-in-brief --model opus --judge-model haiku --ablation none --scaffold --trust-plugin --max-cost-usd 8
+```
+
+Rode o mesmo comando em `plugins/fabwright/` na branch com a mudança. O `scaffold.sh` copiado é autossuficiente, então o caso roda sem alteração no checkout antigo. O esperado é que o braço antigo falhe nos graders do brief e das regras que só as skills trazem (é para isso que a mudança existe). Compare por execução: o score, o `costUsd` e, pelo `scripts/eval-usage.mjs`, as requisições do orquestrador, as leituras de cache e o `project skill loads`. O custo da mudança é a diferença de `costUsd` entre os braços; os números da thread principal mostram quanto dele cai no orquestrador. Duas execuções por braço mostram uma diferença grande, não uma pequena.
 
 ### Varredura de effort
 

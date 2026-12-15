@@ -1,0 +1,4 @@
+// Design tokens. Components must use these, never literal values.
+export const colors = { primary: "#3B5BDB", success: "#2B8A3E", warning: "#E67700", danger: "#C92A2A", onColor: "#FFFFFF", text: "#212529" };
+export const spacing = { xs: 4, sm: 8, md: 16 };
+export const radii = { sm: 4, pill: 999 };
