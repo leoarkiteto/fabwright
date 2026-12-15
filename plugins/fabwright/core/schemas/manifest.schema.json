@@ -101,6 +101,33 @@
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 }
     },
+    "delivery": {
+      "description": "What fabwright-state deliver has done so far (ADR-0033). Each part is filled in as its step succeeds; a rerun plans only what is missing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch", "remote", "at"],
+      "properties": {
+        "ref": { "type": "string" },
+        "branch": { "type": "string", "minLength": 1 },
+        "base": { "description": "The branch the new branch was created from, or the PR's target.", "type": "string" },
+        "createdBranch": { "type": "boolean" },
+        "remote": { "type": "string", "minLength": 1 },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+        "pushed": { "type": "boolean" },
+        "pullRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider"],
+          "properties": {
+            "provider": { "enum": ["gh", "glab", "none"] },
+            "url": { "type": "string", "pattern": "^https?://" },
+            "draft": { "type": "boolean" }
+          }
+        },
+        "error": { "description": "The last step that failed, and why.", "type": "string" },
+        "at": { "type": "string" }
+      }
+    },
     "followsUp": {
       "description": "Issues of earlier workflows that this workflow fixes (fabwright-state new --follows). On completion they are set to resolved in those workflows (ADR-0030).",
       "type": "array",
