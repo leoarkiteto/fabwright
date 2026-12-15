@@ -39,7 +39,7 @@ A rule that must always hold goes in `lib/`, not only in a prompt.
 | A report shape in `core/schemas/` | the example in the matching `core/agents/*-contract.md` |
 | Behaviour covered by a contract | the file in `docs/contracts/` |
 | `evals/fixtures/` | run `node scripts/sync-eval-fixtures.mjs`; never edit a case's `scaffold.sh` by hand |
-| The version | `package.json`, `plugins/fabwright/.claude-plugin/plugin.json`, both root READMEs, `docs/final-report.md`, `CHANGELOG.md` (move Unreleased under the new version) |
+| The version | `package.json`, `plugins/fabwright/.claude-plugin/plugin.json`, both root READMEs, `docs/final-report.md`, `CHANGELOG.md` (move Unreleased under the new version). The maintainer runs `/release`; `node scripts/release-version.mjs check` and a test confirm that they agree |
 | Anything a plugin user would notice | an entry under Unreleased in `CHANGELOG.md` |
 
 ## Decisions and history
