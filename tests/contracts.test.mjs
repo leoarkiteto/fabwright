@@ -364,3 +364,30 @@ test("verification config: secretNames are dotenv-style names, never values (ADR
     assert.notDeepEqual(names(bad), [], JSON.stringify(bad));
   }
 });
+
+test("delivery config: defaults, and templates, remote and branches that are safe on a command line (ADR-0033)", () => {
+  assert.deepEqual(loadDefaults().delivery, {
+    branchName: { withRef: "{ref}-{slug}", withoutRef: "fabwright/{slug}" },
+    protectedBranches: [],
+    remote: "origin",
+    pullRequest: "auto",
+    draft: true,
+  });
+  const errors = (delivery) => resolveConfig({ schemaVersion: 1, delivery }).errors;
+  assert.deepEqual(errors({ branchName: { withRef: "feat/{ref}/{slug}", withoutRef: "wf/{id}" }, protectedBranches: ["develop", "release/*"], remote: "upstream", pullRequest: "glab", draft: false }), []);
+  const merged = resolveConfig({ schemaVersion: 1, delivery: { branchName: { withRef: "{ref}" } } });
+  assert.equal(merged.config.delivery.branchName.withoutRef, "fabwright/{slug}", "objects merge key by key");
+  for (const bad of [
+    { branchName: { withRef: "{slug}" } },               // no {ref}: the tracker would not link the PR
+    { branchName: { withoutRef: "{ref}-{slug}" } },      // {ref} without a ref
+    { branchName: { withoutRef: "fabwright" } },         // every workflow on one branch
+    { branchName: { withRef: "{ref} {slug}" } },
+    { branchName: { withRef: "{ref}-{title}" } },        // unknown placeholder
+    { remote: "--force" },
+    { remote: "origin;id" },
+    { protectedBranches: ["-x"] },
+    { pullRequest: "github" },
+    { draft: "yes" },
+    { push: true },
+  ]) assert.notDeepEqual(errors(bad), [], JSON.stringify(bad));
+});
