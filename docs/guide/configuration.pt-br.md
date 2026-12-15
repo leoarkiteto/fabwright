@@ -59,7 +59,7 @@ Use só placeholders: os valores ficam guardados no config e no manifest de cada
 "roles": { "qa-worker": { "model": "light" }, "devops-worker": { "enabled": false } }
 ```
 
-**Seus próprios papéis.** Acrescente um worker, troque um embutido ou desligue partes: veja [Personalize o Fabwright](customize.pt-br.md). A `description` de um papel diz ao orquestrador quais tasks dar a ele.
+**Seus próprios papéis.** Acrescente um worker, troque um embutido ou desligue partes: veja [Personalize o Fabwright](customize.pt-br.md). A `description` de um papel diz ao orquestrador quais tarefas dar a ele.
 
 **Effort.** O nível de effort de cada subagente depende do tipo do papel e do modo do workflow. Um papel pode sobrescrever o do seu tipo em qualquer modo, ou usar `effort: null` para ficar com o nível do arquivo do agente. Os níveis são `low`, `medium`, `high`, `xhigh` e `max`.
 

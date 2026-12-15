@@ -34,7 +34,7 @@ A rule that must always hold goes in `lib/`, not only in a prompt.
 
 | Change | Also update |
 |---|---|
-| A guide in `docs/guide/`, or either README | its `.pt-br.md` pair, in the same change. Tests check that the pair, links and anchors exist, not that the content matches |
+| A guide in `docs/guide/`, or either README | its `.pt-br.md` pair, in the same change. Tests check that the pair, links, anchors and structure match, not that the translation is right: use the `sync-docs` skill |
 | A config key | `core/defaults.json`, `core/schemas/config.schema.json`, `docs/contracts/configuration.md`, the configuration guide (both languages) |
 | A report shape in `core/schemas/` | the example in the matching `core/agents/*-contract.md` |
 | Behaviour covered by a contract | the file in `docs/contracts/` |
@@ -44,7 +44,7 @@ A rule that must always hold goes in `lib/`, not only in a prompt.
 
 ## Decisions and history
 
-- Read the relevant ADR in `docs/adr/` before changing a design choice. A new architectural decision gets a new numbered ADR.
+- Read the relevant ADR in `docs/adr/` before changing a design choice. A new architectural decision gets a new numbered ADR: use the `new-adr` skill.
 - The kit was called "AI Software Factory Kit" until 0.8 (ADR-0021). `.factory/` and `factory-*` names in older ADRs, research notes and the migration code are intentional; do not rename them.
 
 ## Conventions
