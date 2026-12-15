@@ -300,6 +300,54 @@ test("new records the branch and warns about uncommitted changes; completed note
   }
 });
 
+test("new records --ref and the paths that changed before the workflow; ref shows, sets and clears it (ADR-0033)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fabwright-cli-ref-"));
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...a], { cwd: dir, stdio: "pipe" });
+  const run = (...a) => spawnSync(cli, [...a, "--root", dir], { encoding: "utf8" });
+  const manifest = (id) => JSON.parse(readFileSync(join(dir, ".fabwright", "workflows", id, "manifest.json"), "utf8"));
+  try {
+    git("init", "-q", "-b", "trunk");
+    writeFileSync(join(dir, "a.txt"), "a\n");
+    writeFileSync(join(dir, "old name.txt"), "o\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "initial");
+    mkdirSync(join(dir, ".fabwright"));
+    writeFileSync(join(dir, ".fabwright", "config.json"), '{ "schemaVersion": 1 }\n');
+
+    const clean = run("new", "--title", "Clean", "--request", "r");
+    assert.deepEqual(manifest(clean.stdout.trim()).preexisting, [], "a clean checkout records an empty list");
+    assert.equal(manifest(clean.stdout.trim()).ref, undefined);
+
+    writeFileSync(join(dir, "a.txt"), "b\n");
+    git("mv", "old name.txt", "new name.txt");
+    mkdirSync(join(dir, "scratch"));
+    writeFileSync(join(dir, "scratch", "x.txt"), "x\n");
+    const r = run("new", "--title", "Dirty", "--request", "r", "--ref", "SPK-994", "--json");
+    assert.equal(r.status, 0, r.stderr);
+    const id = JSON.parse(r.stdout).id;
+    assert.equal(JSON.parse(r.stdout).ref, "SPK-994");
+    const m = manifest(id);
+    assert.equal(m.ref, "SPK-994");
+    assert.deepEqual([...m.preexisting].sort(), ["a.txt", "new name.txt", "old name.txt", "scratch/"]);
+    assert.match(r.stderr, /3 tracked file\(s\) with uncommitted changes/, "untracked paths are recorded but not warned about");
+
+    assert.match(run("show", id).stdout, /\nref: SPK-994\n/);
+    assert.equal(run("ref", id).stdout.trim(), "SPK-994");
+    assert.equal(run("ref", id, "#123").status, 0);
+    assert.equal(manifest(id).ref, "#123");
+    assert.notEqual(run("ref", id, "a b").status, 0);
+    assert.equal(manifest(id).ref, "#123", "a refused ref leaves the manifest as it was");
+    assert.equal(run("ref", id, "--clear").status, 0);
+    assert.equal(manifest(id).ref, undefined);
+    assert.equal(run("ref", id).stdout.trim(), "no ref");
+
+    const bad = run("new", "--title", "Bad", "--request", "r", "--ref", "--force");
+    assert.notEqual(bad.status, 0, "--ref followed by an option is a usage error");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("review stores the findings to polish and prints the decision", () => {
   const { data: { id } } = json(["new", "--title", "Polish", "--request", "r"]);
   fs(["classify", id, "--file", file("c.json", { scores: scores({ scope: 1, components: 1, risk: 1, testing: 1, complexity: 1 }), confidence: "high", rationale: "r" })]);
