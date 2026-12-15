@@ -19,6 +19,9 @@ export const RECEIPT = ".fabwright/install.json";
 export const COMPONENTS = ["config", "gitignore-block", "settings-permissions", "discovery-permissions", "rules", "claude-md-block"];
 export const DEFAULT_COMPONENTS = ["config", "gitignore-block", "settings-permissions"];
 export const ALLOW_RULES = ["Bash(fabwright-state *)", "Edit(/.fabwright/**)"];
+// Ask wins over allow (Claude Code evaluates deny, then ask, then allow), so running an
+// approved delivery plan prompts even though every fabwright-state command is allowed (ADR-0033).
+export const ASK_RULES = ["Bash(fabwright-state deliver *--approve*)"];
 export const DENY_RULES = ["Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/secrets/**)", "Bash(git push *)"];
 const DISCOVERY_SKILL = "domain-modeling";
 const COMMAND_KINDS = ["format", "lint", "typecheck", "test", "build", "e2e", "security"];
@@ -302,16 +305,16 @@ export function plan(root, options = {}) {
     const perms = settings.permissions ?? {};
     if (typeof perms !== "object" || Array.isArray(perms)) return actions.push({ component, path, ownership: "entries", action: "skip", conflict: "malformed-settings", reason: "permissions is not an object", preview: "" });
     const add = {};
-    for (const key of ["allow", "deny"]) {
+    for (const key of ["allow", "ask", "deny"]) {
       const have = perms[key] ?? [];
       if (!Array.isArray(have)) return actions.push({ component, path, ownership: "entries", action: "skip", conflict: "malformed-settings", reason: `permissions.${key} is not an array`, preview: "" });
-      add[key] = want[key].filter((r) => !have.includes(r));
+      add[key] = (want[key] ?? []).filter((r) => !have.includes(r));
     }
-    const list = [...add.allow.map((r) => `allow:${r}`), ...add.deny.map((r) => `deny:${r}`)];
+    const list = ["allow", "ask", "deny"].flatMap((key) => add[key].map((r) => `${key}:${r}`));
     if (!list.length) return actions.push({ component, path, ownership: "entries", action: "skip", reason: "entries already present", preview: "" });
     const next = structuredClone(settings);
     next.permissions = { ...perms };
-    for (const key of ["allow", "deny"]) if (add[key].length) next.permissions[key] = [...(perms[key] ?? []), ...add[key]];
+    for (const key of ["allow", "ask", "deny"]) if (add[key].length) next.permissions[key] = [...(perms[key] ?? []), ...add[key]];
     const preview = list.map((e) => `+ permissions.${e.replace(":", ": ")}`).join("\n");
     pending[path] = `${JSON.stringify(next, null, indentOf(text))}\n`;
     return actions.push({
@@ -340,7 +343,7 @@ export function plan(root, options = {}) {
       case "gitignore-block": block(component, ".gitignore", GI_BEGIN, GI_END, gitignoreBody()); break;
       case "claude-md-block": block(component, "CLAUDE.md", MD_BEGIN, MD_END, claudeMdBody()); break;
       case "settings-permissions": {
-        const want = { allow: ALLOW_RULES, deny: options.deny ? DENY_RULES : [] };
+        const want = { allow: ALLOW_RULES, ask: ASK_RULES, deny: options.deny ? DENY_RULES : [] };
         entries(component, settingsPath(options.settings ?? "local"), want, (perms) => {
           const conflictingDeny = (perms.deny ?? []).filter((r) => ALLOW_RULES.includes(r));
           return conflictingDeny.length ? `; NOTE: your deny rules ${conflictingDeny.join(", ")} still win` : "";

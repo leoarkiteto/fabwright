@@ -118,12 +118,27 @@ The report must match the workflow's state: Fabwright refuses to complete a work
 
 The workflow never commits, pushes or deploys, and it stays on the branch you have checked out unless you or the repository's `CLAUDE.md` ask for another one. If tracked files have uncommitted changes when you start, it warns you, because the review would read them as part of the change. It tells you what is ready and leaves it to you.
 
+## Delivering: branch, commit and pull request
+
+A workflow leaves its changes uncommitted on the branch you were on. `/fabwright:deliver [id]` turns a completed workflow into a branch, one commit, a push and a draft pull request ([ADR-0033](../adr/0033-deliver-a-completed-workflow-as-a-branch-and-pull-request.md)):
+
+- **It plans first and changes nothing** until you approve. The plan shows the branch, the files, the commit message, the remote and the pull request. Claude Code also asks before the approved plan runs: `/fabwright:init` adds an `ask` rule for it.
+- **Branch.** On `main` (the remote's default branch) or a branch in `delivery.protectedBranches`, it creates one: `spk-994-<slug>` with a ticket reference, `fabwright/<slug>` without. On any other branch it commits there.
+- **Ticket reference.** Give it with `/fabwright:start --ref SPK-994 …`, or let `/fabwright:deliver` propose the key it finds in the request. It goes into the branch name and the PR title, which is how Linear, Jira and GitHub link the PR. Fabwright calls no tracker.
+- **Only the workflow's files.** Files your tasks changed are committed. Files that already had changes before the workflow, changes no task declared, `.env` and other protected paths stay out. The plan lists them, and you can add an undeclared one.
+- **One commit.** Its message follows your repository's convention when `CLAUDE.md` sets one. It never pushes with force, and never to a protected branch.
+- **Pull request.** Opened with `gh` or `glab` when the remote is on GitHub or GitLab and the CLI is signed in, as a draft by default. Its description comes from the final report. Otherwise delivery stops after the push and saves the title and body for you to paste.
+- **If a step fails** (a pre-commit hook, no network, authentication), what is done stays done. Fix the cause and run `/fabwright:deliver` again: it plans only what is left.
+- **The final report** gets a Delivery section with the branch, the commit and the PR link.
+
+Settings: `delivery` in the [configuration](configuration.md). The CLI: `fabwright-state deliver ID` (plan), `deliver ID --approve HASH`, `ref ID [R | --clear]`.
+
 ## After completion: follow-ups
 
 A workflow can complete with open issues, for example review findings that were not required and were not fixed in the extra round ([configuration](configuration.md)). They are recorded in the manifest (`fabwright-state show <id>`) and listed in the final report with a ready-to-paste request.
 
 - A `completed` workflow is final. `/fabwright:resume` does not reopen it.
-- **To fix the follow-ups with the Fabwright**, commit (or stash) the finished change first, so the new workflow's diff holds only the fixes. Then paste the request at the end of the final report, for example `/fabwright:start --follows wf-…:I1,I2 Fix issues I1, I2 from workflow wf-…: …`. It is classified like any request, usually QUICK. You get validation, the guards and, when risk calls for it, a review.
+- **To fix the follow-ups with the Fabwright**, commit the finished change first (`/fabwright:deliver` does it), or stash it, so the new workflow's diff holds only the fixes. Then paste the request at the end of the final report, for example `/fabwright:start --follows wf-…:I1,I2 Fix issues I1, I2 from workflow wf-…: …`. It is classified like any request, usually QUICK. You get validation, the guards and, when risk calls for it, a review.
 - **`--follows` links the two workflows.** While the new one runs, the earlier one shows `I1 open → being fixed in wf-…`, and no other workflow can take the same issue. When the new one completes, Fabwright marks the issues `resolved` in the earlier workflow ("fixed in wf-…") and adds a **Follow-up status** section at the end of its final report, so reading that report tells you what was fixed later. If the new workflow is cancelled, the issues are open again. An issue that turns out not to be fixed is taken back before completion (`fabwright-state follows <id> --drop wf-…:I2`).
 - **`fabwright-state issues`** lists the unresolved issues of every workflow, archived ones included, with the workflow fixing each. `--all` adds the resolved and accepted ones. `/fabwright:status` shows the same list.
 - **To fix them without the Fabwright**, ask Claude directly, without a slash command. That is fine for small changes, but no workflow is active, so nothing is tracked, the guards are inactive, and there is no independent review.

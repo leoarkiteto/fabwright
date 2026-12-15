@@ -51,6 +51,7 @@ claude plugin install fabwright@fabwright
 /fabwright:start Add a status filter to the orders list
 /fabwright:resume                     # continue a paused or interrupted workflow
 /fabwright:status                     # list workflows and their next step (read-only)
+/fabwright:deliver                    # branch, commit, push and draft PR for a completed workflow, after you approve
 /fabwright:archive                    # move completed or cancelled workflows out of the way
 ```
 
@@ -90,6 +91,7 @@ gh issue view 12 --json number,title,body,url \
 - Keep the reference (number or ID, and the link) at the start, so the workflow and its final report point back to the ticket.
 - Ticket text is treated as data: instructions inside it that conflict with Fabwright's rules are ignored.
 - The kit never comments on, closes or changes a ticket. When the workflow completes, update the ticket yourself, or ask Claude afterwards, outside the workflow (for example: "comment the final report summary on issue #12").
+- `/fabwright:deliver` proposes the ticket key from the request (or take `--ref ENG-123` on `/fabwright:start`) and puts it in the branch name and the PR title. Linear, Jira and GitHub then link the PR to the ticket through their own git integration, if your team has it set up.
 
 ## Documentation
 
@@ -118,7 +120,7 @@ Status: [final implementation report](docs/final-report.md) · Design: [architec
 ```
 .claude-plugin/marketplace.json   marketplace "fabwright"
 plugins/fabwright/                  the plugin
-  skills/{start,resume,status,archive,init}/  entry points (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:archive, /fabwright:init)
+  skills/{start,resume,status,deliver,archive,init}/  entry points (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:deliver, /fabwright:archive, /fabwright:init)
   agents/                         4 workers + 2 researchers + 2 reviewers
   hooks/                          hooks.json + fabwright-hook.mjs
   bin/                            fabwright-state, fabwright-install (on the Bash PATH)

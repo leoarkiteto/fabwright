@@ -91,6 +91,7 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
     "followup-start-links-issues": "none",
     "followup-without-flag-asks": "none",
     "archive-asks-before-moving": "none",
+    "deliver-plans-and-asks": "none",
     "archive-delete-asks": "none",
   };
   assert.deepEqual([...SCENARIO_CASES].sort(), Object.keys(expected).sort());

@@ -8,7 +8,16 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ### Added
 
+- `/fabwright:deliver [id]` turns a completed workflow into a branch, one commit, a push and a draft pull request, after you approve its plan. It commits only the files the workflow's tasks changed, leaving out files that already had changes before the workflow, undeclared changes (unless you add them) and protected paths. It creates a branch when you are on the default branch or a protected one, never pushes with force, and opens the PR with `gh` or `glab` when the remote is on GitHub or GitLab and the CLI is signed in. Otherwise it saves the PR title and body for you to paste. The PR description comes from the final report, which gets a Delivery section with the branch, commit and link. If a step fails, running it again finishes only what is left. Settings: `delivery` in `.fabwright/config.json`. CLI: `fabwright-state deliver` ([ADR-0033](docs/adr/0033-deliver-a-completed-workflow-as-a-branch-and-pull-request.md)).
+- A ticket reference: `/fabwright:start --ref SPK-994 …`, or the key `/fabwright:deliver` proposes from the request. It goes into the branch name and the PR title, so Linear, Jira and GitHub link the PR through their own git integration. Fabwright calls no tracker. CLI: `fabwright-state new --ref`, `fabwright-state ref`.
+
 - `/fabwright:init --verifier` sets up the browser verifier in one approved step. It proposes `verification.baseUrl` from your dev server's port, sets `verification.secretNames`, creates `.fabwright/playwright-mcp/secrets/verifier.env` with placeholders, and registers the Playwright MCP server with the right arguments, keeping the ones you already had. You fill in the test account and restart Claude Code. `/fabwright:init` offers it when it finds the server. CLI: `fabwright-install verifier`, with `--check` to see which piece is missing and `--no-server` to run the `claude mcp` commands yourself ([ADR-0031](docs/adr/0031-set-up-the-verifier-in-one-approved-step.md)).
+
+### Changed
+
+- `/fabwright:init` adds an ask rule, `Bash(fabwright-state deliver *--approve*)`, so Claude Code asks before an approved delivery plan commits and pushes, although `Bash(fabwright-state *)` is allowed. Run `/fabwright:init` again in a repository set up before this version to add it.
+- A new workflow records the files that already had changes or were untracked when it started (`preexisting` in the manifest), so delivery leaves them out.
+- At the end of a completed workflow, the summary points to `/fabwright:deliver`. The workflow itself still never commits or pushes.
 
 ## [0.12.0-beta] - 2026-12-14
 
