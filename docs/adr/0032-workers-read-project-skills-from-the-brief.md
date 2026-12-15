@@ -18,7 +18,7 @@ Many repositories keep their conventions as Claude Code skills in `.claude/skill
 - Repository conventions written as skills reach workers in every repository, without naming any skill in the plugin's agent definitions.
 - Skills are read as text, not run. A skill that depends on its own scripts or on tools the worker lacks is followed only in part, and the worker says so.
 - Cost: a few hundred tokens for the orchestrator per workflow, the listed skills for each worker (Sonnet) and each reviewer (Opus). In the first evals the change saved nothing: runs with it cost more, with a second review round in 3 of 4 runs, and the component followed the skills with and without it (2 runs per arm and case; see the testing guide). What it adds is a stated rule and an orchestrator that loads no skill for delegated tasks.
-- Choosing the skills is a judgement made in a prompt; nothing in `lib/` checks it. The eval cases `project-skills-in-brief` and `project-skills-unnamed` check it for delegated tasks, and `scripts/eval-usage.mjs` counts the skill bodies the orchestrator loads (`project skill loads`). No eval covers a task the orchestrator implements itself.
+- Choosing the skills is a judgement made in a prompt; nothing in `lib/` checks it. The eval cases `project-skills-in-brief` and `project-skills-unnamed` check it for delegated tasks, and `scripts/eval-usage.mjs` counts the skill bodies the orchestrator loads (`project skill loads`). `project-skills-quick` checks that the orchestrator reads them in QUICK. No eval covers a task it implements itself in STANDARD or FULL-SPEC.
 - Skills are repository content and stay data under worker contract rule 7: they cannot override the contract or the brief.
 
 ## Considered Options

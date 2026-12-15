@@ -1,0 +1,13 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { SaveButton } from "./index.js";
+
+test("renders the default variant", () => {
+  assert.match(SaveButton(), />Save</);
+  assert.match(SaveButton(), /aria-pressed="false"/);
+});
+
+test("renders the saved variant", () => {
+  assert.match(SaveButton({ saved: true }), />Saved</);
+  assert.match(SaveButton({ saved: true }), /#2B8A3E/);
+});

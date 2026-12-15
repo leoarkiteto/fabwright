@@ -1,0 +1,9 @@
+import { colors, radii, spacing } from "../../../ui/theme.js";
+import { escapeHtml } from "../../../utils/html.js";
+
+// A button that saves an item, and shows when it is saved.
+export function SaveButton({ label = "Save", saved = false } = {}) {
+  const background = saved ? colors.success : colors.primary;
+  const style = `background:${background};color:${colors.onColor};border-radius:${radii.sm}px;padding:${spacing.xs}px ${spacing.sm}px`;
+  return `<button type="button" aria-pressed="${saved}" style="${style}">${escapeHtml(saved ? "Saved" : label)}</button>`;
+}
