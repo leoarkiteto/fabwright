@@ -798,11 +798,12 @@ Potential future extensions:
 
 - Alternative discovery skills.
 - Alternative specification providers.
-- Additional worker roles.
 - Different model providers.
 - External multi-agent orchestration.
 - Additional validation systems.
 - Additional project types.
+
+Additional worker roles are already supported, through `config.roles` (see [Customize Fabwright](guide/customize.md)).
 
 The initial version must remain focused on Claude Code native capabilities.
 
