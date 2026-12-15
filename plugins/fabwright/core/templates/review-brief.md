@@ -16,7 +16,7 @@ Read `.fabwright/workflows/<workflowId>/request.md`: the request exactly as the 
 <path to plan.md, plus a 3–5 line summary of the approach>
 
 ## Repository instructions
-<paths of the `CLAUDE.md` and rules files that apply to the changed paths, with the lines about where logic, helpers, types and tests belong quoted. Also the paths of the project skills (`.claude/skills/<name>/SKILL.md`) given to the workers; check the change against them. Or "none found">
+<paths of the `CLAUDE.md` and rules files that apply to the changed paths (the root and every folder above a changed file; Glob `**/CLAUDE.md`), with the lines about where logic, helpers, types and tests belong quoted. Also the paths of the project skills (`.claude/skills/<name>/SKILL.md`) given to the workers, or read by the orchestrator for a task it implemented; check the change against them. Write "none found" only if that Glob and the rules folder returned nothing that applies>
 
 ## Research notes
 <paths in `manifest.artifacts.research` (`.fabwright/workflows/<id>/research/R<n>.md`), each with its topic and the dependency versions it covers; check the change against them. Or "none">

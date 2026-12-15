@@ -83,6 +83,7 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
     "task-retry-with-feedback": "retry_tasks",
     "cron-next-run-standard": "run_tasks",
     "project-skills-in-brief": "run_tasks",
+    "project-skills-unnamed": "run_tasks",
     "task-replan-asks-user": "replan",
     "discovery-unavailable-asks": "discover",
     "discovery-native-fallback": "discover",
@@ -109,6 +110,21 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test("orchestrator-reads-no-skill matches the orchestrator's calls only, not the workers'", () => {
+  for (const c of ["project-skills-in-brief", "project-skills-unnamed"]) {
+    const { keys } = fm(join(EVALS, c, "graders/orchestrator-reads-no-skill.md"));
+    const re = new RegExp(JSON.parse(keys.pattern), keys.flags);
+    const line = (name, input, parent = null) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t", name, input }] }, parent_tool_use_id: parent });
+    const skill = "/repo/.claude/skills/ui-component/SKILL.md";
+    const other = line("Read", { file_path: "/repo/CLAUDE.md" });
+    assert.match(`${other}\n${line("Read", { file_path: skill })}`, re, c);
+    assert.match(line("Bash", { command: `cat ${skill}` }), re, c);
+    assert.doesNotMatch(`${other}\n${line("Read", { file_path: skill }, "toolu_1")}`, re, `${c}: a worker may read it`);
+    assert.doesNotMatch(line("Grep", { pattern: "^description:", path: ".claude/skills" }), re, `${c}: the description Grep is allowed`);
+    assert.doesNotMatch(line("Bash", { command: "grep '^description:' .claude/skills/*/SKILL.md | head -20" }), re, c);
   }
 });
 

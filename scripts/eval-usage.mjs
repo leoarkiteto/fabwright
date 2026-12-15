@@ -6,7 +6,8 @@
 //   node scripts/eval-usage.mjs <session.jsonl> [more.jsonl…] [--from ISO] [--to ISO] [--json]
 //
 // Transcripts are under ~/.claude/projects/<project>/<session>.jsonl.
-// Subagent turns (isSidechain, or files under subagents/) are not counted:
+// Subagent turns (isSidechain, files under subagents/, or parent_tool_use_id in an
+// eval's trace.jsonl) are not counted:
 // workers and reviewers are measured by the eval's own cost fields.
 // Tool inputs are never printed, since they may hold the session's data.
 // projectSkillLoads counts the orchestrator loading a repository skill's body
@@ -40,7 +41,7 @@ export function usage(entries, { from, to } = {}) {
   const tools = {};
   const bump = (k) => (tools[k] = (tools[k] ?? 0) + 1);
   for (const e of entries) {
-    if (e?.type !== "assistant" || e.isSidechain) continue;
+    if (e?.type !== "assistant" || e.isSidechain || e.parent_tool_use_id) continue;
     if ((from && e.timestamp < from) || (to && e.timestamp > to)) continue;
     const rid = e.requestId ?? e.message?.id ?? e.uuid;
     if (!requests.has(rid)) {

@@ -59,7 +59,7 @@ Setup, flags and limits: [Configuration](configuration.md#verifier-checking-the-
 
 ## Your repository's conventions and skills
 
-Workers follow the `CLAUDE.md` and rules files that apply to the code they change. If the repository keeps conventions as skills in `.claude/skills/` (for example how a component, its stories and its tests are written), the orchestrator lists the ones that apply in each task's brief, and the worker reads them before writing code. Workers cannot invoke skills, so a skill is followed as written text: a step that needs a tool the worker does not have, a Figma call, or a file outside the task's scope is skipped and appears as a limitation in the report. Naming a skill in `CLAUDE.md` next to the paths it covers makes it more likely to be picked.
+Workers follow the `CLAUDE.md` and rules files that apply to the code they change. If the repository keeps conventions as skills in `.claude/skills/` (for example how a component, its stories and its tests are written), the orchestrator lists the ones that apply in each task's brief, and the worker reads them before writing code. In QUICK, and for a small task the orchestrator implements itself, the orchestrator reads them instead. Workers cannot invoke skills, so a skill is followed as written text: a step that needs a tool the worker does not have, a Figma call, or a file outside the task's scope is skipped and appears as a limitation in the report. Naming a skill in `CLAUDE.md` next to the paths it covers makes it more likely to be picked.
 
 ## Pausing and resuming
 

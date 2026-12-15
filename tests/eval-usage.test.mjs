@@ -49,3 +49,12 @@ test("project skill loads count the orchestrator reading or invoking a repositor
   ];
   assert.equal(usage(entries).projectSkillLoads, 1);
 });
+
+test("subagent turns in an eval trace (parent_tool_use_id) are left out", () => {
+  const read = { type: "tool_use", name: "Read", input: { file_path: "/repo/.claude/skills/a/SKILL.md" } };
+  const u = usage([
+    turn("r1", "2026-12-15T10:00:00Z", [bash("git status")], undefined, { parent_tool_use_id: null }),
+    turn("s1", "2026-12-15T10:01:00Z", [read], undefined, { parent_tool_use_id: "toolu_1" }),
+  ]);
+  assert.deepEqual([u.requests, u.cacheRead, u.toolCalls, u.projectSkillLoads], [1, 1000, 1, 0]);
+});
