@@ -2,7 +2,7 @@
 
 # Workflow diagrams
 
-These diagrams follow the runtime procedures in `plugins/fabwright/core/workflows/` (`quick.md`, `standard.md`, `full-spec.md`, `execution.md`, `review.md`). If a diagram and a procedure disagree, the procedure is right.
+These diagrams follow the runtime procedures in `plugins/fabwright/core/workflows/` (`quick.md`, `standard.md`, `full-spec.md`, `execution.md`, `review.md`) and the `/fabwright:deliver` skill. If a diagram and a procedure disagree, the procedure is right.
 
 **Legend**
 - Rounded boxes are workflow **statuses**, as stored in the manifest.
@@ -38,7 +38,7 @@ Small, isolated changes. There is no plan document and no delegation: the orches
 
 ```mermaid
 flowchart TD
-    S(["classifying"]) --> A["Focused analysis:<br/>target code, callers, tests"]
+    S(["classifying"]) --> A["Focused analysis:<br/>target code, callers, tests,<br/>project skills that apply"]
     A --> B{"Still QUICK?"}
     B -- no --> ESC["Re-classify, or escalate<br/>to STANDARD (tell the user)"]
     B -- yes --> RQ{"Hinges on an external API,<br/>or cites a design?"}
@@ -54,13 +54,17 @@ flowchart TD
     R -- yes --> RV(["reviewing:<br/>independent code-reviewer"])
     R -- no --> IN(["integrating"])
     RV --> IN
-    IN --> FIN["Final validation,<br/>short final report"]
+    IN --> FIN["Final validation, verifier if planned,<br/>short final report"]
     FIN --> C(["completed"])
+    C -. "optional" .-> DP["/fabwright:deliver:<br/>plans, changes nothing"]
+    DP --> DA[/"⏸ Approve the delivery plan"/]
+    DA -- approved --> DR["Branch, one commit,<br/>push, draft pull request"]
 ```
 
 [Interactive version](../diagrams/quick-mode.en.html)
 
 - Escalation after execution has started goes through `replanning → planning` with `--mode standard`.
+- The orchestrator reads the repository's own skills in `.claude/skills/` that apply before it sets the scope, because no worker reads them for it ([usage](usage.md#your-repositorys-conventions-and-skills)).
 - Because the orchestrator implements, a review, when one is required, must go to `fabwright:code-reviewer`. The orchestrator never reviews its own work.
 
 ## 3. STANDARD
@@ -80,7 +84,7 @@ flowchart TD
     PL --> U2[/"⏸ Approve the plan"/]
     U2 -- "changes requested" --> PL
     U2 -- approved --> E(["executing"])
-    E --> W["Workers run the ready tasks<br/>(in parallel when scopes do not overlap)"]
+    E --> W["Workers read the project skills in<br/>their brief and run the ready tasks<br/>(in parallel when scopes do not overlap)"]
     W --> RV(["reviewing"])
     RV --> CR["code-reviewer (always)<br/>+ architecture-reviewer (on risk)"]
     CR --> D{"Decision"}
@@ -89,8 +93,11 @@ flowchart TD
     D -- "round limit reached,<br/>or BLOCKED" --> U3[/"⏸ Escalation: accept the risk,<br/>replan, or stop"/]
     D -- "APPROVED<br/>(with or without warnings)" --> FU["Record non-required findings<br/>as open issues"]
     FU --> IN(["integrating"])
-    IN --> AC["Final validation, check every AC,<br/>final report with a follow-up request"]
+    IN --> AC["Final validation, verifier if planned,<br/>check every AC,<br/>final report with a follow-up request"]
     AC --> C(["completed"])
+    C -. "optional" .-> DP["/fabwright:deliver:<br/>plans, changes nothing"]
+    DP --> DA[/"⏸ Approve the delivery plan"/]
+    DA -- approved --> DR["Branch, one commit,<br/>push, draft pull request"]
 ```
 
 [Interactive version](../diagrams/standard-mode.en.html)
@@ -133,8 +140,11 @@ flowchart TD
     PR -- approved --> U2[/"⏸ Approve the plan"/]
     U2 --> EX(["executing ⇄ reviewing<br/>as in STANDARD, with code and<br/>architecture review always"])
     EX --> IN(["integrating"])
-    IN --> V["Walk every FR, NFR, AC and SC<br/>with evidence, final report"]
+    IN --> V["Verifier if planned, walk every FR, NFR,<br/>AC and SC with evidence, final report"]
     V --> C(["completed"])
+    C -. "optional" .-> DP["/fabwright:deliver:<br/>plans, changes nothing"]
+    DP --> DA[/"⏸ Approve the delivery plan"/]
+    DA -- approved --> DR["Branch, one commit,<br/>push, draft pull request"]
 ```
 
 [Interactive version](../diagrams/full-spec-mode.en.html)
@@ -147,7 +157,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     N["fabwright-state next"] --> A{"Next action"}
-    A -- run_tasks --> B["Brief each ready task (quoting the<br/>research and design notes it needs)<br/>and dispatch it to its worker"]
+    A -- run_tasks --> B["Brief each ready task (quoting the<br/>research and design notes it needs,<br/>listing the project skills that apply)<br/>and dispatch it to its worker"]
     B --> R["Collect the JSON report,<br/>cross-check it against git status"]
     R --> N
     A -- retry_tasks --> RT["Task back to pending,<br/>the brief carries the failure"]
@@ -157,7 +167,7 @@ flowchart TD
     RPL --> N
     A -- review --> RV(["reviewing"])
     RV --> SNAP["git status snapshot"]
-    SNAP --> RVS["Reviewers in parallel,<br/>independent of the implementers,<br/>with the note paths"]
+    SNAP --> RVS["Reviewers in parallel,<br/>independent of the implementers,<br/>with the same notes and skills"]
     RVS --> CHK{"Tree unchanged?"}
     CHK -- no --> DISC["Discard that review<br/>and record an issue"]
     CHK -- yes --> SUB["fabwright-state review<br/>prints the decision"]
@@ -213,5 +223,6 @@ stateDiagram-v2
 - A FULL-SPEC workflow cannot reach `planning` or `executing` before discovery and specification, even when it escalates from another mode.
 - `failed` means the work could not be done. It can be resumed into `replanning` with your approval.
 - `cancelled` means you abandoned the workflow. It needs `--user-approved` and is final.
+- `/fabwright:deliver` runs after `completed` and adds no status. It records its steps in the manifest, so a delivery that stopped can continue: see [delivering](usage.md#delivering-branch-commit-and-pull-request).
 - `completed` is final. Follow-ups start a new workflow: see [usage](usage.md#after-completion-follow-ups).
 - Full transition table: [workflow-state contract](../contracts/workflow-state.md).

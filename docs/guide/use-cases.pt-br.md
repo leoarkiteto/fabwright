@@ -19,7 +19,7 @@ As notas abaixo são as que o orquestrador deveria encontrar. As reais dependem 
 | | QUICK | STANDARD | FULL-SPEC |
 |---|---|---|---|
 | Exemplo | Data do pedido exibida em UTC | Paginação de pedidos (API + mobile) | Autenticação e autorização SSO |
-| Comandos que você digita | `/fabwright:start` e, no final, seu próprio git commit | `/fabwright:start`, respostas a uma rodada de perguntas, aprovação do plano, git commit | `/fabwright:start`, `/grill-with-docs`, vários `/fabwright:resume` (discovery, spec, plano), git commit |
+| Comandos que você digita | `/fabwright:start` e, no final, `/fabwright:deliver` ou seu próprio git commit | `/fabwright:start`, respostas a uma rodada de perguntas, aprovação do plano, `/fabwright:deliver` ou git commit | `/fabwright:start`, `/grill-with-docs`, vários `/fabwright:resume` (discovery, spec, plano), `/fabwright:deliver` ou git commit |
 | Pausas para você | nenhuma (a menos que seja preciso confirmar) | perguntas (se houver), aprovação do plano | discovery, aprovação da spec, aprovação do plano |
 | Plano / spec | nenhum | `plan.md` com FR e AC | `discovery-summary.md`, `spec.md`, `plan.md` |
 | Quem implementa | o próprio orquestrador | workers (em paralelo quando os arquivos não se sobrepõem) | workers (em paralelo quando os arquivos não se sobrepõem) |
@@ -57,7 +57,7 @@ Você pode interromper ou retomar qualquer modo a qualquer momento com `/fabwrig
 |---|---|---|
 | 1 | Início | `/fabwright:start <pedido>` |
 | 2 | Só se o kit pedir para confirmar o modo (confiança baixa) | `/fabwright:resume sim` |
-| 3 | Depois do resumo | `git diff`, e então `git commit` você mesmo |
+| 3 | Depois do resumo | `git diff`, e então `/fabwright:deliver` (branch, commit, push e PR em rascunho, depois que você aprova) ou `git commit` você mesmo |
 
 Essa é toda a interação. Se a correção se mostrar maior que o esperado (por exemplo, a API também envia datas no formato errado), o orquestrador avisa e escala para STANDARD, mantendo o workflow.
 
@@ -109,7 +109,7 @@ Essa é toda a interação. Se a correção se mostrar maior que o esperado (por
 | 2 | O workflow pausa com perguntas numeradas | `/fabwright:resume 1 sim, 2 não` (ou `/fabwright:resume use as recomendações`) |
 | 3 | O workflow pausa com o plano e as tarefas | `/fabwright:resume aprovado`, ou `/fabwright:resume mudar: …` |
 | 4 | Só se o ciclo de revisão escalar (3 rodadas sem aprovação) | `/fabwright:resume aceito o risco: …`, ou orientações, ou `parar` |
-| 5 | Depois do relatório final | revise o `git diff` e faça commit / PR você mesmo |
+| 5 | Depois do relatório final | revise o `git diff` e use `/fabwright:deliver`, ou faça o commit e abra o PR você mesmo |
 
 ---
 
@@ -147,7 +147,7 @@ Essa é toda a interação. Se a correção se mostrar maior que o esperado (por
 | 5 | O workflow pausa com o resumo da spec (escopo, FR, AC) | `/fabwright:resume sim, aprovado`, ou `/fabwright:resume mudar FR-4: …` |
 | 6 | O workflow pausa com o plano revisado e as tarefas | `/fabwright:resume aprovado`, ou `/fabwright:resume mudar: …` |
 | 7 | Só em escalonamento (rodadas de revisão esgotadas, uma tarefa falhou duas vezes, um AC não atendido) | `/fabwright:resume <decisão ou orientações>` |
-| 8 | Depois do relatório final | revise o `git diff` e faça commit / PR você mesmo |
+| 8 | Depois do relatório final | revise o `git diff` e use `/fabwright:deliver`, ou faça o commit e abra o PR você mesmo |
 
 Se o `/grill-with-docs` não estiver instalado, o passo 3 muda. O kit oferece três opções:
 - instalá-lo e retomar;

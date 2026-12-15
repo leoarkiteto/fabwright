@@ -186,7 +186,7 @@ claude --worktree order-filters        # cria .claude/worktrees/order-filters na
 - Ao sair com um workflow pausado, escolha **manter** o worktree. Removê-lo apaga a branch e o estado do workflow.
 - Para voltar, execute `claude --worktree <nome> --resume <session-id>` a partir do checkout principal (o ID da sessão aparece ao sair). Para uma sessão nova, abra o Claude Code dentro da pasta do worktree (`cd .claude/worktrees/<nome> && claude`) e execute `/fabwright:resume`.
 
-**No final.** O workflow também não faz commit no worktree. Revise a mudança lá, faça o commit, renomeie a branch se quiser (`git branch -m worktree-order-filters feat/order-filters`), faça push e abra o pull request. Depois saia e remova o worktree, ou execute `git worktree remove .claude/worktrees/<nome>` a partir do checkout principal.
+**No final.** O workflow também não faz commit no worktree. Revise a mudança lá e renomeie a branch se quiser (`git branch -m worktree-order-filters feat/order-filters`). Depois, execute `/fabwright:deliver` no worktree, que faz o commit nessa branch, ou faça o commit, o push e abra o pull request você mesmo. Depois saia e remova o worktree, ou execute `git worktree remove .claude/worktrees/<nome>` a partir do checkout principal.
 
 Workflows em worktrees diferentes não enxergam as mudanças uns dos outros. Se dois deles mexerem nos mesmos arquivos, o conflito aparece quando você fizer o merge da segunda branch.
 

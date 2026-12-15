@@ -4,14 +4,14 @@ Implementation-level contracts between Fabwright's components. `docs/architectur
 
 | Contract | Covers | Schema(s) |
 |---|---|---|
-| [workflow-state.md](workflow-state.md) | Statuses, transitions per mode, task DAG, review accounting, resume, artifact layout | `manifest`, `task` |
+| [workflow-state.md](workflow-state.md) | Statuses, transitions per mode, task DAG, review accounting, resume, artifact layout, delivery | `manifest`, `task` |
 | [classification.md](classification.md) | Rubric, mode selection, uncertainty handling | `classification` |
 | [discovery-provider.md](discovery-provider.md) | `/grill-with-docs` integration, native fallback, completion, outputs | `manifest#/$defs/providerUse` |
 | [specification-provider.md](specification-provider.md) | Spec contract, completeness check, Spec Kit mapping, plan contract | — (Markdown, checked by `fabwright-spec`) |
 | [workers-and-reviewers.md](workers-and-reviewers.md) | Roles, worker I/O, reviewer I/O, independence, bounded feedback loop | `task`, `worker-report`, `review-report` |
 | [configuration.md](configuration.md) | Config resolution, sections, model routing | `config` |
 | [hooks.md](hooks.md) | Plugin hooks: resume notice, command/file guards, config and manifest validation, optional format | `config#/properties/hooks`, `config#/properties/security` |
-| [installation.md](installation.md) | Plugin vs repo layers, init procedure, update, removal | `install-receipt` |
+| [installation.md](installation.md) | Plugin vs repo layers, init procedure, verifier setup, update, removal | `install-receipt` |
 
 Status of enforcement (updated each phase):
 
@@ -32,3 +32,6 @@ Status of enforcement (updated each phase):
 | Spec completeness (local + Spec Kit with supplements), discovery summary completeness, provider evidence, FR coverage by tasks | `lib/spec.mjs`, `lib/providers.mjs`, `fabwright-state spec-check / discovery-check`, enforced on transitions | Phase 6 |
 | Inert-unless-active hooks: resume notice, command guard, protected paths, manifest write guard, config/manifest validation after edits, optional post-edit format | `lib/hooks.mjs`, `lib/hook-main.mjs`, `hooks/hooks.json` | Phase 7 |
 | Repository integration: read-only inspect, plan with hash-bound approval, atomic apply, receipt with per-entry hashes, idempotent re-run, update of unmodified owned content, removal of intact content only | `lib/installer.mjs`, `bin/fabwright-install`, `skills/init` | Phase 8 |
+| Recorded validation commands, skipped when they already passed on the same tree; regression tests proven in a scratch copy | `lib/validation-run.mjs`, `lib/red-check.mjs` | 0.11 |
+| Verifier setup: hash-bound plan, secrets file ignored by git and covered by `protectedPaths` | `lib/verifier-setup.mjs`, `bin/fabwright-install` | 0.13 |
+| Delivery: hash-bound plan, declared files only (others by `--include`), no force, no push to a default or protected branch, resumable steps | `lib/delivery.mjs`, `fabwright-state deliver` | 0.13 |

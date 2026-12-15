@@ -15,6 +15,7 @@ Its purpose is to transform software development requests into structured workfl
 - Quality assurance.
 - Independent review.
 - Integration and final validation.
+- Optional delivery as a branch and a draft pull request.
 
 The system is designed to be installed into existing repositories while preserving their configurations, conventions, and existing development workflows.
 
@@ -87,7 +88,9 @@ flowchart TB
         end
 
         INTEGRATION[Integration & Validation]
+        VERIFIER["Verifier<br/>(running web app, read-only)"]
         REPORT[Final Report]
+        DELIVERY["Delivery<br/>(/fabwright:deliver, optional)"]
     end
 
     subgraph INFRA["Supporting Infrastructure"]
@@ -134,7 +137,10 @@ flowchart TB
     CODE_REVIEW --> ARCH_REVIEW
     ARCH_REVIEW --> INTEGRATION
 
+    INTEGRATION -. "verifier brief" .-> VERIFIER
+    VERIFIER -. "verification note" .-> INTEGRATION
     INTEGRATION --> REPORT
+    REPORT -. "you approve the plan" .-> DELIVERY
 
     CONFIG -.-> CLASSIFIER
     CONFIG -.-> ORCHESTRATOR
@@ -237,7 +243,11 @@ It includes:
 
 Architecture review is conditional on task complexity and architectural impact.
 
-### 4.7 Supporting Infrastructure
+### 4.7 Delivery
+
+Delivery is a separate step the user starts after a workflow completes. `/fabwright:deliver` plans a branch, one commit with the workflow's files, a push and a draft pull request, and runs the plan only after the user approves it. It adds no workflow status (ADR-0033).
+
+### 4.8 Supporting Infrastructure
 
 Supporting infrastructure includes:
 
@@ -262,7 +272,7 @@ Designed for small, isolated tasks.
 flowchart TD
     A[User Request] --> B[Task Classification]
     B --> C[Quick Workflow]
-    C --> D[Focused Analysis]
+    C --> D["Focused Analysis<br/>(+ project skills)"]
     D --> X{"External API or<br/>cited design?"}
     X -->|Yes| RD["One short brief:<br/>Research or Design Worker"]
     RD --> E
@@ -270,6 +280,7 @@ flowchart TD
     E --> F[Relevant Tests]
     F --> G[Validation]
     G --> H[Final Report]
+    H -. "optional" .-> PR["Draft PR<br/>(/fabwright:deliver)"]
 ```
 
 [Interactive version](diagrams/quick-workflow.html)
@@ -308,6 +319,7 @@ flowchart TD
     J --> K[Review]
     K --> L[Validation]
     L --> M[Final Report]
+    M -. "optional" .-> PR["Draft PR<br/>(/fabwright:deliver)"]
 ```
 
 [Interactive version](diagrams/standard-workflow.html)
@@ -358,6 +370,7 @@ flowchart TD
     O -->|Yes| Q[Integration]
     Q --> R[Final Validation]
     R --> S[Final Report]
+    S -. "optional" .-> PR["Draft PR<br/>(/fabwright:deliver)"]
 ```
 
 [Interactive version](diagrams/full-spec-workflow.html)
@@ -515,10 +528,11 @@ The architecture must not depend on fixed model names.
 | DevOps Worker | CI/CD, infrastructure, deployment configuration |
 | Research Worker | Read-only: current external documentation at the pinned version, returned as a research note (ADR-0013) |
 | Design Worker | Read-only: cited Figma frames or repository images mapped onto the theme and components, returned as a design note (ADR-0014) |
+| Verifier | Read-only: observes the running web app through Playwright MCP for the criteria the plan gives it, returned as a verification note with evidence (ADR-0023) |
 | Code Reviewer | Independent implementation review |
 | Architecture Reviewer | Architectural consistency and technical decisions |
 
-Workers receive explicit task contracts and report their results.
+Workers receive explicit task contracts and report their results. A worker's brief lists the repository's own skills that apply to its task, by path, and the worker reads them. When the orchestrator implements a task itself, it reads them (ADR-0032).
 
 Workers must not independently expand the workflow or redefine requirements without informing the orchestrator.
 
@@ -664,6 +678,7 @@ flowchart LR
     H --> I[Review Report]
     I --> J[Validation Report]
     J --> K[Final Report]
+    K -. "if you approve" .-> PR[Draft PR]
 ```
 
 [Interactive version](diagrams/artifact-chain.html)
@@ -746,6 +761,8 @@ Configuration should control:
 - Specification providers.
 - Hooks.
 - Validation commands.
+- Browser verification.
+- Delivery (branch names, protected branches, pull request provider).
 - Permissions.
 
 Configuration must be validated before execution.
@@ -765,6 +782,7 @@ Key principles:
 - Protect secrets.
 - Avoid destructive operations without approval.
 - Avoid unauthorized production deployment.
+- Push only from a delivery plan the user approved, never with force.
 - Treat external content as untrusted.
 - Validate commands and configuration.
 - Limit worker scope where supported.
@@ -805,6 +823,7 @@ The initial version must remain focused on Claude Code native capabilities.
 | Independent review | Improve quality and reduce self-approval |
 | Bounded review loops | Prevent infinite iteration |
 | Safe installer | Preserve existing repository configuration |
+| Delivery outside the workflow | Keep commits and pushes behind a separate, approved plan |
 | Configurable models | Avoid hardcoded provider assumptions |
 | Future runtime extensibility | Enable evolution beyond native Claude Code |
 
@@ -843,6 +862,11 @@ How the logical components above map onto Claude Code mechanisms, as verified in
 | Security requirements and scanners | Classification records `securityAreas`; each needs a `Security (<area>)` task criterion that the reviewer verifies; `validation.commands.security` runs scanners at the end | ADR-0020 |
 | End-to-end checks | `validation.commands.e2e` runs the project's e2e suite in `final`; results carry evidence paths (`--artifact`); e2e criteria are `met` only after a passing run | ADR-0022 |
 | Running-app check | Read-only `verifier` (Playwright MCP, Sonnet), on by default and used at the orchestrator's discretion for web criteria no test can check; runs in `integrating`; evidence under `evidence/V<n>/`; a `not_observed` opens an issue and blocks completion; a PreToolUse guard keeps the browser to the verifier, allowed origins and the evidence folder | ADR-0023 |
+| Verifier setup | `/fabwright:init --verifier` writes the config, creates the secrets file with placeholders and registers the Playwright MCP server, from one approved plan; the verifier types secret names, and the server fills in the values | ADR-0029, ADR-0031 |
+| Repository skills | Paths of the applicable `.claude/skills/*/SKILL.md` in worker and review briefs; whoever writes the code reads them | ADR-0032 |
+| Validation runs | `fabwright-state run-validation` runs the commands recorded when the workflow started; `red-check` proves a regression test in a scratch copy | ADR-0026, ADR-0027 |
+| Archive and follow-ups | `fabwright-state archive` moves finished workflows to `.archive/`; `new --follows` links a workflow to the issues it fixes | ADR-0030 |
+| Delivery | `/fabwright:deliver` skill + `fabwright-state deliver` (`lib/delivery.mjs`): hash-bound plan, one commit, push without force, draft PR through `gh` or `glab`; each step recorded in the manifest | ADR-0033 |
 | Rework propagation | Reopening a completed task reopens its completed transitive dependants, which run again after it | ADR-0019 |
 | Discovery provider | User-invoked `/grill-with-docs`; native fallback skill | ADR-0005 |
 | Specification provider | Local templates or Spec Kit (specify/clarify/plan only) | ADR-0006 |

@@ -31,11 +31,11 @@ O Fabwright usa dois termos da manufatura enxuta. O **takt** é o ritmo que um p
 
 <p align="center">
   <a href="docs/diagrams/system-overview.html">
-    <img src="assets/diagrams/system-overview.png" alt="Visão geral do Fabwright: o classificador escolhe QUICK, STANDARD ou FULL-SPEC; o orquestrador distribui tarefas para subagentes workers; revisores independentes conferem o trabalho antes da integração, da validação e do relatório final" width="900" />
+    <img src="assets/diagrams/system-overview.png" alt="Visão geral do Fabwright: o classificador escolhe QUICK, STANDARD ou FULL-SPEC; o orquestrador distribui tarefas para subagentes workers; revisores independentes conferem o trabalho antes da integração, da validação e do relatório final; a entrega como pull request em rascunho é opcional" width="900" />
   </a>
 </p>
 
-O estado do workflow, a configuração e os hooks do Claude Code apoiam toda a execução. Abra a [versão interativa](docs/diagrams/system-overview.html) deste diagrama (em inglês), ou veja cada modo passo a passo nos [diagramas de workflow](docs/guide/workflows.pt-br.md).
+O estado do workflow, a configuração e os hooks do Claude Code apoiam toda a execução. Quando um workflow termina, o `/fabwright:deliver` pode transformá-lo em um pull request em rascunho, depois que você aprova o plano. Abra a [versão interativa](docs/diagrams/system-overview.html) deste diagrama (em inglês), ou veja cada modo passo a passo nos [diagramas de workflow](docs/guide/workflows.pt-br.md).
 
 ## Início rápido
 
@@ -119,7 +119,7 @@ A documentação de design e referência está disponível apenas em inglês: [r
 .claude-plugin/marketplace.json   marketplace "fabwright"
 plugins/fabwright/                  o plugin
   skills/{start,resume,status,deliver,archive,init}/  pontos de entrada (/fabwright:start, /fabwright:resume, /fabwright:status, /fabwright:deliver, /fabwright:archive, /fabwright:init)
-  agents/                         4 workers + 2 pesquisadores + 2 revisores
+  agents/                         4 workers + 2 pesquisadores + 2 revisores + o verifier
   hooks/                          hooks.json + fabwright-hook.mjs
   bin/                            fabwright-state, fabwright-install (no PATH do Bash)
   lib/                            núcleo determinístico (máquina de estados, DAG, classificador, instalador, guards)
