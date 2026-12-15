@@ -5,6 +5,7 @@
 # case directory and take no arguments). FIXTURE_ACTIVE=1 adds an active workflow.
 # FIXTURE_DESIGN=1 adds a small UI module, a theme and a design image.
 # FIXTURE_CONTRACT=0 turns off the SubagentStart contract hook (with FIXTURE_ACTIVE=1).
+# FIXTURE_REMOTE=1 adds a remote origin on a host that is neither GitHub nor GitLab (never contacted).
 # A case with evals/fixtures/scenarios/<case>/ also gets those files: committed/ before the
 # initial commit, after/ after it (a workflow's .fabwright/ state, a worker's uncommitted
 # edits). __BASE_REF__ in them becomes the initial commit.
@@ -12,10 +13,12 @@
 FIXTURE_ACTIVE=1
 FIXTURE_DESIGN=0
 FIXTURE_CONTRACT=1
+FIXTURE_REMOTE=0
 set -euo pipefail
 git init -q
 git config user.email eval@example.com
 git config user.name "Fabwright eval"
+if [ "$FIXTURE_REMOTE" = "1" ]; then git remote add origin https://git.example.com/acme/eval-fixture.git; fi
 mkdir -p src test
 cat > package.json <<'JSON'
 { "name": "eval-fixture", "version": "1.0.0", "type": "module", "scripts": { "test": "node --test" } }

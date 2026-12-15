@@ -89,6 +89,45 @@
       "description": "Branch checked out when the workflow was created. Absent on a detached HEAD, outside git, and in older manifests.",
       "type": "string"
     },
+    "ref": {
+      "description": "Ticket reference in plain text (fabwright-state new --ref, or ref). Delivery puts it in the branch name and the PR title, so trackers link the PR through their own git integration (ADR-0033). Optional.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9#][A-Za-z0-9._#/-]{0,63}$"
+    },
+    "preexisting": {
+      "description": "Paths that already had uncommitted changes, or were untracked, when the workflow was created; untracked folders end with /. Delivery never stages them (ADR-0033). Absent outside git, when there were too many to record, and in older manifests.",
+      "type": "array",
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "delivery": {
+      "description": "What fabwright-state deliver has done so far (ADR-0033). Each part is filled in as its step succeeds; a rerun plans only what is missing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch", "remote", "at"],
+      "properties": {
+        "ref": { "type": "string" },
+        "branch": { "type": "string", "minLength": 1 },
+        "base": { "description": "The branch the new branch was created from, or the PR's target.", "type": "string" },
+        "createdBranch": { "type": "boolean" },
+        "remote": { "type": "string", "minLength": 1 },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
+        "pushed": { "type": "boolean" },
+        "pullRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider"],
+          "properties": {
+            "provider": { "enum": ["gh", "glab", "none"] },
+            "url": { "type": "string", "pattern": "^https?://" },
+            "draft": { "type": "boolean" }
+          }
+        },
+        "error": { "description": "The last step that failed, and why.", "type": "string" },
+        "at": { "type": "string" }
+      }
+    },
     "followsUp": {
       "description": "Issues of earlier workflows that this workflow fixes (fabwright-state new --follows). On completion they are set to resolved in those workflows (ADR-0030).",
       "type": "array",

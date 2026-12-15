@@ -122,12 +122,27 @@ O relatório precisa bater com o estado do workflow: o Fabwright se recusa a con
 
 O workflow nunca faz commit, push ou deploy, e permanece na branch em que você está, a menos que você ou o `CLAUDE.md` do repositório peçam outra. Se arquivos rastreados tiverem mudanças não commitadas no início, ele avisa, porque a revisão as leria como parte da mudança. Ele diz o que está pronto e deixa isso com você.
 
+## Entregando: branch, commit e pull request
+
+Um workflow deixa suas mudanças sem commit na branch em que você estava. O `/fabwright:deliver [id]` transforma um workflow concluído em uma branch, um commit, um push e um pull request em rascunho ([ADR-0033](../adr/0033-deliver-a-completed-workflow-as-a-branch-and-pull-request.md), em inglês):
+
+- **Ele planeja antes e não muda nada** até você aprovar. O plano mostra a branch, os arquivos, a mensagem de commit, o remote e o pull request. O Claude Code também pergunta antes de o plano aprovado rodar: o `/fabwright:init` adiciona uma regra `ask` para isso.
+- **Branch.** Na `main` (a branch padrão do remote) ou numa branch de `delivery.protectedBranches`, ele cria uma: `spk-994-<slug>` com referência de ticket, `fabwright/<slug>` sem. Em qualquer outra branch, faz o commit nela.
+- **Referência do ticket.** Passe com `/fabwright:start --ref SPK-994 …`, ou deixe o `/fabwright:deliver` propor a chave que encontrar no pedido. Ela vai para o nome da branch e o título do PR, que é como o Linear, o Jira e o GitHub ligam o PR. O Fabwright não chama nenhum tracker.
+- **Só os arquivos do workflow.** Os arquivos que as tarefas mudaram entram no commit. Arquivos que já tinham mudanças antes do workflow, mudanças que nenhuma tarefa declarou, `.env` e outros caminhos protegidos ficam de fora. O plano lista esses arquivos, e você pode incluir um não declarado.
+- **Um commit.** A mensagem segue a convenção do repositório quando o `CLAUDE.md` define uma. Nunca faz push com force, nem para uma branch protegida.
+- **Pull request.** Aberto com `gh` ou `glab` quando o remote está no GitHub ou no GitLab e a CLI está autenticada, em rascunho por padrão. A descrição vem do relatório final. Caso contrário, a entrega para depois do push e salva o título e o corpo para você colar.
+- **Se um passo falhar** (um hook de pre-commit, sem rede, autenticação), o que já foi feito continua feito. Corrija a causa e rode `/fabwright:deliver` de novo: ele planeja só o que falta.
+- **O relatório final** ganha uma seção Delivery com a branch, o commit e o link do PR.
+
+Configuração: `delivery` na [configuração](configuration.pt-br.md). Pela CLI: `fabwright-state deliver ID` (plano), `deliver ID --approve HASH`, `ref ID [R | --clear]`.
+
 ## Após a conclusão: follow-ups
 
 Um workflow pode terminar com issues em aberto, por exemplo achados de revisão que não eram obrigatórios e não foram corrigidos na rodada extra ([configuração](configuration.pt-br.md)). Eles ficam registrados no manifest (`fabwright-state show <id>`) e listados no relatório final com um pedido pronto para colar.
 
 - Um workflow `completed` é final. O `/fabwright:resume` não o reabre.
-- **Para corrigir os follow-ups com o Fabwright**, faça commit (ou stash) da mudança concluída primeiro, para que o diff do novo workflow contenha só as correções. Depois cole o pedido do fim do relatório final, por exemplo `/fabwright:start --follows wf-…:I1,I2 Corrigir as issues I1, I2 do workflow wf-…: …`. Ele é classificado como qualquer pedido, geralmente QUICK. Você ganha validação, os guards e, quando o risco pede, uma revisão.
+- **Para corrigir os follow-ups com o Fabwright**, faça commit da mudança concluída primeiro (o `/fabwright:deliver` faz isso), ou stash, para que o diff do novo workflow contenha só as correções. Depois cole o pedido do fim do relatório final, por exemplo `/fabwright:start --follows wf-…:I1,I2 Corrigir as issues I1, I2 do workflow wf-…: …`. Ele é classificado como qualquer pedido, geralmente QUICK. Você ganha validação, os guards e, quando o risco pede, uma revisão.
 - **O `--follows` liga os dois workflows.** Enquanto o novo roda, o anterior mostra `I1 open → being fixed in wf-…`, e nenhum outro workflow pode pegar a mesma issue. Quando o novo termina, o Fabwright marca as issues como `resolved` no workflow anterior ("fixed in wf-…") e acrescenta uma seção **Follow-up status** ao fim do relatório final dele; assim, ao ler aquele relatório, você vê o que foi corrigido depois. Se o novo workflow for cancelado, as issues voltam a ficar abertas. Uma issue que acabou não sendo corrigida é devolvida antes da conclusão (`fabwright-state follows <id> --drop wf-…:I2`).
 - **`fabwright-state issues`** lista as issues não resolvidas de todos os workflows, inclusive os arquivados, com o workflow que está corrigindo cada uma. `--all` inclui as resolvidas e as aceitas. O `/fabwright:status` mostra a mesma lista.
 - **Para corrigi-los sem o Fabwright**, peça diretamente ao Claude, sem slash command. Isso serve para mudanças pequenas, mas nenhum workflow está ativo: nada é rastreado, os guards ficam inativos e não há revisão independente.

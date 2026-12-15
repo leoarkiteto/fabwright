@@ -57,5 +57,12 @@
     "blockedCommands": [],
     "allowGitPush": false
   },
+  "delivery": {
+    "branchName": { "withRef": "{ref}-{slug}", "withoutRef": "fabwright/{slug}" },
+    "protectedBranches": [],
+    "remote": "origin",
+    "pullRequest": "auto",
+    "draft": true
+  },
   "artifacts": { "commitWorkflows": false }
 }

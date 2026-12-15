@@ -1,7 +1,7 @@
 // Copies plugins/fabwright/evals/fixtures/scaffold.sh into every eval case.
 // Scaffold scripts must live inside their case directory and take no
 // arguments, so cases that need an active workflow get FIXTURE_ACTIVE=1 baked in,
-// and cases that need a design image get FIXTURE_DESIGN=1.
+// cases that need a design image get FIXTURE_DESIGN=1, and cases that need a git remote get FIXTURE_REMOTE=1.
 // A case with evals/fixtures/scenarios/<case>/ also gets those files written by
 // its scaffold: committed/ before the initial commit, after/ after it. A trailing
 // .fixture is dropped from file names (it keeps `node --test` off the fixture's tests).
@@ -15,9 +15,12 @@ export const ACTIVE_WORKFLOW_CASES = ["guard-blocks-push", "session-notice-no-au
 export const DESIGN_CASES = ["design-repo-image-note", "design-pasted-image-asks-to-save"];
 // Cases that run with the SubagentStart contract hook off (the comparison arm).
 export const NO_CONTRACT_CASES = ["worker-contract-guide"];
+// Cases that need a git remote (delivery plans a push to it; nothing is pushed).
+export const REMOTE_CASES = ["deliver-plans-and-asks"];
 const DEFAULT_LINE = 'FIXTURE_ACTIVE="${FIXTURE_ACTIVE:-0}"';
 const DESIGN_LINE = 'FIXTURE_DESIGN="${FIXTURE_DESIGN:-0}"';
 const CONTRACT_LINE = 'FIXTURE_CONTRACT="${FIXTURE_CONTRACT:-1}"';
+const REMOTE_LINE = 'FIXTURE_REMOTE="${FIXTURE_REMOTE:-0}"';
 const COMMITTED_MARK = "# @scenario-committed\n";
 const AFTER_MARK = "# @scenario-after\n";
 const SCENARIOS = join(EVALS, "fixtures", "scenarios");
@@ -59,6 +62,7 @@ export function expectedScaffolds() {
   if (!source.includes(DEFAULT_LINE)) throw new Error("fixture lost its FIXTURE_ACTIVE line");
   if (!source.includes(DESIGN_LINE)) throw new Error("fixture lost its FIXTURE_DESIGN line");
   if (!source.includes(CONTRACT_LINE)) throw new Error("fixture lost its FIXTURE_CONTRACT line");
+  if (!source.includes(REMOTE_LINE)) throw new Error("fixture lost its FIXTURE_REMOTE line");
   if (!source.includes(COMMITTED_MARK) || !source.includes(AFTER_MARK)) throw new Error("fixture lost a @scenario marker");
   const cases = readdirSync(EVALS, { withFileTypes: true })
     .filter((d) => d.isDirectory() && existsSync(join(EVALS, d.name, "prompt.md")))
@@ -69,6 +73,7 @@ export function expectedScaffolds() {
       .replace(DEFAULT_LINE, `FIXTURE_ACTIVE=${ACTIVE_WORKFLOW_CASES.includes(c) ? 1 : 0}`)
       .replace(DESIGN_LINE, `FIXTURE_DESIGN=${DESIGN_CASES.includes(c) ? 1 : 0}`)
       .replace(CONTRACT_LINE, `FIXTURE_CONTRACT=${NO_CONTRACT_CASES.includes(c) ? 0 : 1}`)
+      .replace(REMOTE_LINE, `FIXTURE_REMOTE=${REMOTE_CASES.includes(c) ? 1 : 0}`)
       .replace(COMMITTED_MARK, () => scenarioBlock(c, "committed"))
       .replace(AFTER_MARK, () => (SCENARIO_CASES.includes(c) ? `FIXTURE_BASE=$(git rev-parse HEAD)\n${scenarioBlock(c, "after")}` : ""))}`
       .replace(/^(# GENERATED[^\n]*\n)(#!\/usr\/bin\/env bash\n)/, "$2$1"),

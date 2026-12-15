@@ -6,7 +6,7 @@
 
 1. **Claude Code's permission system.**
    - Fabwright never grants itself permissions.
-   - It asks you to add exactly two narrow allow rules (`Bash(fabwright-state *)`, `Edit(/.fabwright/**)`, ADR-0010).
+   - It asks you to add exactly two narrow allow rules (`Bash(fabwright-state *)`, `Edit(/.fabwright/**)`, ADR-0010), and one ask rule, so Claude Code asks before `fabwright-state deliver --approve` commits, pushes and opens a pull request (ADR-0033).
    - It can propose deny rules for secrets and `git push`.
    - Deny rules are the real boundary: they hold in every session and for every tool.
 2. **The Fabwright andon hooks** (during active workflows only). They deny:

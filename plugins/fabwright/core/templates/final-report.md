@@ -47,7 +47,7 @@ Run `V<n>` · Status: <completed | partial | blocked> · Note: `evidence/V<n>.md
 - …
 
 ## When you open the PR
-Fabwright opens no pull request and updates no ticket; this is what the PR's reviewers and CI should look at.
+Fabwright updates no ticket, and opens a pull request only through `/fabwright:deliver`, which puts this section in its description. This is what the PR's reviewers and CI should look at.
 - CI checks to watch: <checks skipped or not configured here (for example e2e, security), checks run here only with `validation.env` or that failed only on the local environment, and checks CI runs that this workflow did not; or "none beyond what ran here">
 - Not verified at runtime: <criteria `not_verifiable`, or checked by reading code only; a pending visual check; or "none">
 - Worth pointing reviewers to: <open issues and decisions a reviewer should know (accepted risks, scope deviations, compatibility or rollback concerns), by ID; or "none">

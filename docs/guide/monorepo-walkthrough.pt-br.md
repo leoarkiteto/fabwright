@@ -74,7 +74,7 @@ Abra o Claude Code na raiz do monorepo:
 | Regras de deny | Opcionais. Elas valem para **todas** as sessões, não só para workflows |
 | Comandos de validação | Confirme `make test`, `make lint`, `make typecheck`, `make build` |
 
-Confira se o plano mostra `Bash(fabwright-state *)` e `Edit(/.fabwright/**)` e então aprove-o.
+Confira se o plano mostra `Bash(fabwright-state *)`, `Edit(/.fabwright/**)` e a regra de ask `Bash(fabwright-state deliver *--approve*)` e então aprove-o.
 
 **Alternativa manual:** adicione as duas regras a `permissions.allow` em `.claude/settings.local.json` e crie `.fabwright/config.json` como no A4.
 

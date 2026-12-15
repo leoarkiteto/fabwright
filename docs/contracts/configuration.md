@@ -31,6 +31,7 @@ A repo config needs only `{ "schemaVersion": 1 }` plus the keys it changes.
 | `verification` | the verifier's app URL, allowed origins, browser call budget (ADR-0023) and the secret names it may type into sign-in fields (ADR-0029) | `baseUrl: null` (asked with the plan approval, or when needed in QUICK), `allowedOrigins` loopback on any port, `callBudget: 30`, `secretNames: []` (names of the Playwright MCP server's `--secrets` file, `^[A-Z][A-Z0-9_]{2,63}$`, at most 10; never values). With `roles.verifier` enabled, `baseUrl` must match an allowed origin |
 | `hooks` | per-hook toggles (see [hooks.md](hooks.md)) | resume, command guard and manifest validation on; post-edit format off. The format hook runs `validation.commands.format`, with `{file}` replaced by the edited path when present |
 | `security` | protected paths, extra blocked commands, push policy | `.env*`, keys, secrets; `allowGitPush: false` |
+| `delivery` | branch name templates, protected branches, remote, pull request provider and draft, for delivering a completed workflow (ADR-0033) | `branchName.withRef: {ref}-{slug}`, `branchName.withoutRef: fabwright/{slug}`, `protectedBranches: []` (the remote's default branch is always protected), `remote: origin`, `pullRequest: auto`, `draft: true` |
 | `artifacts` | whether workflows are committed | `false` |
 
 ## Model routing
@@ -47,6 +48,14 @@ A repo config needs only `{ "schemaVersion": 1 }` plus the keys it changes.
 - `resolveEffort(config, role, mode, { priorAttempts })`: with `priorAttempts > 0` the level goes up one step (`low` → `medium` → `high` → `xhigh` → `max`), once, whatever the attempt number. `null` stays `null`; `max` stays `max`. `execution.raiseEffortOnRetry: false` turns this off. `fabwright-state route <role> <id> --task <T>` takes `priorAttempts` from the task's `attempts`, so a retry and rework after a review are both raised. The result carries `baseEffort` (the mode's level) next to `effort`. See ADR-0018.
 - Levels: `low`, `medium`, `high`, `xhigh`, `max` (`common.schema.json#/$defs/effortLevel`). A model that lacks a level runs at the highest level it supports below it.
 - What actually runs can still differ: `CLAUDE_CODE_EFFORT_LEVEL` and the org's effort cap take precedence. The manifest records the *requested* level in `assignment.effort`. See ADR-0017.
+
+## Delivery
+
+- `branchName.withRef` must contain `{ref}`, so the tracker can link the PR through its git integration. `branchName.withoutRef` must contain `{slug}` or `{id}` and cannot use `{ref}`. Placeholders: `{ref}`, `{slug}` (the workflow ID without `wf-<date>-`), `{id}`. Other characters: letters, digits and `. _ / -`. The result is lowercased.
+- A new branch is created only when the checked-out branch is the remote's default branch or matches `protectedBranches` (`*` within one path segment). Otherwise delivery commits on the current branch.
+- `remote` and `protectedBranches` go on a command line, so they cannot start with `-` and allow no spaces or shell characters.
+- `pullRequest`: `auto` picks `gh` or `glab` from the remote's host when that CLI is installed and signed in, otherwise `none`. `none` stops after the push and prints the title and body.
+- Delivery runs only from a plan the user approved; none of these keys lets it run without one. `security.allowGitPush` is unrelated: it governs plain `git push` from the model, not delivery.
 
 ## Validation commands
 

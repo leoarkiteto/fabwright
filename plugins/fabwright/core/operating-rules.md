@@ -41,6 +41,7 @@ These apply whenever you read or change code yourself: QUICK, a task you take on
 - Work on the branch that is checked out. **Do not create or switch branches** unless the user, or the repository's own instructions (`CLAUDE.md`), ask for it. Build output and generated files of another branch make validation fail for reasons that have nothing to do with the change.
 - If they do ask for a branch, say which one before you create it, and do it before the first code change. Do not switch back at the end: the workflow does not commit, so its changes would move along. In the final summary, name the branch the changes are on and the one the workflow started from (`branch` in `fabwright-state show <id> --json`).
 - Never stash, commit or discard changes that were there before the workflow.
+- **A workflow never commits, pushes or opens a pull request.** After `transition completed`, end the summary with one line: `/fabwright:deliver <id>` turns the change into a branch, a commit and a pull request after the user approves its plan. Do not run it, or any step of it, yourself; only the user invokes it (ADR-0033).
 
 ## Honesty
 

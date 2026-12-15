@@ -1,7 +1,7 @@
 ---
 name: start
 description: Start an Fabwright workflow for a development request. Classifies it as QUICK, STANDARD or FULL-SPEC and runs the matching workflow with tracked state in .fabwright/.
-argument-hint: "[--mode quick|standard|full_spec] [--follows wf-…:I1,I2] <development request>"
+argument-hint: "[--mode quick|standard|full_spec] [--follows wf-…:I1,I2] [--ref <ticket>] <development request>"
 disable-model-invocation: true
 allowed-tools: Bash(fabwright-state *) Edit(/.fabwright/**) Read Grep Glob
 ---
@@ -29,11 +29,12 @@ Request: $ARGUMENTS
 4. **Parse the leading flags.** Remove them from the request text.
    - `--mode <quick|standard|full_spec>` forces the mode.
    - `--follows <workflow>:I<n>,I<m>` (may repeat) says the request fixes issues of an earlier workflow. Pass each one to `new` as it is.
+   - `--ref <ticket>` is a ticket reference (`SPK-994`, `#123`) that delivery puts in the branch name and the pull request title. Pass it to `new` as it is. Do not ask for one when it is missing: `/fabwright:deliver` proposes it later from the request.
    - If the request names issues of an earlier workflow without `--follows` (for example "fix I2 from wf-20261210-login"), ask the user whether this workflow should take them on, and add `--follows` if they agree. `fabwright-state issues` lists the unresolved ones.
 
 5. **Create the workflow.** Pass the request **verbatim** through stdin:
    ```bash
-   fabwright-state new --title "<≤ 8-word title>" [--follows <workflow>:I<n>,I<m>] --request-file - <<'REQUEST'
+   fabwright-state new --title "<≤ 8-word title>" [--follows <workflow>:I<n>,I<m>] [--ref <ticket>] --request-file - <<'REQUEST'
    <the request, exactly as written, without the leading flags>
    REQUEST
    ```

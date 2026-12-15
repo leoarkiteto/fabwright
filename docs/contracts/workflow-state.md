@@ -22,7 +22,8 @@ Enforcement: schema validation in `lib/schema.mjs`; transition rules in `lib/sta
         ├── reviews/<attempt>-<kind>.json      # review reports
         ├── evidence/V<n>.md                   # verifier notes; V<n>/ holds snapshots and screenshots
         ├── validation/<kind>-<n>.log          # full output of a run-validation command
-        └── final-report.md
+        ├── final-report.md
+        └── delivery/                          # input.json, commit-message.txt, pr-body.md (ADR-0033)
     └── .archive/
         └── wf-YYYYMMDD-<slug>/  # an archived workflow, moved whole (ADR-0030)
 ```
@@ -92,6 +93,12 @@ any non-terminal status, or failed → cancelled   (user-approved only; final)
 
 `fabwright-state new` records `baseRef` (the commit) and `branch` (absent on a detached HEAD or outside git), and writes the request, verbatim, to `request.md` (`artifacts.request`). Worker and review briefs point to that file instead of repeating the request; hooks deny edits to it as they do for the manifest. It warns on stderr when tracked files outside `.fabwright/` already have uncommitted changes, because reviews read the diff against `baseRef`. `transition completed` prints a note when the checkout is on another branch by then. Neither blocks: Fabwright does not switch branches itself.
 
+It also records `preexisting`: the paths outside `.fabwright/` that already had uncommitted changes or were untracked (untracked folders as `dir/`, both paths of a rename). Delivery never stages them (ADR-0033). An empty list means a clean checkout; the field is absent outside git, in older manifests, and when there were more than 1000 such paths (`new` then warns that delivery will ask about every file outside the tasks' scopes).
+
+### Ticket reference
+
+`new --ref R` stores `ref`, a ticket reference in plain text (`SPK-994`, `#123`). `ref ID` prints it, `ref ID R` sets it and `ref ID --clear` removes it, in any status, completed included, because delivery may ask for it after completion. Delivery puts it in the branch name and the PR title, so trackers link the PR through their own git integration; Fabwright never calls a tracker (ADR-0033). Because it goes into a branch name and a command line, it is 1–64 characters of letters, digits and `. _ # / -`, starts with a letter, digit or `#`, and has no `..`, `//` or trailing `.` or `/`. `show` prints it.
+
 ### The final report must be current
 
 Recording the `finalReport` artifact also records `reportBasis`: each issue's status and the number of validation results and verifier runs at that moment. `transition completed` is refused when:
@@ -146,7 +153,19 @@ The header and the tables stay the model's text; these checks catch a report wri
 - **Cancellation:** `transition cancelled` clears `followUp` on the linked issues, which are open again.
 - `issues [--all]` lists the `open` and `escalated` issues of every workflow, archived ones included, with the workflow fixing each; `--all` adds the others.
 
-## 6. Resumability
+## 6. Delivery (ADR-0033)
+
+`deliver ID` plans how a `completed` workflow becomes a branch, one commit, a push and a pull request, and changes nothing. `deliver ID --approve HASH` runs that plan after the user approved it, and refuses when the plan's hash changed since (`HEAD`, the current branch, the files to commit or their content, the message, the remote, the provider, the PR text).
+
+- **Branch.** On the remote's default branch (`refs/remotes/<remote>/HEAD`; `main` and `master` when it is unknown), on a branch matching `delivery.protectedBranches`, or on a detached HEAD, it creates `delivery.branchName.withRef` or `.withoutRef`, lowercased. An existing local branch of that name is a problem, not a reuse. On any other branch it commits there, and the PR targets the default branch.
+- **Files.** Changed paths (`git status`, every untracked file) that a task declared, in a report's `filesChanged` or by its `scope.files`. Paths in `preexisting` are left out, and listed when a task declared them. Undeclared changes are listed and left out unless named with `--include`. `security.protectedPaths` and `.fabwright/` are never staged. It stages with `git add -A -- <files>` and commits with `git commit --file <msg> -- <files>`, so anything else already staged stays staged and out of the commit. A failed commit (a pre-commit hook, no author) unstages the files again.
+- **Message and PR text.** Subject `<ref>: <title>` (or the title), body the final report's Outcome and `Fabwright workflow: <id>`. The PR body takes the final report's Outcome, Requirements and acceptance, Validation, Observed in the running app, Review, When you open the PR, and Open issues and follow-ups sections; a report with other headings is used whole, without Request and the sections Fabwright appends. `--file` overrides `subject`, `body`, `title` and `prBody`; `--include` adds files. Both are kept in `delivery/input.json` for later calls; `--reset` forgets them.
+- **Push.** `git push -u <remote> <branch>`. Never with force, and never to a protected branch.
+- **Pull request.** `gh pr create --repo HOST/PATH --head B --title T --body-file F [--base B] [--draft]`, or `glab mr create --repo URL --source-branch B --title T --description-file F --push=false --yes [--target-branch B] [--draft]`. `delivery.pullRequest: auto` picks one from the remote's host after `auth status --hostname HOST` succeeds, and otherwise opens none and says why; an explicit provider that is missing or signed out is a problem in the plan. With gh, an open PR for the branch is recorded instead of opening another.
+- **Record.** `delivery` in the manifest gets `branch`, `base`, `createdBranch`, `remote`, `ref`, then `commit`, `pushed` and `pullRequest` as each step succeeds, and `error` when one fails. A rerun plans only the steps left; after the commit it requires that branch checked out and still containing the commit, and never commits again. The final report gets a `## Delivery` section (marker `<!-- fabwright:delivery -->`), replaced on a rerun.
+- **Guard.** The command guard never inspects `fabwright-state` commands (hooks.md), so this push is not denied. That is the exception ADR-0033 makes: only a plan the user approved, never with force, only to the planned branch. `security.allowGitPush` still governs any other push.
+
+## 7. Resumability
 
 A session can resume a workflow from `manifest.json` alone:
 
