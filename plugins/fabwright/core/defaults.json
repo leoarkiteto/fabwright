@@ -15,10 +15,14 @@
     "reviewer":   { "quick": "medium", "standard": "high",   "full_spec": "high" }
   },
   "roles": {
-    "frontend-worker":       { "agent": "fabwright:frontend-worker",       "kind": "worker",   "model": "efficient", "enabled": true },
-    "backend-worker":        { "agent": "fabwright:backend-worker",        "kind": "worker",   "model": "efficient", "enabled": true },
-    "qa-worker":             { "agent": "fabwright:qa-worker",             "kind": "worker",   "model": "efficient", "enabled": true },
-    "devops-worker":         { "agent": "fabwright:devops-worker",         "kind": "worker",   "model": "efficient", "enabled": true },
+    "frontend-worker":       { "agent": "fabwright:frontend-worker",       "kind": "worker",   "model": "efficient", "enabled": true,
+                               "description": "UI, components, client state, styling and their tests, on the web and in React Native/Expo apps." },
+    "backend-worker":        { "agent": "fabwright:backend-worker",        "kind": "worker",   "model": "efficient", "enabled": true,
+                               "description": "APIs, business logic, persistence, migration files, background jobs and their tests." },
+    "qa-worker":             { "agent": "fabwright:qa-worker",             "kind": "worker",   "model": "efficient", "enabled": true,
+                               "description": "Test strategy, new or updated tests and integration checks. Not production code." },
+    "devops-worker":         { "agent": "fabwright:devops-worker",         "kind": "worker",   "model": "efficient", "enabled": true,
+                               "description": "CI/CD configuration, build scripts, container and infrastructure definitions. Never deploys." },
     "research-worker":       { "agent": "fabwright:research-worker",       "kind": "researcher", "model": "light",   "enabled": true },
     "design-worker":         { "agent": "fabwright:design-worker",         "kind": "researcher", "model": "efficient", "enabled": true,
                                "effort": { "quick": "low", "standard": "medium", "full_spec": "medium" } },

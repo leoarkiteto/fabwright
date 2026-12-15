@@ -6,6 +6,11 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Added
+
+- A role in `.fabwright/config.json` can have a `description` (up to 300 characters) that says what it owns. The orchestrator chooses the worker for each task by it, so a worker role you add is no longer judged by its name alone. The four built-in workers have one by default.
+- A guide to customizing Fabwright: adding your own workers, replacing built-in agents, turning parts off and sharing agents between repositories ([Customize Fabwright](docs/guide/customize.md)).
+
 ## [0.13.0-beta] - 2026-12-15
 
 ### Added

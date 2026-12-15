@@ -25,7 +25,7 @@ The roles differ in **scope, tool access and checks**, not just in name:
 - The design worker (also kind `researcher`) is the only role with Figma MCP tools (`mcp__figma__*`, `mcp__plugin_figma_figma__*`, `mcp__claude_ai_Figma__*`, `mcp__figma-desktop__*`), when the user has a Figma server. It has `Read, Grep, Glob` besides, and no web, `Edit`, `Write` or `Bash`. Its contract lives in its own prompt (§8).
 - The verifier (also kind `researcher`) is the only role that may use Playwright MCP browser tools while a workflow is active; a PreToolUse hook enforces it. It has `Read, Grep, Glob` and a named list of `mcp__playwright__browser_*` tools, without `browser_evaluate`, `browser_run_code_unsafe`, `browser_file_upload` or `browser_tabs`, and no web, `Edit`, `Write` or `Bash`. Its contract lives in its own prompt (§9).
 
-Custom roles are added in `config.roles` and may point at the repository's own agents. They must still honour this contract.
+Custom worker roles are added in `config.roles` and may point at the repository's own agents or another plugin's. They must still honour this contract. Their `description` says what they own; the orchestrator chooses a worker role for each task by it. Reviewers and researchers are dispatched by their built-in role name, so an extra role of those kinds is accepted but never used; a repository can route the built-in role to its own agent instead. Guide: [customize.md](../guide/customize.md).
 
 The orchestrator itself (main thread) may execute QUICK tasks directly, without delegation, and may act as integrator.
 

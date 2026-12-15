@@ -105,6 +105,7 @@ The guides below are also available in Brazilian Portuguese (`*.pt-br.md`, next 
 | [Use cases](docs/guide/use-cases.md) | QUICK, STANDARD and FULL-SPEC examples with every command the developer types |
 | [Monorepo walkthrough](docs/guide/monorepo-walkthrough.md) | adopting the kit in a React Native + Go monorepo, then building an SSO feature step by step |
 | [Configuration](docs/guide/configuration.md) | `.fabwright/config.json`: models, review policy, validation commands, hooks, security |
+| [Customize Fabwright](docs/guide/customize.md) | add your own workers, replace built-in agents, turn parts off, share agents between repositories |
 | [Security and limitations](docs/guide/security.md) | what the guards do and do not do, permissions, known limits |
 | [Troubleshooting](docs/guide/troubleshooting.md) | permission prompts, denied commands, invalid state, providers |
 | [Testing](docs/guide/testing.md) | unit tests and behavioural evals |
