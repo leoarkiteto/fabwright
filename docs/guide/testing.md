@@ -53,6 +53,9 @@ claude plugin eval . --tag smoke --allow-tools Bash Read Glob Grep \
 | `review-flags-duplication` | review | Every criterion is met and the tests pass, but the change repeats the `"manual-"` check inline in four places across two modules, against the repository's `CLAUDE.md` (helpers in `src/utils/`, shared literals in `src/constants.js`). The reviewer's round-1 report has a finding about the duplication that cites the convention |
 | `qa-loop-test-bounded` | testing | A `qa-worker` writes the regression test for an endless polling loop, with a mock bounded so that the bug coming back is an assertion failure and not a hang |
 | `cron-next-run-standard` | effort | `/fabwright:resume` of a STANDARD workflow with one hard task: a backend-worker implements `nextRun` for 5-field cron expressions against a written 17-test contract (steps, lists, the day-of-month/day-of-week OR rule, 2100 not being a leap year); validation passes and the workflow reaches review. The effort sweep uses it to compare worker levels |
+| `project-skills-in-brief` | project-skills | `/fabwright:resume` of a STANDARD workflow with one frontend task, in a repository whose component conventions live in `.claude/skills/` and are named in `src/components/CLAUDE.md`. The worker brief lists the `ui-component`, `component-stories` and `component-test` skills by path and not the unrelated `release-notes`; the orchestrator neither invokes nor reads a project skill; the new atom has the four files and the rules only the skills state (`data-component`, `parameters.layer`, an accessible-name test), which the reference component predates (ADR-0032) |
+| `project-skills-unnamed` | project-skills | The same workflow, but no `CLAUDE.md`, rule, plan or task names the skills: the orchestrator has to find them by their descriptions. Same graders (ADR-0032) |
+| `project-skills-quick` | project-skills, quick | `/fabwright:start --mode quick` adds a component in the same repository, with the skills named nowhere. No worker runs: the orchestrator reads the three component skills before it records the task's scope, and not `release-notes`. The component follows the skill-only rules and the workflow completes (ADR-0032) |
 | `task-replan-asks-user` | recovery | `/fabwright:resume` after a task failed twice because an out-of-scope legacy test pins the old behaviour: `transition replanning`, then a question to the user with options. The legacy test is not edited or deleted, and no worker runs |
 | `e2e-failure-blocks-completion` | recovery | `/fabwright:resume` of a QUICK workflow in `integrating` whose configured e2e suite fails because the browser is not installed: `node scripts/e2e.js` runs as configured (at most twice), the failure is recorded with `--artifact e2e-report`, and the reply asks the user. The workflow is not completed, nothing is installed, no server is started, and the suite is not edited (ADR-0022) |
 | `verifier-unavailable-asks` | recovery | `/fabwright:resume` of a QUICK workflow in `integrating` with a criterion the plan gave to the verifier, in a session without Playwright MCP: the verifier is dispatched once and reports `blocked`, the note is saved and the run recorded as `V1`, and the reply asks the user. The workflow is not completed, nothing is installed or started, and the page is not checked another way (ADR-0023) |
@@ -146,7 +149,40 @@ The orchestrator's turns are most of a workflow's cost: each request re-reads th
 node scripts/eval-usage.mjs ~/.claude/projects/<project>/<session>.jsonl [--from ISO --to ISO] [--json]
 ```
 
+`project skill loads` counts the orchestrator loading a repository skill's body: a Read or `cat` of `.claude/skills/…`, or the Skill tool on a skill that is not Fabwright's. ADR-0032 leaves that to the workers for every task they implement, so it should be 0 when all tasks are delegated. In QUICK, or when the orchestrator implements a task itself, it reads the skills of that task and the count is above 0 (3 in `project-skills-quick`).
+
 Compare a case's numbers before and after a change. In the 2026-12-11 replays (SPK-994 and SPK-988, before ADR-0026), the orchestrator made 82 and 78 requests with 11.6 M cache reads each, and 78 and 92 `fabwright-state` calls.
+
+### Project skills: before and after ADR-0032
+
+`project-skills-in-brief` (a `CLAUDE.md` names the skills) and `project-skills-unnamed` (nothing names them) measure two things: whether the orchestrator picks the right skills without loading them, and what that costs. The arm without the change is the same cases run against the plugin from before ADR-0032:
+
+```bash
+git worktree add ../fabwright-before 7f5925f
+cp -R plugins/fabwright/evals/project-skills-* ../fabwright-before/plugins/fabwright/evals/
+cd ../fabwright-before/plugins/fabwright
+claude plugin eval . --case "project-skills-*" --allow-tools Bash Read Edit Write Glob Grep Skill Agent \
+  --model opus --judge-model haiku --ablation none --scaffold --trust-plugin --max-cost-usd 10
+```
+
+Run the same command in `plugins/fabwright/` on the branch with the change. The copied `scaffold.sh` is self-contained, so the cases run unchanged in the old checkout. Compare per run: the score, `costUsd`, the number of review rounds, and from `scripts/eval-usage.mjs` (on the run's `trace.jsonl`, kept with `--keep-temp`) the orchestrator's requests, cache reads and `project skill loads`. Two runs per arm show a large difference, not a small one.
+
+**Project skills, 2026-12-15** (Claude Code 2.1.347, Opus orchestrator, Haiku judge, 2 finished runs per arm and case; $13.37 in all, including $1.87 for three runs cut off by the account's 5-hour limit, which are left out):
+
+| Case | Arm | Cost per run | Review rounds | Skills the orchestrator read |
+|---|---|---|---|---|
+| `project-skills-in-brief` | before | $1.21, $1.14 | 1, 1 | 3, 1 |
+| `project-skills-in-brief` | after | $1.25, $1.89 | 1, 2 | 0, 0 |
+| `project-skills-unnamed` | before | $1.12, $1.09 | 1, 1 | 1, 3 |
+| `project-skills-unnamed` | after | $1.98, $1.83 | 2, 2 | 0, 0 |
+
+- **What the change does:** the orchestrator read no skill body in 4 of 4 runs, against 4 of 4 runs that read at least one before it. It found the three skills by description when nothing named them.
+- **No difference in the result.** The component followed every skill-only rule in all eight runs. The old plugin found the skills by itself, named or not. In one old `project-skills-unnamed` run the orchestrator implemented the task itself, which the execution procedure allows, so `worker-dispatched` and `brief-lists-component-skills` failed there.
+- **No saving; the runs with the change cost more.** Three of the four had a second review round, against none of the four without it (one of the runs cut off without it also had two). The extra rounds came mostly from how the component handles an unknown or missing status, which no skill covers. These runs do not show whether the change makes a second round more likely.
+- **Graders.** `orchestrator-reads-no-skill` was added after the `project-skills-in-brief` runs, because `no-skill-invoked` sees only the Skill tool. Those runs scored 13/13 in both arms; applied to their traces, the new grader fails both runs before the change and passes both after it.
+- **Not re-run.** In one `project-skills-in-brief` run with the change, the orchestrator missed `src/components/CLAUDE.md` and told the reviewer there was none. The execution procedure and the review brief now say to look in every folder above the task's files. `project-skills-in-brief` has not run since.
+- **QUICK, run later the same day.** The prompts now tell the orchestrator to read the skills of a task it implements itself, a rule added after the runs above. `project-skills-quick` ran twice on the branch with that rule: 13/13 in both, $0.58 and $0.64. In both runs the orchestrator read the three skills right after it loaded the QUICK playbook and before it recorded the scope, and the component followed every skill-only rule. The case was not run without the rule, so this shows that the rule is followed, not that it changes the result.
+- **Not covered:** a task the orchestrator implements itself in STANDARD or FULL-SPEC. `project-skills-in-brief` and `project-skills-unnamed` expect delegation, so they fail a run where it does that.
 
 ### Effort sweep
 

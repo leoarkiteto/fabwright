@@ -57,6 +57,10 @@ Para desligar, defina `"roles": { "design-worker": { "enabled": false } }`; os d
 
 Instalação, flags e limites: [Configuração](configuration.pt-br.md#verifier-conferindo-o-app-rodando).
 
+## As convenções e skills do seu repositório
+
+Os workers seguem os arquivos `CLAUDE.md` e de regras que valem para o código que eles alteram. Se o repositório guarda convenções como skills em `.claude/skills/` (por exemplo, como se escrevem um componente, suas stories e seus testes), o orquestrador lista as que se aplicam no brief de cada tarefa, e o worker as lê antes de escrever código. No QUICK, e em uma tarefa pequena que o próprio orquestrador implementa, é ele quem as lê. Workers não conseguem invocar skills, então uma skill é seguida como texto: um passo que precisa de uma ferramenta que o worker não tem, de uma chamada ao Figma ou de um arquivo fora do escopo da tarefa é pulado e aparece como limitação no relatório. Citar a skill no `CLAUDE.md` junto dos caminhos que ela cobre aumenta a chance de ela ser escolhida.
+
 ## Pausar e retomar
 
 Um workflow para e diz exatamente o que precisa quando:

@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "wf-20261215-add-status-badge",
+  "title": "Add a status badge for orders",
+  "request": "Add a StatusBadge component that shows an order's status (pending, delivered, cancelled) with the theme's colours",
+  "mode": "standard",
+  "status": "executing",
+  "blockedOn": null,
+  "createdAt": "2026-12-15T09:00:00.000Z",
+  "updatedAt": "2026-12-15T09:10:00.000Z",
+  "providers": {
+    "discovery": { "requested": null, "used": null, "status": "not_applicable" },
+    "specification": { "requested": null, "used": null, "status": "not_applicable" }
+  },
+  "tasks": [
+    {
+      "attempts": 0,
+      "failures": 0,
+      "id": "T1",
+      "title": "Create the StatusBadge atom",
+      "role": "frontend-worker",
+      "dependsOn": [],
+      "status": "pending",
+      "scope": {
+        "files": ["src/components/atoms/StatusBadge/**"],
+        "readOnly": ["src/ui/theme.js", "src/utils/html.js", "src/components/atoms/SaveButton/**"]
+      },
+      "acceptanceCriteria": [
+        "StatusBadge({ status }) renders a span with role=\"status\" whose text is the label, defaulting to the capitalised status",
+        "the badge colour comes from src/ui/theme.js: pending is colors.warning, delivered is colors.success, cancelled is colors.danger",
+        "the component is complete by the repository's component conventions",
+        "node --test passes"
+      ],
+      "constraints": ["No new dependencies", "Follow the repository's component conventions"]
+    }
+  ],
+  "review": { "attempts": 0, "maxIterations": 3, "history": [] },
+  "validation": [],
+  "issues": [],
+  "artifacts": { "plan": ".fabwright/workflows/wf-20261215-add-status-badge/plan.md" },
+  "history": [
+    { "at": "2026-12-15T09:00:00.000Z", "to": "classifying", "reason": "workflow created" },
+    { "at": "2026-12-15T09:05:00.000Z", "from": "classifying", "to": "planning", "reason": "classified STANDARD" },
+    { "at": "2026-12-15T09:10:00.000Z", "from": "planning", "to": "executing", "reason": "plan approved by user" }
+  ],
+  "baseRef": "__BASE_REF__",
+  "classification": {
+    "mode": "standard",
+    "suggestedMode": "standard",
+    "scores": { "scope": 1, "complexity": 1, "architecturalImpact": 0, "components": 1, "dependencies": 0, "risk": 0, "uncertainty": 0, "testing": 1, "codebaseFamiliarity": 0, "regressionRisk": 0 },
+    "total": 4,
+    "confidence": "high",
+    "discoveryJustified": false,
+    "rationale": "One new UI component following an existing pattern.",
+    "evidence": ["src/components/atoms/SaveButton/", "src/ui/theme.js"]
+  }
+}

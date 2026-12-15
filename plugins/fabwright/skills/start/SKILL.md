@@ -42,7 +42,7 @@ Request: $ARGUMENTS
    Note the printed workflow ID. If the command warned about uncommitted changes, show the user the files and ask before you go on: stash or commit them first (they do it, not you), run the request in `claude --worktree <name>` instead, or continue with them in the diff the reviewer reads. After a commit or a move to a worktree, cancel this workflow (`transition <id> cancelled --user-approved`) and create a new one, because this one's `baseRef` is the old commit. If they continue, list those files in the review brief as not part of the change. Run `fabwright-state config` once and keep the effective configuration in mind (validation commands, roles, review policy, protected paths). If it reports config errors, tell the user that defaults are in use and why.
 
 6. **Inspect the repository, read-only and focused.**
-   - Locate the code the request touches, its tests, relevant `CLAUDE.md` and rules conventions, and existing domain docs.
+   - Locate the code the request touches, its tests, relevant `CLAUDE.md` and rules conventions, the repository's skills in `.claude/skills/` that cover that code (by name only: do not Read a skill's body in this step; whoever implements the task reads it, as the mode's playbook says), and existing domain docs.
    - Stop as soon as you can score the rubric with evidence. This step is not discovery.
    - If the user pasted an image of the UI instead of citing a file, note it: the design procedure asks them to save it in the repository before planning.
 

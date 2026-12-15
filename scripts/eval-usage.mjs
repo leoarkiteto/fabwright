@@ -6,9 +6,13 @@
 //   node scripts/eval-usage.mjs <session.jsonl> [more.jsonl…] [--from ISO] [--to ISO] [--json]
 //
 // Transcripts are under ~/.claude/projects/<project>/<session>.jsonl.
-// Subagent turns (isSidechain, or files under subagents/) are not counted:
+// Subagent turns (isSidechain, files under subagents/, or parent_tool_use_id in an
+// eval's trace.jsonl) are not counted:
 // workers and reviewers are measured by the eval's own cost fields.
 // Tool inputs are never printed, since they may hold the session's data.
+// projectSkillLoads counts the orchestrator loading a repository skill's body
+// (Read or cat of .claude/skills/…, or the Skill tool on a non-Fabwright skill):
+// ADR-0032 leaves that to the workers.
 import { readFileSync } from "node:fs";
 
 /** Group of a Bash command line. */
@@ -22,14 +26,22 @@ export function bashKind(command) {
   return `shell ${cmd.split(/\s+/)[0] || "?"}`;
 }
 
+/** True when a main-thread tool call loads a project skill's body into the orchestrator's context. */
+export function loadsProjectSkill(c) {
+  if (c?.name === "Read") return /(^|\/)\.claude\/skills\//.test(String(c.input?.file_path ?? ""));
+  if (c?.name === "Skill") return !String(c.input?.skill ?? "").startsWith("fabwright:");
+  if (c?.name === "Bash") return /^\s*(cat|head|tail|sed|less|more)\b[^|]*\.claude\/skills\//.test(String(c.input?.command ?? ""));
+  return false;
+}
+
 /** Usage of the main thread in transcript lines (parsed JSON objects). */
 export function usage(entries, { from, to } = {}) {
   const requests = new Set();
-  let cacheRead = 0, input = 0, output = 0;
+  let cacheRead = 0, input = 0, output = 0, projectSkillLoads = 0;
   const tools = {};
   const bump = (k) => (tools[k] = (tools[k] ?? 0) + 1);
   for (const e of entries) {
-    if (e?.type !== "assistant" || e.isSidechain) continue;
+    if (e?.type !== "assistant" || e.isSidechain || e.parent_tool_use_id) continue;
     if ((from && e.timestamp < from) || (to && e.timestamp > to)) continue;
     const rid = e.requestId ?? e.message?.id ?? e.uuid;
     if (!requests.has(rid)) {
@@ -41,6 +53,7 @@ export function usage(entries, { from, to } = {}) {
     }
     for (const c of e.message?.content ?? []) {
       if (c?.type !== "tool_use") continue;
+      if (loadsProjectSkill(c)) projectSkillLoads++;
       if (c.name === "Bash") bump(bashKind(c.input?.command));
       else if (c.name === "Agent" || c.name === "Task") bump(`agent ${c.input?.subagent_type ?? "?"}`);
       else bump(`tool ${c.name}`);
@@ -48,7 +61,7 @@ export function usage(entries, { from, to } = {}) {
   }
   const sorted = Object.fromEntries(Object.entries(tools).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
   const fabwright = Object.entries(tools).filter(([k]) => k.startsWith("fabwright-state")).reduce((n, [, v]) => n + v, 0);
-  return { requests: requests.size, cacheRead, input, output, toolCalls: Object.values(tools).reduce((a, b) => a + b, 0), fabwrightStateCalls: fabwright, tools: sorted };
+  return { requests: requests.size, cacheRead, input, output, toolCalls: Object.values(tools).reduce((a, b) => a + b, 0), fabwrightStateCalls: fabwright, projectSkillLoads, tools: sorted };
 }
 
 export function parseJsonl(text) {
@@ -79,7 +92,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   else {
     const lines = rows.flatMap((r) => [
       r.file,
-      `  requests ${r.requests} · cache reads ${(r.cacheRead / 1e6).toFixed(2)} M · tool calls ${r.toolCalls} (fabwright-state ${r.fabwrightStateCalls})`,
+      `  requests ${r.requests} · cache reads ${(r.cacheRead / 1e6).toFixed(2)} M · tool calls ${r.toolCalls} (fabwright-state ${r.fabwrightStateCalls}) · project skill loads ${r.projectSkillLoads}`,
       ...Object.entries(r.tools).map(([k, v]) => `  ${String(v).padStart(4)}  ${k}`),
     ]);
     process.stdout.write(`${lines.join("\n")}\n`);

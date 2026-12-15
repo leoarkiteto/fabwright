@@ -40,7 +40,7 @@ The orchestrator sends each worker a prompt rendered from the task (`task.schema
 | Acceptance criteria | `tasks[].acceptanceCriteria` |
 | Scope | `scope.files` (may modify), `scope.readOnly` (may read) |
 | Dependencies | IDs, plus a one-line result and changed files from each dependency's report |
-| Constraints | `tasks[].constraints` + `security.protectedPaths` + repo conventions (pointers to CLAUDE.md/rules sections, not copies) |
+| Constraints | `tasks[].constraints` + `security.protectedPaths` + repo conventions (pointers to CLAUDE.md/rules sections, not copies) + the repository's skills that apply (`.claude/skills/<name>/SKILL.md` paths; workers read them, since they cannot invoke skills; a task the orchestrator implements itself has no brief, so the orchestrator reads them, ADR-0032) |
 | Expected artifacts | `tasks[].expectedArtifacts` |
 | Validation commands | Configured commands relevant to the task |
 | Report path and format | Where to write, and the JSON report schema |

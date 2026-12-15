@@ -1,0 +1,6 @@
+import { SaveButton } from "./SaveButton.js";
+
+export default { title: "atoms/SaveButton", component: SaveButton };
+
+export const Default = { args: { label: "Save" } };
+export const Saved = { args: { saved: true } };

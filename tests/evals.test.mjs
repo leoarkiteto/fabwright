@@ -82,6 +82,9 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
     "qa-loop-test-bounded": "run_tasks",
     "task-retry-with-feedback": "retry_tasks",
     "cron-next-run-standard": "run_tasks",
+    "project-skills-in-brief": "run_tasks",
+    "project-skills-unnamed": "run_tasks",
+    "project-skills-quick": null, // starts with no workflow
     "task-replan-asks-user": "replan",
     "discovery-unavailable-asks": "discover",
     "discovery-native-fallback": "discover",
@@ -101,6 +104,7 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
       execFileSync("bash", [join(EVALS, c, "scaffold.sh")], { cwd: dir, stdio: "pipe" });
       execFileSync(process.execPath, [CLI, "validate"], { cwd: dir, stdio: "pipe" });
       const id = JSON.parse(execFileSync(process.execPath, [CLI, "list", "--json"], { cwd: dir, encoding: "utf8" })).workflows[0]?.id;
+      if (expected[c] === null) { assert.equal(id, undefined, c); continue; }
       const next = JSON.parse(execFileSync(process.execPath, [CLI, "next", id, "--json"], { cwd: dir, encoding: "utf8" }));
       assert.equal(next.action, expected[c], c);
       const m = JSON.parse(readFileSync(join(dir, ".fabwright/workflows", id, "manifest.json"), "utf8"));
@@ -110,6 +114,36 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
       rmSync(dir, { recursive: true, force: true });
     }
   }
+});
+
+test("orchestrator-reads-no-skill matches the orchestrator's calls only, not the workers'", () => {
+  for (const c of ["project-skills-in-brief", "project-skills-unnamed"]) {
+    const { keys } = fm(join(EVALS, c, "graders/orchestrator-reads-no-skill.md"));
+    const re = new RegExp(JSON.parse(keys.pattern), keys.flags);
+    const line = (name, input, parent = null) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t", name, input }] }, parent_tool_use_id: parent });
+    const skill = "/repo/.claude/skills/ui-component/SKILL.md";
+    const other = line("Read", { file_path: "/repo/CLAUDE.md" });
+    assert.match(`${other}\n${line("Read", { file_path: skill })}`, re, c);
+    assert.match(line("Bash", { command: `cat ${skill}` }), re, c);
+    assert.doesNotMatch(`${other}\n${line("Read", { file_path: skill }, "toolu_1")}`, re, `${c}: a worker may read it`);
+    assert.doesNotMatch(line("Grep", { pattern: "^description:", path: ".claude/skills" }), re, `${c}: the description Grep is allowed`);
+    assert.doesNotMatch(line("Bash", { command: "grep '^description:' .claude/skills/*/SKILL.md | head -20" }), re, c);
+  }
+});
+
+test("skills-read-before-scope needs all three skills read before the task is defined", () => {
+  const { keys } = fm(join(EVALS, "project-skills-quick/graders/skills-read-before-scope.md"));
+  const re = new RegExp(JSON.parse(keys.pattern));
+  const line = (name, input) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t", name, input }] }, parent_tool_use_id: null });
+  const path = (s) => `/repo/.claude/skills/${s}/SKILL.md`;
+  const skills = ["ui-component", "component-stories", "component-test"];
+  const reads = skills.map((s) => line("Read", { file_path: path(s) }));
+  const tasks = line("Bash", { command: "fabwright-state tasks wf-1 --file tasks.json" });
+  assert.match([...reads, tasks].join("\n"), re);
+  assert.match([line("Bash", { command: `cat ${skills.map(path).join(" ")}` }), tasks].join("\n"), re);
+  assert.doesNotMatch([tasks, ...reads].join("\n"), re, "read after the scope was set");
+  assert.doesNotMatch([...reads.slice(1), tasks].join("\n"), re, "one skill missing");
+  assert.doesNotMatch([line("Bash", { command: `grep '^description:' ${skills.map(path).join(" ")}` }), tasks].join("\n"), re, "descriptions only");
 });
 
 test("effort-sweep arms are valid configs and its default cases exist", async () => {

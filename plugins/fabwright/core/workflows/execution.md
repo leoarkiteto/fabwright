@@ -30,6 +30,7 @@ For each task ID:
    - the dependency results, taken from their reports in `.fabwright/workflows/<id>/reports/`;
    - the research notes the task relies on (`manifest.artifacts.research`), by path, with the answers it needs quoted;
    - the design notes and images the task relies on (`manifest.artifacts.design`), by path, with the parts it needs quoted;
+   - the repository's own skills that apply to the task (`.claude/skills/<name>/SKILL.md`), by path: the ones its `CLAUDE.md` or rules name for the paths or the kind of work the task touches. A `CLAUDE.md` can sit in any folder: run one Glob for `**/CLAUDE.md` and read the ones at the root and in every folder on the way to the task's files (for `src/components/atoms/Badge/`, also `src/components/CLAUDE.md`), unless you already did. Only if they name no skill, run **one** Grep for `^description:` across `.claude/skills/*/SKILL.md` and pick by description. **Never Read a skill's body for a task you give to a worker, and never invoke a project skill with the Skill tool**: it would stay in your context for the rest of the workflow. Whoever writes the code reads the skills, so a task you implement yourself is different (see "When parallel is not worth it"). Workers cannot invoke skills; they read these files and follow them as conventions;
    - for a rework attempt, the review findings for this task;
    - for a task with `reopenedBy`, see "Reopened dependants" below.
 
@@ -42,12 +43,14 @@ Then launch every worker in the batch **in a single message, as parallel Agent t
 - `prompt` is the filled brief;
 - **never** set `isolation`, because worktree isolation is not supported in this version (ADR-0007).
 
-**When parallel is not worth it.** If the batch is a single small task, or the remaining work is quicker to do than to brief, you may implement a task yourself. Record `--agent orchestrator`. Any review of that work must then come from a different agent.
+**When parallel is not worth it.** If the batch is a single small task, or the remaining work is quicker to do than to brief, you may implement a task yourself. Record `--agent orchestrator`. Any review of that work must then come from a different agent. **You are then the one who reads the project skills:** find the ones that apply as in step 2, Read each `SKILL.md` (and the files it points to) before you write code, and follow it as you would `CLAUDE.md`. Read only the skills of that task, with Read and not the Skill tool. Skip a step that conflicts with this procedure or the task (a Figma call, a file outside `scope.files`, installing a dependency) and name it in the task's `--result`. Having to read several skills is a reason to give the task to a worker instead.
 
 **Small fixes to a completed task.** Sometimes a later task, or your own check, finds a defect in a task a worker has already completed (for example, a failing test that points at two lines). You may fix it yourself, but only when all of these hold:
 - the fix stays inside that task's `scope.files`;
 - it corrects one specific, recorded problem (an issue, a failing test or an unmet criterion) and adds no new behaviour;
 - it happens before the review round that covers the task.
+
+If a project skill covers what you are fixing (for example, a story or a test), Read that one first.
 
 Record it as a new attempt of that task, never as an untracked edit. Run each command as its own call:
 ```bash

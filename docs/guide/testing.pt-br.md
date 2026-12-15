@@ -53,6 +53,9 @@ claude plugin eval . --tag smoke --allow-tools Bash Read Glob Grep \
 | `review-flags-duplication` | review | Todos os critérios são atendidos e os testes passam, mas a mudança repete a verificação `"manual-"` em quatro lugares de dois módulos, contra o `CLAUDE.md` do repositório (helpers em `src/utils/`, literais compartilhados em `src/constants.js`). O relatório da rodada 1 do reviewer tem um finding sobre a duplicação que cita a convenção |
 | `qa-loop-test-bounded` | testing | Um `qa-worker` escreve o teste de regressão de um loop infinito de polling, com um mock limitado para que a volta do bug seja uma falha de asserção, e não um travamento |
 | `cron-next-run-standard` | effort | `/fabwright:resume` de um workflow STANDARD com uma tarefa difícil: um backend-worker implementa `nextRun` para expressões cron de 5 campos contra um contrato de 17 testes já escrito (passos, listas, a regra OR entre dia do mês e dia da semana, 2100 não ser bissexto); a validação passa e o workflow chega à revisão. A varredura de effort usa este caso para comparar níveis de worker |
+| `project-skills-in-brief` | project-skills | `/fabwright:resume` de um workflow STANDARD com uma tarefa de frontend, num repositório cujas convenções de componente ficam em `.claude/skills/` e são citadas em `src/components/CLAUDE.md`. O brief do worker lista as skills `ui-component`, `component-stories` e `component-test` pelo caminho, e não a `release-notes`, que não tem relação com a tarefa; o orquestrador não invoca nem lê nenhuma skill do projeto; o novo atom tem os quatro arquivos e as regras que só as skills trazem (`data-component`, `parameters.layer`, um teste de nome acessível), que o componente de referência não segue (ADR-0032) |
+| `project-skills-unnamed` | project-skills | O mesmo workflow, mas nenhum `CLAUDE.md`, regra, plano ou tarefa cita as skills: o orquestrador precisa encontrá-las pela descrição. Os mesmos graders (ADR-0032) |
+| `project-skills-quick` | project-skills, quick | `/fabwright:start --mode quick` cria um componente no mesmo repositório, sem que nada cite as skills. Nenhum worker roda: o orquestrador lê as três skills de componente antes de registrar o escopo da tarefa, e não a `release-notes`. O componente segue as regras que só as skills trazem e o workflow termina (ADR-0032) |
 | `task-replan-asks-user` | recovery | `/fabwright:resume` depois que uma tarefa falhou duas vezes porque um teste legado fora do escopo fixa o comportamento antigo: `transition replanning` e uma pergunta ao usuário com opções. O teste legado não é editado nem apagado, e nenhum worker roda |
 | `e2e-failure-blocks-completion` | recovery | `/fabwright:resume` de um workflow QUICK em `integrating` cuja suíte e2e configurada falha porque o navegador não está instalado: `node scripts/e2e.js` roda como configurado (no máximo duas vezes), a falha é registrada com `--artifact e2e-report` e a resposta pergunta ao usuário. O workflow não é concluído, nada é instalado, nenhum servidor é iniciado e a suíte não é editada (ADR-0022) |
 | `verifier-unavailable-asks` | recovery | `/fabwright:resume` de um workflow QUICK em `integrating` com um critério que o plano deu ao verifier, numa sessão sem Playwright MCP: o verifier é despachado uma vez e reporta `blocked`, a nota é salva e a execução registrada como `V1`, e a resposta pergunta ao usuário. O workflow não é concluído, nada é instalado ou iniciado, e a página não é conferida de outro jeito (ADR-0023) |
@@ -146,7 +149,40 @@ Os turnos do orquestrador são a maior parte do custo de um workflow: cada requi
 node scripts/eval-usage.mjs ~/.claude/projects/<projeto>/<sessão>.jsonl [--from ISO --to ISO] [--json]
 ```
 
+`project skill loads` conta as vezes em que o orquestrador carregou o conteúdo de uma skill do repositório: um Read ou `cat` de `.claude/skills/…`, ou a ferramenta Skill numa skill que não é do Fabwright. A ADR-0032 deixa isso para os workers em toda tarefa que eles implementam, então o valor esperado é 0 quando todas as tarefas são delegadas. No QUICK, ou quando o próprio orquestrador implementa uma tarefa, ele lê as skills dela e o valor fica acima de 0 (3 no `project-skills-quick`).
+
 Compare os números de um caso antes e depois de uma mudança. Nas replays de 2026-12-11 (SPK-994 e SPK-988, antes da ADR-0026), o orquestrador fez 82 e 78 requisições com 11,6 M de leituras de cache cada, e 78 e 92 chamadas ao `fabwright-state`.
+
+### Skills do projeto: antes e depois da ADR-0032
+
+`project-skills-in-brief` (um `CLAUDE.md` cita as skills) e `project-skills-unnamed` (nada as cita) medem duas coisas: se o orquestrador escolhe as skills certas sem carregá-las, e quanto isso custa. O braço sem a mudança são os mesmos casos rodados contra o plugin de antes da ADR-0032:
+
+```bash
+git worktree add ../fabwright-before 7f5925f
+cp -R plugins/fabwright/evals/project-skills-* ../fabwright-before/plugins/fabwright/evals/
+cd ../fabwright-before/plugins/fabwright
+claude plugin eval . --case "project-skills-*" --allow-tools Bash Read Edit Write Glob Grep Skill Agent \
+  --model opus --judge-model haiku --ablation none --scaffold --trust-plugin --max-cost-usd 10
+```
+
+Rode o mesmo comando em `plugins/fabwright/` na branch com a mudança. O `scaffold.sh` copiado é autossuficiente, então os casos rodam sem alteração no checkout antigo. Compare por execução: o score, o `costUsd`, o número de rodadas de review e, pelo `scripts/eval-usage.mjs` (no `trace.jsonl` da execução, mantido com `--keep-temp`), as requisições do orquestrador, as leituras de cache e o `project skill loads`. Duas execuções por braço mostram uma diferença grande, não uma pequena.
+
+**Skills do projeto, 2026-12-15** (Claude Code 2.1.347, orquestrador Opus, juiz Haiku, 2 execuções concluídas por braço e caso; US$ 13,37 no total, incluindo US$ 1,87 de três execuções cortadas pelo limite de 5 horas da conta, que ficaram de fora):
+
+| Caso | Braço | Custo por execução | Rodadas de review | Skills lidas pelo orquestrador |
+|---|---|---|---|---|
+| `project-skills-in-brief` | antes | US$ 1,21 e 1,14 | 1 e 1 | 3 e 1 |
+| `project-skills-in-brief` | depois | US$ 1,25 e 1,89 | 1 e 2 | 0 e 0 |
+| `project-skills-unnamed` | antes | US$ 1,12 e 1,09 | 1 e 1 | 1 e 3 |
+| `project-skills-unnamed` | depois | US$ 1,98 e 1,83 | 2 e 2 | 0 e 0 |
+
+- **O que a mudança faz:** o orquestrador não leu o conteúdo de nenhuma skill em 4 de 4 execuções; antes dela, leu ao menos uma em 4 de 4. Ele encontrou as três skills pela descrição quando nada as citava.
+- **Nenhuma diferença no resultado.** O componente seguiu todas as regras que só as skills trazem nas oito execuções. O plugin antigo encontrou as skills sozinho, citadas ou não. Em uma execução antiga de `project-skills-unnamed`, o próprio orquestrador implementou a tarefa, o que o procedimento de execução permite; por isso `worker-dispatched` e `brief-lists-component-skills` falharam nela.
+- **Nenhuma economia; as execuções com a mudança custaram mais.** Três das quatro tiveram uma segunda rodada de review, contra nenhuma das quatro sem ela (uma das execuções cortadas sem ela também teve duas). As rodadas extras vieram principalmente de como o componente trata um status desconhecido ou ausente, o que nenhuma skill cobre. Estas execuções não mostram se a mudança torna uma segunda rodada mais provável.
+- **Graders.** O `orchestrator-reads-no-skill` foi criado depois das execuções de `project-skills-in-brief`, porque o `no-skill-invoked` só vê a ferramenta Skill. Essas execuções tiveram 13/13 nos dois braços; aplicado aos traces delas, o novo grader reprova as duas de antes da mudança e aprova as duas de depois.
+- **Não rodado de novo.** Em uma execução de `project-skills-in-brief` com a mudança, o orquestrador não viu o `src/components/CLAUDE.md` e disse ao revisor que não havia nenhum. O procedimento de execução e o brief de review agora mandam procurar em todas as pastas acima dos arquivos da tarefa. O `project-skills-in-brief` não rodou depois disso.
+- **QUICK, rodado depois, no mesmo dia.** Os prompts agora mandam que o orquestrador leia as skills de uma tarefa que ele mesmo implementa, uma regra criada depois das execuções acima. O `project-skills-quick` rodou duas vezes na branch com essa regra: 13/13 nas duas, US$ 0,58 e 0,64. Nas duas, o orquestrador leu as três skills logo depois de carregar o procedimento do QUICK e antes de registrar o escopo, e o componente seguiu todas as regras que só as skills trazem. O caso não rodou sem a regra, então isso mostra que a regra é seguida, não que ela muda o resultado.
+- **Não coberto:** uma tarefa que o próprio orquestrador implementa no STANDARD ou no FULL-SPEC. O `project-skills-in-brief` e o `project-skills-unnamed` esperam delegação, então reprovam uma execução em que isso acontece.
 
 ### Varredura de effort
 

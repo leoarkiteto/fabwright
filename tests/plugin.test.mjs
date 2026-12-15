@@ -136,3 +136,15 @@ test("the verifier agent has only Read/Grep/Glob and named, allowed browser tool
   assert.match(text, /scale: "css"/);
   assert.match(text, /Open it with `Read`/);
 });
+
+test("whoever writes the code reads the project skills: the orchestrator does in QUICK and for its own tasks (ADR-0032)", () => {
+  const read = (p) => readFileSync(join(PLUGIN, p), "utf8");
+  const analysis = /## 1\. Focused analysis[\s\S]*?(?=\n## 2)/.exec(read("core/workflows/quick.md"))[0];
+  assert.match(analysis, /\.claude\/skills\//, "read before step 2 fixes the scope, so files a skill requires are in it");
+  assert.match(analysis, /Read each `SKILL\.md`/);
+  const own = /\*\*When parallel is not worth it\.\*\*.*/.exec(read("core/workflows/execution.md"))[0];
+  assert.match(own, /Read each `SKILL\.md`/);
+  for (const p of ["core/workflows/execution.md", "skills/start/SKILL.md"]) {
+    assert.doesNotMatch(read(p), /never Read a skill's body(?! for a task you give to a worker)/i, `${p}: an absolute ban would leave QUICK without the skills`);
+  }
+});
