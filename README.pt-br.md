@@ -103,6 +103,7 @@ gh issue view 12 --json number,title,body,url \
 | [Casos de uso](docs/guide/use-cases.pt-br.md) | exemplos de QUICK, STANDARD e FULL-SPEC com cada comando que o desenvolvedor digita |
 | [Passo a passo em monorepo](docs/guide/monorepo-walkthrough.pt-br.md) | adotando o kit em um monorepo React Native + Go e construindo uma funcionalidade de SSO passo a passo |
 | [Configuração](docs/guide/configuration.pt-br.md) | `.fabwright/config.json`: modelos, política de revisão, comandos de validação, hooks, segurança |
+| [Personalize o Fabwright](docs/guide/customize.pt-br.md) | acrescentar seus próprios workers, trocar agentes embutidos, desligar partes, compartilhar agentes entre repositórios |
 | [Segurança e limitações](docs/guide/security.pt-br.md) | o que os guards fazem e não fazem, permissões, limites conhecidos |
 | [Solução de problemas](docs/guide/troubleshooting.pt-br.md) | pedidos de permissão, comandos negados, estado inválido, provedores |
 | [Testes](docs/guide/testing.pt-br.md) | testes unitários e evals comportamentais |

@@ -22,7 +22,7 @@ A repo config needs only `{ "schemaVersion": 1 }` plus the keys it changes.
 | `classification` | rubric thresholds, escalators, user confirmation | standard ≥ 5, fullSpec ≥ 12, escalate on `architecturalImpact = 2`, confirm when low confidence |
 | `models.tiers` | alias per tier | `reasoning: opus`, `efficient: sonnet`, `light: haiku` |
 | `effort` | effort level per role kind and workflow mode | workers `low` / `medium` / `high`, researchers `low` / `medium` / `medium`, reviewers `medium` / `high` / `high` (QUICK / STANDARD / FULL-SPEC); `design-worker` has its own map in `roles` |
-| `roles` | role → agent, kind, model (tier, alias or `null`), effort (per-mode map or `null`), enabled | the built-in roles |
+| `roles` | role → agent, kind, description (what the role owns, at most 300 characters; the orchestrator chooses a worker role by it), model (tier, alias or `null`), effort (per-mode map or `null`), enabled | the built-in roles |
 | `review` | iteration limit, per-mode policy, independence requirement, which non-required findings get one extra round (ADR-0024) | `maxIterations: 3`, `fixNonRequired: with_suggested_change` |
 | `execution` | parallelism, concurrency, worktree policy, task retries, effort on retry | parallel on, 3 concurrent, worktrees opt-in, 2 attempts, raise effort on retry |
 | `discovery` | provider, behaviour when unavailable | `grill-with-docs`, `ask` |

@@ -59,6 +59,8 @@ Use placeholders only: the values are stored in the config and in each workflow'
 "roles": { "qa-worker": { "model": "light" }, "devops-worker": { "enabled": false } }
 ```
 
+**Your own roles.** Add a worker, replace a built-in one or turn parts off: see [Customize Fabwright](customize.md). A role's `description` tells the orchestrator which tasks to give it.
+
 **Effort.** The effort level each subagent gets depends on its role kind and on the workflow mode. A role can override its kind for any mode, or set `effort: null` to use its agent file's level. Levels are `low`, `medium`, `high`, `xhigh` and `max`.
 
 ```json

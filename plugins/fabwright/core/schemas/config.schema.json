@@ -112,6 +112,12 @@
             "type": "string",
             "minLength": 1
           },
+          "description": {
+            "description": "What the role owns, and what it does not. The orchestrator reads it to choose a worker role for each task.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
           "model": {
             "$ref": "fabwright/common.schema.json#/$defs/modelRef"
           },

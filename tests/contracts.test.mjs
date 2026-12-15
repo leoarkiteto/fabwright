@@ -100,6 +100,21 @@ test("model routing resolves tiers, aliases and agent defaults", () => {
   assert.equal(resolveModel(c2, "unknown-role"), null);
 });
 
+test("role descriptions: every built-in worker has one, custom roles may, and they are bounded", () => {
+  const defaults = loadDefaults();
+  for (const [name, role] of Object.entries(defaults.roles)) {
+    if (role.kind === "worker") assert.ok(role.description, `${name} needs a description`);
+  }
+  const custom = (role) => resolveConfig({ schemaVersion: 1, roles: { "data-worker": { agent: "data-worker", kind: "worker", ...role } } });
+  const { config, errors } = custom({ description: "dbt models and data pipelines." });
+  assert.deepEqual(errors, []);
+  assert.equal(config.roles["data-worker"].description, "dbt models and data pipelines.");
+  assert.deepEqual(custom({}).errors, [], "optional: configs written before the key stay valid");
+  for (const bad of ["", "x".repeat(301), 1]) assert.ok(custom({ description: bad }).errors.length, `rejected: ${bad}`);
+  const rerouted = resolveConfig({ schemaVersion: 1, roles: { "backend-worker": { agent: "api-specialist" } } }).config;
+  assert.equal(rerouted.roles["backend-worker"].description, defaults.roles["backend-worker"].description, "a rerouted role keeps its description");
+});
+
 test("effort routing resolves per kind and mode, with role overrides", () => {
   const defaults = loadDefaults();
   assert.equal(resolveEffort(defaults, "backend-worker", "quick"), "low");
