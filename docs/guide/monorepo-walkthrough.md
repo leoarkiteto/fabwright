@@ -259,7 +259,7 @@ A failed task is retried (at most 2 attempts in all) or replanned. If the workfl
 - open issues;
 - anything the orchestrator did itself.
 
-**Fabwright does not commit or push.** You review the diff, then:
+**The workflow itself does not commit or push.** You review the diff. Then run `/fabwright:deliver`, which shows a plan for the branch, commit, push and draft pull request and runs it after you approve, or do it yourself:
 
 ```bash
 git checkout -b feature/sso-auth
