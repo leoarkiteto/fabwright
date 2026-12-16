@@ -306,11 +306,18 @@ test("reopening a completed task reopens its completed transitive dependants", (
   // A rework that already set a dependant to pending is a no-op for it.
   assert.equal(S.updateTask(m, "T3", { status: "pending" }, config).tasks[2].reopenedBy, "T1");
 
+  // ADR-0018, amendment: a reopened dependant only re-checks its work, so it is not routed higher.
+  assert.deepEqual(m.tasks.map((t) => t.recheck), [undefined, true, true, undefined, undefined]);
+  assert.equal(S.updateTask(m, "T3", { status: "pending" }, config).tasks[2].recheck, undefined, "sent back on purpose: no longer only a re-check");
+  const failedRecheck = S.updateTask(S.updateTask(t1done, "T2", { status: "running" }, config), "T2", { status: "failed", result: "x" }, config);
+  assert.equal(failedRecheck.tasks[1].recheck, undefined, "a failed re-check retries as any failure");
+  assert.equal(failedRecheck.tasks[1].reopenedBy, "T1", "the reason it was reopened stays for the retry's brief");
+
   for (const id of ["T1", "T2", "T3"]) {
     m = S.updateTask(m, id, { status: "running" }, config);
     m = S.updateTask(m, id, { status: "completed" }, config);
   }
-  assert.ok(m.tasks.every((t) => t.reopenedBy === undefined), "cleared on completion");
+  assert.ok(m.tasks.every((t) => t.reopenedBy === undefined && t.recheck === undefined), "cleared on completion");
   assert.equal(m.tasks[2].attempts, 2);
 });
 

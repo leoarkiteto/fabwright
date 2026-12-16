@@ -26,3 +26,12 @@ Running every task at a lower level and retrying only the failures at a higher o
 
 - Raise one level per attempt. Rejected: it reaches `max` on routine tasks when `maxTaskAttempts` is high.
 - Raise reviewers on a second review round. Rejected for now: a second round reviews a smaller change, and a reviewer raised to find more issues can keep a workflow in rework.
+
+## Amendment (2026-12-16): a reopened dependant is not raised
+
+The decision raised every task with `attempts > 0`. That includes a dependant that ADR-0019 reopens because a task it depends on changed: it has not failed and no review asked it for changes, so it has no more information to use the higher level on. In a STANDARD workflow on a real project, a polish added one test to T1, and T2, which depended on T1, ran again at `high` instead of `medium`. It checked the route against T1's change, ran its tests and changed no file. One workflow; the cost difference was not measured.
+
+- **Reopened dependants keep the mode's level.** Reopening a task sets `recheck: true` on each completed dependant it reopens, next to `reopenedBy`. `resolveEffort` does not raise a task with `recheck`, and `route` and `start` say so ("not raised: attempt 2 re-checks the task after T1 changed").
+- **A task sent back on purpose is raised as before.** `recheck` is cleared when the task completes or fails, and when the task itself is set to `pending`, even if it already was. So a dependant that a review also sends back for its own findings, and a re-check that fails and is retried, both get the higher level, whatever order the orchestrator reopens tasks in. `reopenedBy` stays until the task completes, so the retry's brief still says what changed.
+
+Consequences: a re-check that needs the higher level does not get it on that run; if it fails, its retry is raised. Rejected: clearing `reopenedBy` instead of adding a field (the retry's brief would lose what changed), and deciding from `failures > 0 || !reopenedBy` (a dependant the review also sent back would stay at the base level when the orchestrator reopened its dependency first, and a task that failed once long ago would be raised on every re-check).

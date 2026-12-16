@@ -403,7 +403,7 @@ export function reviewIndependenceErrors(m, report) {
  * Starting a task (-> running) increments attempts and requires its deps completed.
  * A failed task with exhausted attempts blocks its transitive dependants.
  * Reopening a completed task (-> pending) reopens its completed transitive
- * dependants too, recording `reopenedBy`; it is refused while one is running.
+ * dependants too, recording `reopenedBy` and `recheck`; it is refused while one is running.
  */
 export function updateTask(m, taskId, patch, config, now = nowIso()) {
   const next = clone(m);
@@ -411,6 +411,9 @@ export function updateTask(m, taskId, patch, config, now = nowIso()) {
   if (!task) throw new StateError(`unknown task ${taskId}`);
   const maxAttempts = config?.execution?.maxTaskAttempts ?? 2;
 
+  // A task sent back on purpose (rework, polish, a retry) is no longer only a re-check,
+  // even when a dependency's reopening had already set it to pending.
+  if (patch.status === "pending") delete task.recheck;
   if (patch.status && patch.status !== task.status) {
     if (!TASK_TRANSITIONS[task.status].includes(patch.status)) {
       throw new StateError(`task ${taskId}: ${task.status} -> ${patch.status} is not allowed`);
@@ -448,6 +451,7 @@ export function updateTask(m, taskId, patch, config, now = nowIso()) {
     task.status = patch.status;
     if (patch.status !== "blocked") delete task.blockedReason;
     if (patch.status === "completed") delete task.reopenedBy;
+    if (patch.status === "completed" || patch.status === "failed") delete task.recheck;
     // Completed dependants were built on the output being reopened: they run
     // again after it, as a new attempt, so their work is re-checked against it.
     if (reopening) {
@@ -456,6 +460,7 @@ export function updateTask(m, taskId, patch, config, now = nowIso()) {
         if (d.status === "completed") {
           d.status = "pending";
           d.reopenedBy = taskId;
+          d.recheck = true;
         }
       }
     }
