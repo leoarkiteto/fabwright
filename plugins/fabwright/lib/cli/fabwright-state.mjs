@@ -16,6 +16,7 @@ import { checkDesignId, nodeSlug, fetchDesignImage, readSavedDesignImage, writeB
 import { isProtected, guardCommand } from "../hooks.mjs";
 import * as V from "../validation-run.mjs";
 import { redCheck } from "../red-check.mjs";
+import { approveCommands, approvalsPath, describeCommands, unapprovedCommands } from "../approvals.mjs";
 import { scopeWarnings } from "../glob.mjs";
 import { gitStatus } from "../git.mjs";
 import * as D from "../delivery.mjs";
@@ -88,6 +89,8 @@ Discovery and specification
                                          run the workflow's validation commands and record each result; a kind
                                          that passed on the same working tree is reused, not run again; full
                                          output goes to validation/<kind>-<n>.log (ADR-0026)
+  approve-commands [--user-approved]     list the configured validation commands this checkout has not approved;
+                                         with --user-approved, record the user's approval (ADR-0034)
   red-check ID --tests F,F [--task T]    does a regression test fail without the fix? Runs the recorded
                                          test command on the files F in a scratch copy: with the change
                                          (must pass), then with the other changed files at baseRef (must
@@ -200,7 +203,29 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
       return id;
     };
 
+    // The commands run without a Bash prompt, so the user approves them once per checkout (ADR-0034).
+    const requireApprovedCommands = (commands, env, userApproved) => {
+      const pending = unapprovedCommands(root, commands, env);
+      if (!pending.length) return;
+      if (!userApproved) {
+        const list = describeCommands(Object.fromEntries(pending.map((p) => [p.kind, p.command])), env);
+        throw new S.StateError(`the user has not approved these validation commands in this checkout:\n${list}\nShow them to the user. If they agree, repeat with --user-approved; Claude Code then asks them to confirm. Do not run the commands another way`);
+      }
+      approveCommands(root, commands, env);
+    };
+
     switch (command) {
+      case "approve-commands": {
+        const commands = V.snapshotCommands(config);
+        const env = config.validation.env ?? {};
+        const pending = unapprovedCommands(root, commands, env);
+        if (!pending.length) out("every configured validation command is approved in this checkout", { pending: [] });
+        else if (flags["user-approved"] === true) {
+          approveCommands(root, commands, env);
+          out(`approved in this checkout:\n${describeCommands(commands, env)}\nrecorded in ${approvalsPath(root)}`, { approved: commands });
+        } else out(`not approved in this checkout:\n${describeCommands(Object.fromEntries(pending.map((p) => [p.kind, p.command])), env)}\nto approve: fabwright-state approve-commands --user-approved`, { pending });
+        return 0;
+      }
       case "new": {
         const title = need(flags, "title");
         const rf = flags["request-file"];
@@ -565,6 +590,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           const verdict = commands[k] ? guardCommand(commands[k], config, { root }) : null;
           if (verdict) throw new S.StateError(`validation.commands.${k} is denied by the Fabwright andon (${verdict.reason}); run-validation will not run it`);
         }
+        requireApprovedCommands(m.validationCommands, m.validationEnv, userApproved);
         if (flags.artifact && !kinds.includes("e2e")) throw new UsageError("--artifact records e2e evidence; this run has no e2e kind");
         const envOf = (kind) => m.validationEnv?.[kind] ?? {};
         const tree0 = V.treeFingerprint(root);
@@ -626,6 +652,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         if (!command) throw new S.StateError("no test command recorded for this workflow (validation.commands.test); red-check needs one");
         const verdict0 = guardCommand(command, config, { root });
         if (verdict0) throw new S.StateError(`validation.commands.test is denied by the Fabwright andon (${verdict0.reason})`);
+        requireApprovedCommands(m0.validationCommands ?? V.snapshotCommands(config), m0.validationEnv, flags["user-approved"] === true);
         const tests = String(need(flags, "tests")).split(",").map((p) => p.trim()).filter(Boolean).map((p) => store.repoRelative(root, p));
         for (const p of tests) {
           if (isProtected(p, config)) throw new UsageError(`--tests ${p}: matches security.protectedPaths`);

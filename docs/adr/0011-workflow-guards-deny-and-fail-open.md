@@ -14,3 +14,9 @@ The plugin's PreToolUse guards (docs/contracts/hooks.md) return `permissionDecis
 - `ask` for push and deploy. Rejected for the reason above. It could become a per-rule option later if users want it.
 - Fail closed. Rejected: the cost of a guard bug would fall on every session, not only workflow sessions.
 - A Bash parser dependency for exact command analysis. Rejected by ADR-0002 (zero dependencies). The heuristic tokenizer is documented as best-effort.
+
+## Amendment (2026-12-16): a manifest that cannot be read counts as an active workflow
+
+A corrupt manifest used to make its workflow disappear from the active ones, so the guards went silent in the middle of it. The guards now stay on while any manifest in `.fabwright/workflows/` is invalid, and the denial names it. This is not failing closed: the guard works, it only cannot tell whether the workflow ended. An internal error in a hook still fails open.
+
+> Amended by ADR-0034: commands that claim the user's approval return `ask`, in every session.

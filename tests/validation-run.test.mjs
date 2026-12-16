@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIMENSIONS } from "../plugins/fabwright/lib/classify.mjs";
 import { planValidationRun, commandDrift, snapshotCommands, tail } from "../plugins/fabwright/lib/validation-run.mjs";
+import { approveCommands } from "../plugins/fabwright/lib/approvals.mjs";
 
 const PLUGIN = new URL("../plugins/fabwright/", import.meta.url).pathname;
 let installed, cli;
@@ -34,6 +35,7 @@ function repoWith(commands) {
 }
 function setCommands(dir, commands) {
   writeFileSync(join(dir, ".fabwright", "config.json"), JSON.stringify({ schemaVersion: 1, validation: { commands } }));
+  approveCommands(dir, Object.fromEntries(Object.entries(commands).filter(([, c]) => c)));
 }
 const node = (code) => `node -e ${JSON.stringify(code)}`;
 
@@ -259,8 +261,10 @@ test("validation.env sets placeholder variables for a kind, recorded when the wo
   const dir = repoWith({ build: node("if (!process.env.NEXT_PUBLIC_API) { console.error('NEXT_PUBLIC_API is not set'); process.exit(1) } console.log('built with', process.env.NEXT_PUBLIC_API)") });
   try {
     const { run, json } = fsIn(dir);
+    const build = node("if (!process.env.NEXT_PUBLIC_API) { console.error('NEXT_PUBLIC_API is not set'); process.exit(1) } console.log('built with', process.env.NEXT_PUBLIC_API)");
     const withEnv = (env) => writeFileSync(join(dir, ".fabwright", "config.json"), JSON.stringify({ schemaVersion: 1, validation: { commands: { build: node("if (!process.env.NEXT_PUBLIC_API) { console.error('NEXT_PUBLIC_API is not set'); process.exit(1) } console.log('built with', process.env.NEXT_PUBLIC_API)") }, env } }));
     withEnv({ build: { NEXT_PUBLIC_API: "https://placeholder.example" } });
+    approveCommands(dir, { build }, { build: { NEXT_PUBLIC_API: "https://placeholder.example" } });
     const id = quickWorkflow(dir);
     assert.deepEqual(json(["show", id]).data.manifest.validationEnv, { build: { NEXT_PUBLIC_API: "https://placeholder.example" } });
     const r = run(["run-validation", id, "--kinds", "build"]);

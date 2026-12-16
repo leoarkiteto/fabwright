@@ -20,8 +20,9 @@ export const COMPONENTS = ["config", "gitignore-block", "settings-permissions", 
 export const DEFAULT_COMPONENTS = ["config", "gitignore-block", "settings-permissions"];
 export const ALLOW_RULES = ["Bash(fabwright-state *)", "Edit(/.fabwright/**)"];
 // Ask wins over allow (Claude Code evaluates deny, then ask, then allow), so running an
-// approved delivery plan prompts even though every fabwright-state command is allowed (ADR-0033).
-export const ASK_RULES = ["Bash(fabwright-state deliver *--approve*)"];
+// approved delivery plan, or claiming the user's approval, prompts even though every
+// fabwright-state command is allowed (ADR-0033, ADR-0034).
+export const ASK_RULES = ["Bash(fabwright-state deliver *--approve*)", "Bash(fabwright-state *--user-approved*)"];
 export const DENY_RULES = ["Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/secrets/**)", "Bash(git push *)"];
 const DISCOVERY_SKILL = "domain-modeling";
 const COMMAND_KINDS = ["format", "lint", "typecheck", "test", "build", "e2e", "security"];

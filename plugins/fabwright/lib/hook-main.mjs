@@ -5,7 +5,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findFabwrightRoot, guardCommand, guardFile, guardBrowser, browserTool, guardVerifierBrief, isAgentTool, preToolDeny, sessionNotice, compactNotice, relPath, isManifest, isFabwrightConfig, toolPath, formatCommandFor, runFormat, extractReport, reportBlock, contractContext } from "./hooks.mjs";
+import { findFabwrightRoot, guardCommand, guardFile, guardBrowser, browserTool, guardVerifierBrief, isAgentTool, preToolDeny, preToolAsk, approvalRequest, isApprovalsFile, sessionNotice, compactNotice, relPath, isManifest, isFabwrightConfig, toolPath, formatCommandFor, runFormat, extractReport, reportBlock, contractContext } from "./hooks.mjs";
 import { mayFallBackTo } from "./worktree.mjs";
 
 const SILENT = { exitCode: 0, stdout: "" };
@@ -58,8 +58,16 @@ export async function handle(event, input = {}, env = process.env) {
       }
 
       case "pre-tool-use": {
-        if (!workflowActive) return SILENT;
         const tool = input.tool_name;
+        // These two hold outside a workflow too, and no toggle turns them off (ADR-0034).
+        if (tool !== "Read" && tool !== "Grep" && isApprovalsFile(toolPath(input.tool_input))) {
+          return json(preToolDeny("the record of approved validation commands is written only by fabwright-state", { always: true }));
+        }
+        const { snapshotCommands } = tool === "Bash" ? await import("./validation-run.mjs") : {};
+        const { describeCommands } = tool === "Bash" ? await import("./approvals.mjs") : {};
+        const approval = tool === "Bash" ? approvalRequest(input.tool_input?.command, () => describeCommands(snapshotCommands(config), config.validation?.env)) : null;
+        // A manifest that cannot be read may be an active workflow: the guards stay on.
+        if (!workflowActive && !broken.length) return approval ? json(preToolAsk(approval)) : SILENT;
         let verdict = null;
         if (tool === "Bash") {
           if (toggles.commandGuard) verdict = guardCommand(input.tool_input?.command, config, { root });
@@ -68,7 +76,7 @@ export async function handle(event, input = {}, env = process.env) {
         } else if (browserTool(tool)) {
           if (toggles.commandGuard) {
             const { originAllowed } = await import("./verification.mjs");
-            verdict = guardBrowser(tool, input.tool_input, config, root, { agentType: input.agent_type, workflowId: active[0].id, originAllowed });
+            verdict = guardBrowser(tool, input.tool_input, config, root, { agentType: input.agent_type, workflowId: active[0]?.id, originAllowed });
           }
         } else {
           verdict = guardFile(tool, input.tool_input, config, root, {
@@ -76,7 +84,8 @@ export async function handle(event, input = {}, env = process.env) {
             manifestGuard: Boolean(toggles.manifestValidation),
           });
         }
-        return verdict ? json(preToolDeny(verdict.reason)) : SILENT;
+        if (verdict) return json(preToolDeny(verdict.reason, { broken: workflowActive ? [] : broken.map((b) => b.id) }));
+        return approval ? json(preToolAsk(approval)) : SILENT;
       }
 
       case "post-tool-use": {
@@ -106,6 +115,12 @@ export async function handle(event, input = {}, env = process.env) {
         if (toggles.postEditFormat && workflowActive && !rel.startsWith(".fabwright/")) {
           const command = formatCommandFor(config.validation?.commands?.format, rel);
           if (!command) return SILENT;
+          // The command comes from a config that may be someone else's (ADR-0034).
+          const { unapprovedCommands } = await import("./approvals.mjs");
+          const formatEnv = config.validation?.env?.format;
+          if (unapprovedCommands(root, { format: config.validation.commands.format }, formatEnv ? { format: formatEnv } : {}).length) {
+            return json({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "Fabwright post-edit format did not run: the user has not approved validation.commands.format in this checkout. fabwright-state run-validation asks for it." } });
+          }
           const r = runFormat(command, root);
           if (!r.ok) {
             return json({

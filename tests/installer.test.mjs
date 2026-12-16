@@ -61,7 +61,7 @@ test("plan writes nothing; default components; apply writes, records and verifie
   assert.match(r(".gitignore"), /# fabwright:begin v1\n\.fabwright\/workflows\/\n\.fabwright\/playwright-mcp\/\n# fabwright:end\n/);
   const settings = JSON.parse(r(".claude/settings.local.json"));
   assert.deepEqual(settings.permissions.allow, I.ALLOW_RULES);
-  assert.deepEqual(settings.permissions.ask, ["Bash(fabwright-state deliver *--approve*)"], "running a delivery plan prompts despite the allow rule (ADR-0033)");
+  assert.deepEqual(settings.permissions.ask, ["Bash(fabwright-state deliver *--approve*)", "Bash(fabwright-state *--user-approved*)"], "a delivery and a claimed approval prompt despite the allow rule (ADR-0033, ADR-0034)");
   assert.equal(settings.permissions.deny, undefined, "deny rules are opt-in");
   const receipt = JSON.parse(r(".fabwright/install.json"));
   assert.equal(receipt.kitVersion, I.kitVersion());

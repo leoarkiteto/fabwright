@@ -52,7 +52,7 @@ Run `/fabwright:init` inside Claude Code in the target repository. It:
 |---|---|---|
 | `config` | `.fabwright/config.json`: schema version plus the validation commands you confirmed | recommended |
 | `gitignore-block` | marked block in `.gitignore` ignoring `.fabwright/workflows/` | recommended |
-| `settings-permissions` | adds `Bash(fabwright-state *)` and `Edit(/.fabwright/**)` to `permissions.allow`, and `Bash(fabwright-state deliver *--approve*)` to `permissions.ask`, in `.claude/settings.local.json` (or `.claude/settings.json`) | recommended |
+| `settings-permissions` | adds `Bash(fabwright-state *)` and `Edit(/.fabwright/**)` to `permissions.allow`, and `Bash(fabwright-state deliver *--approve*)` and `Bash(fabwright-state *--user-approved*)` to `permissions.ask`, in `.claude/settings.local.json` (or `.claude/settings.json`) | recommended |
 | `settings-permissions` with deny rules | adds `Read(./.env)`, `Read(./.env.*)`, `Read(./**/*.pem)`, `Read(./**/*.key)`, `Read(./**/secrets/**)` and `Bash(git push *)` to `permissions.deny`. They apply in **every** session | optional |
 | `discovery-permissions` | adds `Read(~/.claude/skills/domain-modeling/**)` to the same settings file, so `/grill-with-docs` can read its format files (`GLOSSARY-FORMAT.md`, `ADR-FORMAT.md`) without asking. Read only; writing `GLOSSARY.md` and `docs/adr/` still asks. Skipped when the skill is in the repository (no rule needed) or not in `~/.claude/skills/` | optional; offered when `/grill-with-docs` is installed in user scope |
 | `rules` | `.claude/rules/fabwright-workflow.md`: short standing instructions | optional |
@@ -62,7 +62,7 @@ Run `/fabwright:init` inside Claude Code in the target repository. It:
 - `fabwright-state` only writes validated state under `.fabwright/`;
 - the edit rule only covers `.fabwright/`.
 
-**Why the ask rule.** The one `fabwright-state` command that reaches outside your checkout is `deliver --approve`, which commits, pushes and opens a pull request. Claude Code checks ask rules before allow rules, so it asks you before that command runs even though `Bash(fabwright-state *)` is allowed (ADR-0033).
+**Why the ask rules.** The one `fabwright-state` command that reaches outside your checkout is `deliver --approve`, which commits, pushes and opens a pull request. Claude Code checks ask rules before allow rules, so it asks you before that command runs even though `Bash(fabwright-state *)` is allowed (ADR-0033). The second rule covers `--user-approved`, the flag with which Claude says you approved something, such as accepting a risk or deleting a workflow (ADR-0034). If you set the repository up before this rule existed, run `/fabwright:init` again.
 
 What `init` records: `.fabwright/install.json`, a receipt with a hash of every file, block or set of entries it owns.
 
@@ -95,6 +95,7 @@ Commit `.fabwright/config.json`, plus `.claude/settings.json` and `.claude/rules
 - The marketplace key is the `name` in `.claude-plugin/marketplace.json`.
 - `extraKnownMarketplaces` takes effect after a collaborator accepts the folder trust dialog.
 - Each collaborator still installs the plugin once: `claude plugin install fabwright@fabwright --scope project`.
+- Each collaborator approves the validation commands once, at the first run in their checkout (ADR-0034).
 
 These shapes come from the Claude Code docs as of 2026-11-10. The kit has not exercised a team rollout.
 

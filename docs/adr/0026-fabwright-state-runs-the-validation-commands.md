@@ -35,3 +35,5 @@ Two smaller changes for the same reason:
 - **Run the current config's commands, with no copy in the manifest.** Rejected: the model could change a command and run it without any prompt.
 - **Run the kinds in parallel.** Deferred: some projects share caches or build folders between lint, typecheck and test, and a parallel run could fail for reasons that have nothing to do with the change.
 - **Fewer `issue` calls (one call for several issues).** Not done: a JSON file costs a `Write` call, so two issues cost the same either way. The transcripts had 2 and 5 `issue` calls.
+
+> Amended by ADR-0034: the commands also need the user's approval once per checkout, because a committed config can come from someone else.

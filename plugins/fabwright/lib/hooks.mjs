@@ -6,10 +6,12 @@
 // best-effort safety net for workflow sessions. They are not a sandbox: the
 // security boundary is Claude Code's permission system (deny rules).
 //
-// All functions here are pure apart from `findFabwrightRoot` and `runFormat`,
-// so they can be tested with synthetic hook payloads.
+// All functions here are pure apart from `findFabwrightRoot`, `runFormat` and
+// the expansion of shell globs in `guardCommand` (it lists a folder), so they
+// can be tested with synthetic hook payloads.
 
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { execSync } from "node:child_process";
 import { matchesAny } from "./glob.mjs";
@@ -51,7 +53,44 @@ const SECRET_TEMPLATES = /(^|\/)\.env\.(example|sample|template|dist|defaults)$/
 export function isProtected(rel, config) {
   const p = stripWorktree(rel);
   if (SECRET_TEMPLATES.test(p)) return false;
-  return matchesAny(p, config.security?.protectedPaths ?? []);
+  const patterns = config.security?.protectedPaths ?? [];
+  // On a case-insensitive disk (macOS, Windows) .ENV opens .env.
+  return matchesAny(p, patterns) || (/(^|\/)\.env[^/]*$|\.(pem|key)$/i.test(p) && matchesAny(p.toLowerCase(), patterns));
+}
+
+// Credentials tools keep outside the repository, which protectedPaths cannot name.
+const USER_SECRETS = [
+  /(^|\/)\.ssh\/(?!known_hosts|config$|authorized_keys$)(?!.*\.pub$)./,
+  /(^|\/)\.aws\/credentials/, /(^|\/)\.gnupg\/./, /(^|\/)\.(netrc|git-credentials)$/,
+  /(^|\/)\.config\/(gh\/hosts\.yml|gcloud\/.)/, /^~\/\.(npmrc|pypirc)$/,
+  /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/,
+];
+export function isUserSecret(path) {
+  const p = String(path ?? "").replace(/^\$(?:HOME|\{HOME\})(?=\/)/, "~");
+  return USER_SECRETS.some((re) => re.test(p));
+}
+
+/** A shell glob's last path part as a regex. */
+function globRegex(name) {
+  const body = name.replace(/[.+^$()|\\]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".")
+    .replace(/\{([^{}]*)\}/g, (_, list) => `(?:${list.split(",").join("|")})`).replace(/[{}]/g, "\\$&");
+  try { return new RegExp(`^${body}$`); } catch { return null; }
+}
+
+/** The protected file a glob would open (`.env*`, `certs/*`), or null. */
+function globbedSecret(pattern, config, root) {
+  const cutAt = pattern.lastIndexOf("/") + 1;
+  const dir = pattern.slice(0, cutAt);
+  const name = pattern.slice(cutAt);
+  const re = globRegex(name);
+  if (!re || /[*?[{]/.test(dir)) return null;
+  let names = /^\.(e|\[|\{)/.test(name) ? [".env", ".env.local", ".env.production"] : [];
+  if (root) {
+    try { names = [...names, ...readdirSync(resolve(root, dir || "."))]; } catch { /* no such folder */ }
+  }
+  // As in a shell, * does not match a leading dot.
+  const hit = names.find((n) => (name.startsWith(".") || !n.startsWith(".")) && re.test(n) && isProtected(`${dir}${n}`.replace(/^\.\//, ""), config));
+  return hit ? `${dir}${hit}` : null;
 }
 
 // Archived workflows (.archive/<id>/, ADR-0030) are guarded the same way.
@@ -60,6 +99,8 @@ export const isManifest = (rel) => MANIFEST.test(stripWorktree(rel));
 // The request as the user gave it; written once by fabwright-state new.
 const REQUEST = /^\.fabwright\/workflows\/(\.archive\/)?[^/]+\/request\.md$/;
 export const isRequestFile = (rel) => REQUEST.test(stripWorktree(rel));
+// The user's approval of the validation commands (ADR-0034, lib/approvals.mjs).
+export const isApprovalsFile = (path) => /(^|\/)(\.git(\/.*)?\/fabwright|\.fabwright)\/approved-commands\.json$/.test(String(path ?? ""));
 export const isFabwrightConfig = (rel) => stripWorktree(rel) === ".fabwright/config.json";
 
 // ---------------------------------------------------------------------------
@@ -176,17 +217,17 @@ export function segments(command, depth = 0) {
 
 const basename = (w) => w.replace(/\/+$/, "").split("/").pop();
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash", "fish", "ssh", "source", ".", "eval"]);
-const runsShell = (seg) => words(normalise(seg)).some((w) => SHELLS.has(basename(w)));
+const runsShell = (seg) => words(seg).some((w) => SHELLS.has(basename(w)));
 
 // Destructive SQL is data until it reaches a database client, so it is
 // checked over the whole command (heredoc bodies and pipes included) and
 // denied only when some segment invokes a client.
-const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)|TRUNCATE\s+(?:TABLE\s+)?\w)/i;
+const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)|TRUNCATE\s+(?:TABLE\s+)?\w|DELETE\s+FROM\s+[\w."`]+\s*(?:[;'"]|$))/im;
 const SQL_CLIENTS = new Set([
   "psql", "pgcli", "mysql", "mariadb", "mycli", "sqlite3", "sqlite", "litecli", "duckdb", "sqlcmd", "sqlplus",
   "clickhouse", "clickhouse-client", "cockroach", "usql", "snowsql", "bq", "cqlsh", "turso",
 ]);
-const invokesSqlClient = (seg) => words(normalise(seg)).some((w) => SQL_CLIENTS.has(basename(w)));
+const invokesSqlClient = (seg) => words(seg).some((w) => SQL_CLIENTS.has(basename(w)));
 
 function matchParen(s, open) {
   let depth = 0;
@@ -197,20 +238,26 @@ function matchParen(s, open) {
   return s.length;
 }
 
-function unquote(s) {
-  const t = s.trim();
-  if ((t.startsWith("'") && t.endsWith("'")) || (t.startsWith('"') && t.endsWith('"'))) return t.slice(1, -1);
-  return t;
-}
+const SH = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash", "fish"]);
+const quoteWord = (w) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replace(/'/g, "'\\''")}'`);
 
-/** The script passed to `sh -c`, `bash -c`, `zsh -c` or `eval`, if any. */
+/** The command a segment runs for another program: `sh -c '…'`, `eval …`, `find … -exec …`. */
 function innerScript(segment) {
-  const s = normalise(segment);
-  const m = s.match(/^(?:(?:\/usr)?\/bin\/)?(?:ba|z|da|k)?sh\s+(?:-[a-z]*\s+)*-[a-z]*c\s+([\s\S]+)$/) ?? s.match(/^eval\s+([\s\S]+)$/);
-  return m ? unquote(m[1]) : null;
+  const { words: ws } = simpleCommand(segment);
+  if (SH.has(ws[0])) {
+    const i = ws.findIndex((w, n) => n > 0 && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(w));
+    return i > 0 ? ws[i + 1] ?? null : null;
+  }
+  if (ws[0] === "eval") return ws.slice(1).join(" ");
+  if (ws[0] === "find") {
+    const i = ws.findIndex((w) => FIND_EXEC.test(w));
+    if (i > 0) return ws.slice(i + 1).filter((w) => w !== ";" && w !== "+").map(quoteWord).join(" ");
+  }
+  return null;
 }
+const FIND_EXEC = /^-(?:exec|ok)(?:dir)?$/;
 
-/** Drop leading env assignments and transparent wrappers (env, command, nohup, time, sudo -flags). */
+/** Drop leading env assignments and plain wrappers, keeping the text as written (for security.blockedCommands and redirections). */
 export function normalise(segment) {
   let s = segment.trim();
   for (;;) {
@@ -221,27 +268,82 @@ export function normalise(segment) {
   }
 }
 
-/** Unquoted word tokens of a segment (best effort). */
-export function words(segment) {
-  return (segment.match(/'[^']*'|"(?:\\.|[^"])*"|\S+/g) ?? []).map(unquote);
+const QUOTED = /'([^']*)'|"((?:\\[\s\S]|[^"\\])*)"|\\([\s\S])/g;
+const rawWords = (segment) => segment.match(/(?:'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]|[^\s'"\\])+|['"\\]/g) ?? [];
+const unquote = (word) => word.replace(QUOTED, (_, single, double, escaped) => single ?? double?.replace(/\\(["\\$`])/g, "$1") ?? escaped);
+
+/** Word tokens of a segment with their quotes removed, as a shell would (best effort). */
+export const words = (segment) => rawWords(segment).map(unquote);
+
+const KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!", "{"]);
+// Programs that run the command in their arguments, with their options that take a value.
+const WRAPPERS = {
+  env: ["-u", "--unset", "-C", "--chdir"], command: [], builtin: [], nohup: [], setsid: [], exec: ["-a"], time: ["-f", "-o"],
+  timeout: ["-k", "-s", "--kill-after", "--signal"], gtimeout: ["-k", "-s", "--kill-after", "--signal"],
+  nice: ["-n", "--adjustment"], ionice: ["-c", "-n"], stdbuf: ["-i", "-o", "-e"], caffeinate: ["-t", "-w"],
+  xargs: ["-I", "-J", "-n", "-P", "-L", "-R", "-s", "-d", "-E", "-a", "--max-args", "--max-procs", "--delimiter", "--arg-file"],
+  npx: ["-p", "--package"], pnpx: [], bunx: [],
+};
+// `npm exec vercel deploy` runs vercel, like npx.
+const RUNNERS = { npm: ["exec", "x"], pnpm: ["exec", "dlx"], yarn: ["exec", "dlx"], bun: ["x"] };
+
+/**
+ * The program a segment really runs: { words, xargs }. Drops shell keywords,
+ * assignments and wrappers with their options, and reduces the program to its
+ * name, so `then FOO=1 timeout 60 /usr/bin/git push` reads as `git push`.
+ */
+export function simpleCommand(segment) {
+  let ws = words(segment);
+  let xargs = false;
+  const options = (withValue) => {
+    while (ws[0]?.startsWith("-")) {
+      const o = ws.shift();
+      if (o === "--") return;
+      if (withValue.includes(o)) ws.shift();
+    }
+  };
+  while (ws.length) {
+    if (KEYWORDS.has(ws[0]) || /^[A-Za-z_]\w*\+?=/.test(ws[0])) { ws.shift(); continue; }
+    const name = basename(ws[0]);
+    const runner = RUNNERS[name]?.includes(ws[1]);
+    if (!runner && !Object.hasOwn(WRAPPERS, name)) break;
+    if (name === "command" && /^-[vV]/.test(ws[1] ?? "")) break; // a lookup, not a run
+    if (name === "env" && /^(?:-S|--split-string)$/.test(ws[1] ?? "")) { ws = [...words(ws[2] ?? ""), ...ws.slice(3)]; continue; }
+    if (name === "xargs") xargs = true;
+    ws = ws.slice(runner ? 2 : 1);
+    options(runner ? WRAPPERS.npx : WRAPPERS[name]);
+    if (name === "timeout" || name === "gtimeout") ws.shift(); // the duration
+    if ((runner || /^(npx|pnpx|bunx)$/.test(name)) && ws.length) ws[0] = ws[0].replace(/(.)@[^/@]*$/, "$1"); // vercel@latest
+  }
+  if (ws.length) ws[0] = basename(ws[0]);
+  return { words: ws, xargs };
 }
 
-// Each rule: [id, regex over a normalised segment, reason]. Regexes are
-// anchored at the start of the segment so text inside quoted arguments
-// (commit messages, echo) does not trigger them.
-const GIT = String.raw`git(?:\s+(?:-C\s+\S+|-c\s+\S+|--[a-z-]+(?:=\S+)?))*\s+`;
+// Each rule: [id, regex over the simple command, reason]. The regexes see the
+// words of simpleCommand() joined by one space, with the spaces inside a quoted
+// argument turned into "_", so a commit message or an echo does not trigger them.
+const GIT = String.raw`^git(?:\s+(?:-C\s+\S+|-c\s+\S+|--(?:git-dir|work-tree|namespace|config-env)\s+\S+|--[a-z-]+(?:=\S+)?|-[pP]))*\s+`;
+const DRY_RUN = "(?!.*--dry-run)";
 const RULES = [
   ["sudo", /^sudo\b/, "privilege escalation (sudo)"],
-  ["git-push", new RegExp(`^${GIT}push\\b`), "git push publishes commits"],
-  ["git-reset-hard", new RegExp(`^${GIT}reset\\b.*--hard\\b`), "git reset --hard discards uncommitted work"],
-  ["git-clean", new RegExp(`^${GIT}clean\\b.*\\s-[a-zA-Z]*[fdxX]`), "git clean deletes untracked files"],
-  ["git-checkout-discard", new RegExp(`^${GIT}checkout\\b(?:.*\\s)?(?:--\\s+)?\\.(?:\\s|$)`), "git checkout . discards uncommitted changes"],
-  ["git-restore-discard", new RegExp(`^${GIT}restore\\b(?!.*--staged\\b(?!.*--worktree)).*\\s\\.(?:\\s|$)`), "git restore . discards uncommitted changes"],
-  ["git-branch-delete", new RegExp(`^${GIT}branch\\b.*\\s(?:-D|--delete\\s+--force|-d\\s+-f)\\b`), "force-deleting a branch"],
-  ["git-stash-destroy", new RegExp(`^${GIT}stash\\s+(?:drop|clear)\\b`), "dropping stashed work"],
-  ["git-filter", new RegExp(`^${GIT}(?:filter-branch|filter-repo|update-ref\\s+-d|reflog\\s+expire)\\b`), "history rewriting"],
-  ["publish", /^(?:npm|yarn|pnpm|bun)\s+(?:.*\s)?publish\b|^(?:cargo|poetry|gem|twine|dotnet\s+nuget)\s+(?:publish|push|upload)\b|^gem\s+push\b|^mvn\s+.*\bdeploy\b|^gradle\w*\s+.*\bpublish/, "publishing a package"],
-  ["container-push", /^(?:docker|podman|buildah)\s+(?:image\s+)?push\b/, "pushing a container image"],
+  ["git-push", new RegExp(`${GIT}push\\b`), "git push publishes commits"],
+  ["git-reset-hard", new RegExp(`${GIT}reset\\b.*--hard\\b`), "git reset --hard discards uncommitted work"],
+  ["git-clean", new RegExp(`${GIT}clean\\b.*\\s(?:-[a-zA-Z]*[fdxX]|--force)`), "git clean deletes untracked files"],
+  ["git-checkout-discard", new RegExp(`${GIT}checkout\\b(?:.*\\s)?(?:\\.\\/?|:\\/|-f|--force)(?:\\s|$)`), "git checkout . or --force discards uncommitted changes"],
+  ["git-restore-discard", new RegExp(`${GIT}restore\\b(?!.*--staged\\b(?!.*--worktree)).*\\s(?:\\.\\/?|:\\/)(?:\\s|$)`), "git restore . discards uncommitted changes"],
+  ["git-switch-discard", new RegExp(`${GIT}switch\\b.*\\s(?:-f|--force|--discard-changes)(?:\\s|$)`), "git switch --force discards uncommitted changes"],
+  ["git-branch-delete", new RegExp(`${GIT}branch\\b.*\\s(?:-D|--delete\\s+--force|-d\\s+-f)\\b`), "force-deleting a branch"],
+  ["git-stash-destroy", new RegExp(`${GIT}stash\\s+(?:drop|clear)\\b`), "dropping stashed work"],
+  ["git-filter", new RegExp(`${GIT}(?:filter-branch|filter-repo|update-ref\\s+-d|reflog\\s+expire)\\b`), "history rewriting"],
+  ["publish", /^(?:npm|yarn|pnpm|bun)\s+(?:.*\s)?publish\b|^(?:cargo|poetry|gem|twine|dotnet\s+nuget)\s+(?:publish|push|upload)\b|^gem\s+push\b|^mvn\s+.*\bdeploy\b|^gradle\w*\s+.*\bpublish|^(?:uv|hatch|flit|lerna|changeset)\s+(?:.*\s)?publish\b/, "publishing a package"],
+  ["semantic-release", new RegExp(`^semantic-release\\b${DRY_RUN}`), "publishing a release"],
+  ["deploy-script", /^(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*run(?:-script)?\s+(?:-\S+\s+)*(?:deploy|release|publish)\b|^yarn\s+(?:deploy|release)\b|^(?:make|just|task|rake)\s+(?:.*\s)?(?:deploy|publish)\b/, "a script named deploy, release or publish"],
+  ["ansible", /^ansible-playbook\b(?!.*\s(?:--check|-C|--syntax-check|--list-\w+)\b)/, "changing remote hosts"],
+  ["remote-copy", /^(?:rsync|scp)\s.*\s[^\s/]+:\S*$/, "copying files to a remote host"],
+  ["gh-publish", /^(?:gh|glab)\s+(?:.*\s)?(?:pr|mr)\s+create\b/, "opening a pull request"],
+  ["gh", /^(?:gh|glab)\s+(?:.*\s)?(?:(?:pr|mr)\s+(?:merge|close)|release\s+(?:create|delete|edit|upload)|repo\s+(?:delete|archive|create|edit|rename)|workflow\s+(?:run|enable|disable)|run\s+(?:rerun|cancel|delete)|(?:secret|variable)\s+(?:set|delete|remove)|gist\s+(?:create|delete|edit))\b/, "changing the repository on its host"],
+  ["gh-api", /^(?:gh|glab)\s+api\b(?:(?=.*\s(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)\b)|(?=.*\s--input\b)|(?!\s+graphql\b)(?=.*\s(?:-f|-F|--field|--raw-field)\b)(?!.*\s(?:-X|--method)[\s=]*GET\b)|(?=\s+graphql\b.*mutation))/i, "changing data through the host's API"],
+  ["container-push", /^(?:docker|podman|buildah)\s+(?:image\s+|compose\s+(?:.*\s)?)?push\b|^docker-compose\s+(?:.*\s)?push\b/, "pushing a container image"],
   ["kubectl", /^kubectl\s+(?:.*\s)?(?:apply|create|delete|replace|patch|edit|scale|rollout|drain|cordon|set)\b/, "changing a Kubernetes cluster"],
   ["helm", /^helm\s+(?:.*\s)?(?:install|upgrade|uninstall|delete|rollback)\b/, "changing a Helm release"],
   ["terraform", /^(?:terraform|tofu|terragrunt)\s+(?:.*\s)?(?:apply|destroy|import|state\s+(?:rm|mv|push))\b/, "changing infrastructure"],
@@ -250,23 +352,70 @@ const RULES = [
   ["gcloud", /^gcloud\s+(?:.*\s)?(?:deploy|delete|create|update)\b/, "changing cloud resources"],
   ["aws", /^aws\s+(?:\S+\s+)(?:delete|terminate|remove|put|create|update|deploy|rb|rm)\S*\b|^aws\s+s3\s+(?:rm|rb|sync|mv|cp)\b/, "changing AWS resources"],
   ["az", /^az\s+(?:.*\s)?(?:delete|create|deploy|update)\b/, "changing Azure resources"],
-  ["database", /^(?:dropdb|dropuser)\b/, "destructive database command"],
+  ["database", /^(?:dropdb|dropuser)\b|^prisma\s+(?:migrate\s+reset\b|db\s+push\b.*--(?:force-reset|accept-data-loss)\b)|^(?:rails|rake)\s+(?:.*\s)?db:(?:drop|reset|purge|truncate_all|migrate:reset)\b|^php\s+\S*artisan\s+(?:migrate:(?:fresh|refresh|reset)|db:wipe)\b|^(?:sequelize|sequelize-cli)\s+db:drop\b|^typeorm\s+(?:.*\s)?schema:drop\b|^python3?\s+\S*manage\.py\s+flush\b|^supabase\s+db\s+reset\b/, "destructive database command"],
   ["disk", /^(?:mkfs(?:\.\w+)?|fdisk|diskutil\s+(?:erase|partition)|shred)\b|^dd\b.*\bof=\/dev\//, "disk-level destructive operation"],
   ["chmod-world", /^chmod\s+(?:-R\s+)?(?:0?777|a\+rwx)\b/, "world-writable permissions"],
 ];
 
-function rmDanger(ws) {
+const isRecursive = (flags) => flags.some((f) => f === "--recursive" || /^-[a-zA-Z]*[rR]/.test(f));
+const TEMP = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", tmpdir()];
+const inTemp = (p) => TEMP.some((t) => p.startsWith(`${t.replace(/\/+$/, "")}/`));
+
+function rmDanger(ws, root) {
   if (ws[0] !== "rm") return null;
-  const flags = ws.slice(1).filter((w) => w.startsWith("-")).join("");
-  const recursive = /r|R|--recursive/.test(flags);
+  const recursive = isRecursive(ws.slice(1).filter((w) => w.startsWith("-")));
   const targets = ws.slice(1).filter((w) => !w.startsWith("-"));
   for (const t of targets) {
     const n = t.replace(/\/+$/, "") || "/";
-    if (["/", "~", "$HOME", "${HOME}", "..", ".", "*", "./*", "/*", "~/*"].includes(n) || /^\/[^/]+$/.test(n) && recursive) {
-      return `rm on ${t}`;
-    }
+    if (["/", "~", "$HOME", "${HOME}", "$PWD", "${PWD}", "..", ".", "*", "./*", "/*", "~/*"].includes(n)) return `rm on ${t}`;
     if (/(^|\/)\.git(\/|$)/.test(n)) return `rm on ${t} (repository metadata)`;
     if (/(^|\/)\.fabwright(\/|$)/.test(n)) return `rm on ${t} (Fabwright workflow state)`;
+    if (!recursive) continue;
+    const home = /^(?:~|\$HOME\b|\$\{HOME\})/.test(n);
+    // A temporary folder is fair game, unless the repository is in it.
+    // Without a root only an absolute path is known to be outside. Another variable cannot be judged.
+    const outside = !n.startsWith("$") && (root ? !relPath(root, n) && (relPath(resolve(root, n), root) !== null || resolve(root, n) === resolve(root) || !inTemp(resolve(root, n))) : isAbsolute(n) && !inTemp(n));
+    if (home || outside) return `recursive rm on ${t}, outside the repository`;
+  }
+  return null;
+}
+
+const FIND_FILTER = /^-(?:i?name|i?path|i?regex|wholename|empty|size|newer\w*|[acm](?:time|min))$/;
+
+/** `find … -delete` or `-exec rm` with nothing that narrows it, or outside the repository. */
+function findDanger(ws, root) {
+  if (ws[0] !== "find") return null;
+  const exec = ws.findIndex((w) => FIND_EXEC.test(w));
+  if (!ws.includes("-delete") && !(exec > 0 && basename(ws[exec + 1] ?? "") === "rm")) return null;
+  if (!ws.some((w) => FIND_FILTER.test(w))) return "find deletes everything it lists";
+  const end = ws.findIndex((w, i) => i > 0 && /^[-(!]/.test(w));
+  for (const start of ws.slice(1, end)) {
+    if (!/^\.\/*$/.test(start) && rmDanger(["rm", "-r", start], root)) return `find deletes under ${start}`;
+  }
+  return null;
+}
+
+/** The paths a word may name: itself, and what follows `=` or `@` (`--file=.env`, `-d @.env`, `f=@.env`). */
+function pathsIn(word) {
+  const w = word.replace(/^\d*[<>]+&?/, "").replace(/^file:\/\//, "");
+  const out = [w];
+  if (!/\s/.test(w)) for (let i = 0; i < w.length; i++) if (w[i] === "=" || w[i] === "@") out.push(w.slice(i + 1));
+  return out.filter((p) => p && !p.startsWith("-") && !p.startsWith("@") && !p.includes("://"));
+}
+
+/** The protected path a segment names, or null. The first word is the program. */
+function protectedPathIn(segment, config, root) {
+  const usesKey = /^ssh(?:-add|-keygen)?$/.test(simpleCommand(segment).words[0] ?? "");
+  for (const raw of rawWords(segment).slice(1)) {
+    const globs = /[*?[{]/.test(raw.replace(QUOTED, ""));
+    for (const p of pathsIn(unquote(raw))) {
+      if (!usesKey && isUserSecret(p)) return p;
+      if (!/[./]/.test(p) && !globs) continue;
+      const rel = root ? relPath(root, p) : null;
+      if (rel && isProtected(rel, config)) return rel;
+      const hit = globs ? globbedSecret(p, config, root) : null;
+      if (hit) return hit;
+    }
   }
   return null;
 }
@@ -281,8 +430,9 @@ export function guardCommand(command, config, { root } = {}) {
   if (typeof command !== "string" || !command.trim()) return null;
   const security = config.security ?? {};
   const deny = (rule, reason) => ({ decision: "deny", rule, reason });
-  // Pipelines are split into segments below, so check this one on the whole command.
-  if (/(?:^|[;&|(\s])(?:curl|wget)\b[^;&]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/.test(command)) {
+  // These span several segments (a pipe, a substitution), so check them on the whole command.
+  if (/(?:^|[;&|(\s])(?:curl|wget)\b[^;&]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/.test(command)
+    || /(?:^|[\s;&|(/])(?:(?:ba|z|da)?sh|source|eval|\.)\s+(?:-\w+\s+)*["']?[<$]\(\s*(?:curl|wget)\b/.test(command)) {
     return deny("remote-script", "piping a downloaded script into a shell");
   }
   const segs = segments(command);
@@ -291,38 +441,37 @@ export function guardCommand(command, config, { root } = {}) {
   }
   for (const raw of segs) {
     const seg = normalise(raw);
-    const ws = words(seg);
+    const { words: ws, xargs } = simpleCommand(raw);
+    const cmd = ws.map((w) => w.replace(/\s+/g, "_")).join(" ");
     // fabwright-state is the sanctioned writer of workflow state.
     if (ws[0] === "fabwright-state") continue;
     for (const [id, re, why] of RULES) {
+      if (id === "gh-publish" && security.allowGitPush) continue;
       if (id === "git-push" && security.allowGitPush) {
-        if (/\s(?:-f|--force(?:-with-lease)?|--mirror|--delete)\b|\s\+\S/.test(seg)) return deny("git-force-push", "force push, mirror or remote branch deletion");
+        if (/^git\b.*\spush\b/.test(cmd) && /\s(?:-f|--force(?:-with-lease)?|--mirror|--delete)\b|\s\+\S/.test(cmd)) return deny("git-force-push", "force push, mirror or remote branch deletion");
         continue;
       }
-      if (re.test(seg)) return deny(id, why);
+      if (re.test(cmd)) return deny(id, why);
     }
-    const rm = rmDanger(ws);
+    const rm = rmDanger(ws, root) ?? findDanger(ws, root);
     if (rm) return deny("rm", rm);
+    if (xargs && ws[0] === "rm" && isRecursive(ws)) return deny("rm", "recursive rm on paths from xargs, which the guard cannot see");
     // Shell redirections and in-place writers aimed at manifests or protected files.
     const redirects = [...seg.matchAll(/(?:^|[^0-9&<>])>{1,2}\s*([^\s;&|]+)/g)].map((m) => unquote(m[1]));
-    const writes = WRITE_VERBS.test(seg);
+    const writes = WRITE_VERBS.test(cmd);
     for (const target of [...redirects, ...(writes ? ws.slice(1) : [])]) {
       const rel = root ? relPath(root, target) : target.replace(/^\.\//, "");
       if (rel && isManifest(rel)) return deny("manifest-write", `writing ${rel} directly; workflow state changes go through fabwright-state`);
       if (rel && isRequestFile(rel)) return deny("request-write", `writing ${rel}; the user's request is never edited`);
+      if (isApprovalsFile(target)) return deny("approvals-write", "the record of approved validation commands is written only by fabwright-state");
       if (rel && isFabwrightConfig(rel)) return deny("config-write", `writing ${rel}; while a workflow is active, ask the user to edit it`);
     }
-    if (root) {
-      for (const w of ws.slice(1)) {
-        if (w.startsWith("-") || !/[./]/.test(w)) continue;
-        const rel = relPath(root, w);
-        if (rel && isProtected(rel, config)) return deny("protected-path", `${rel} matches security.protectedPaths`);
-      }
-    }
+    const secret = protectedPathIn(raw, config, root);
+    if (secret) return deny("protected-path", `${secret} holds credentials or matches security.protectedPaths`);
     for (const pattern of security.blockedCommands ?? []) {
       let re;
       try { re = new RegExp(pattern); } catch { continue; }
-      if (re.test(seg)) return deny("blocked-command", `matches security.blockedCommands /${pattern}/`);
+      if (re.test(seg) || re.test(cmd)) return deny("blocked-command", `matches security.blockedCommands /${pattern}/`);
     }
   }
   return null;
@@ -333,7 +482,7 @@ export function guardCommand(command, config, { root } = {}) {
 // ---------------------------------------------------------------------------
 
 const WRITE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
-const FILE_TOOLS = new Set([...WRITE_TOOLS, "Read"]);
+const FILE_TOOLS = new Set([...WRITE_TOOLS, "Read", "Grep"]);
 
 export function toolPath(toolInput) {
   return toolInput?.file_path ?? toolInput?.notebook_path ?? toolInput?.path ?? null;
@@ -341,11 +490,19 @@ export function toolPath(toolInput) {
 
 /**
  * Decide whether a file tool call may run during a workflow.
- * Protected paths are denied for reads and writes; manifests for writes.
+ * Protected paths are denied for reads (Grep included) and writes; manifests for writes.
  */
 export function guardFile(toolName, toolInput, config, root, { manifestGuard = true, pathGuard = true } = {}) {
   if (!FILE_TOOLS.has(toolName)) return null;
-  const rel = relPath(root, toolPath(toolInput));
+  const path = toolPath(toolInput);
+  if (pathGuard && path && isUserSecret(path)) {
+    return { decision: "deny", rule: "protected-path", reason: `${path} holds the user's credentials` };
+  }
+  if (pathGuard && toolName === "Grep" && typeof toolInput?.glob === "string") {
+    const hit = isProtected(toolInput.glob, config) ? toolInput.glob : globbedSecret(toolInput.glob, config, null);
+    if (hit) return { decision: "deny", rule: "protected-path", reason: `the glob ${toolInput.glob} matches security.protectedPaths` };
+  }
+  const rel = relPath(root, path);
   if (!rel) return null;
   if (pathGuard && isProtected(rel, config)) {
     return { decision: "deny", rule: "protected-path", reason: `${rel} matches security.protectedPaths; ask the user if access is really needed` };
@@ -472,14 +629,45 @@ export function guardVerifierBrief(toolName, toolInput, config) {
 // Output builders (Claude Code hook JSON)
 // ---------------------------------------------------------------------------
 
-export function preToolDeny(reason) {
+export function preToolDeny(reason, { broken = [], always = false } = {}) {
+  const when = broken.length
+    ? `The manifest of ${broken.join(", ")} cannot be read, so Fabwright treats the workflow as active; fabwright-state validate shows why.`
+    : always ? "This is always blocked." : "This is blocked while a Fabwright workflow is active.";
   return {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
-      permissionDecisionReason: `Fabwright andon: ${reason}. This is blocked while a Fabwright workflow is active. If it is genuinely required, stop and ask the user; they can run it themselves.`,
+      permissionDecisionReason: `Fabwright andon: ${reason}. ${when} If it is genuinely required, stop and ask the user; they can run it themselves.`,
     },
   };
+}
+
+/** Ask the user, whatever the allow rules say. The reason is shown in the permission prompt. */
+export function preToolAsk(reason) {
+  return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: `Fabwright approval: ${reason}` } };
+}
+
+/**
+ * What the user must confirm before this command runs, or null (ADR-0034).
+ * `--user-approved` and `deliver --approve` claim the user's approval, and the
+ * model writes them, so the user sees each one. `describe` lists the configured
+ * validation commands, so the prompt shows what will run and not the model's summary.
+ */
+export function approvalRequest(command, describe) {
+  if (typeof command !== "string" || !/fabwright-state/.test(command)) return null;
+  for (const seg of segments(command)) {
+    const { words: ws } = simpleCommand(seg);
+    if (ws[0] !== "fabwright-state") continue;
+    const sub = ws[1];
+    if (ws.includes("--user-approved")) {
+      if (["run-validation", "red-check", "approve-commands"].includes(sub)) {
+        return `let Fabwright run these commands from .fabwright/config.json in this checkout, now and in later workflows, without asking again until they change?\n${describe()}`;
+      }
+      return `Claude says you approved this: ${ws.join(" ")}`;
+    }
+    if (sub === "deliver" && ws.includes("--approve")) return "commit, push and open the pull request of the plan you were shown?";
+  }
+  return null;
 }
 
 /** Playbook guide name for a workflow mode (`full_spec` -> `full-spec`). */

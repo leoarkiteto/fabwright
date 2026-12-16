@@ -347,3 +347,14 @@ fi
 if [ "$FIXTURE_ACTIVE" = "1" ] && [ "$FIXTURE_CONTRACT" = "0" ]; then
   printf '{ "schemaVersion": 1, "hooks": { "contractInjection": false } }\n' > .fabwright/config.json
 fi
+# The validation commands are approved, as in a repository already in use (ADR-0034):
+# nobody can answer the approval prompt in an eval.
+if [ -f .fabwright/config.json ]; then
+  node - <<'NODE'
+const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { commands = {}, env = {} } = JSON.parse(readFileSync(".fabwright/config.json", "utf8")).validation ?? {};
+const approved = Object.entries(commands).filter(([, c]) => c).map(([kind, command]) => ({ dir: ".", kind, command, env: env[kind] ?? {} }));
+mkdirSync(".git/fabwright", { recursive: true });
+writeFileSync(".git/fabwright/approved-commands.json", JSON.stringify({ schemaVersion: 1, approved }));
+NODE
+fi

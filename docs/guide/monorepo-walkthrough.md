@@ -74,7 +74,7 @@ Open Claude Code at the monorepo root:
 | Deny rules | Optional. They apply to **every** session, not only to workflows |
 | Validation commands | Confirm `make test`, `make lint`, `make typecheck`, `make build` |
 
-Check that the plan shows `Bash(fabwright-state *)`, `Edit(/.fabwright/**)` and the ask rule `Bash(fabwright-state deliver *--approve*)`, then approve it.
+Check that the plan shows `Bash(fabwright-state *)`, `Edit(/.fabwright/**)` and the ask rules `Bash(fabwright-state deliver *--approve*)` and `Bash(fabwright-state *--user-approved*)`, then approve it.
 
 **Manual fallback:** add the two rules to `permissions.allow` in `.claude/settings.local.json`, and create `.fabwright/config.json` as in A4.
 

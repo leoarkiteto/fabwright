@@ -6,16 +6,17 @@
 
 1. **Claude Code's permission system.**
    - Fabwright never grants itself permissions.
-   - It asks you to add exactly two narrow allow rules (`Bash(fabwright-state *)`, `Edit(/.fabwright/**)`, ADR-0010), and one ask rule, so Claude Code asks before `fabwright-state deliver --approve` commits, pushes and opens a pull request (ADR-0033).
+   - It asks you to add exactly two narrow allow rules (`Bash(fabwright-state *)`, `Edit(/.fabwright/**)`, ADR-0010), and two ask rules, so Claude Code asks before `fabwright-state deliver --approve` commits, pushes and opens a pull request (ADR-0033), and before any command that claims your approval (ADR-0034).
    - It can propose deny rules for secrets and `git push`.
    - Deny rules are the real boundary: they hold in every session and for every tool.
 2. **The Fabwright andon hooks** (during active workflows only). They deny:
    - `git push` (force pushes always);
    - git commands that discard work, dangerous `rm`, and `sudo`;
    - package publishing, container pushes, deployments, and cloud or cluster changes;
-   - destructive SQL, disk operations and `curl | sh`;
+   - `gh` commands that merge, release or delete, and scripts named `deploy`;
+   - destructive SQL, database resets, disk operations and `curl | sh`;
    - your `security.blockedCommands`;
-   - reads and writes of `security.protectedPaths`;
+   - reads and writes of `security.protectedPaths`, and of your own credentials outside the repository (`~/.ssh` keys, `~/.aws/credentials`, …);
    - direct edits of workflow manifests, and edits of `.fabwright/config.json` while a workflow runs.
 
    They apply to the orchestrator and to every worker subagent. Full list: [hooks contract](../contracts/hooks.md).
@@ -37,10 +38,12 @@ Fabwright does not run a security agent. It makes security part of the plan and 
 ## What the guards do not do
 
 - **They are not a sandbox.** The guard reads the command text. It does not see what a script, an npm script, a Makefile target or `python -c` does. Put hard limits in `permissions.deny`, and use Claude Code's sandboxing if you need isolation.
-- **They do nothing outside workflows,** by design. Your ordinary sessions are unaffected.
+- **They do nothing outside workflows,** by design. Your ordinary sessions are unaffected. The one exception is the prompt for claimed approvals, below.
 - **They fail open.** If a guard crashes, the call goes ahead with a visible warning (ADR-0011).
 - **They have not been tested under `bypassPermissions`.** Whether a hook denial holds in that mode is unverified (see testing).
 - **Validation commands run inside `fabwright-state`** (`run-validation`, ADR-0026), so Claude Code does not ask before running them: `Bash(fabwright-state *)` is allowed. They are the commands in your `.fabwright/config.json` when the workflow started. Fabwright applies the command guard to each of them, refuses commands that changed since the workflow started unless you approve, and denies the model's edits to the config while a workflow runs. Review `validation.commands` as you would a script you run.
+- **You approve those commands once per checkout** (ADR-0034). A committed config can come from someone else, so the first run lists the commands and Claude Code asks you. Any change asks again. The approval is kept in the git directory, so a clone never brings one. It covers the command, not what it runs: `npm test` still runs whatever `package.json` says.
+- **Claude cannot approve in your name.** When it passes `--user-approved`, which accepts a risk, cancels or deletes a workflow, Claude Code asks you to confirm. It has not been verified in a live session that this prompt appears in every permission mode.
 
 ## Web research
 
