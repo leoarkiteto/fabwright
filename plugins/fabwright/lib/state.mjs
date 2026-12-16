@@ -208,6 +208,22 @@ function latestRound(m) {
   return m.review.history.filter((h) => h.attempt === m.review.attempts);
 }
 
+/** The workflow went back to fix an approved round's findings, and no round has reviewed the fix yet (ADR-0024). */
+export function polishUnreviewed(m) {
+  return m.review.polishedRound != null && m.review.polishedRound === m.review.attempts;
+}
+
+/**
+ * Review kinds the current round must have. The round after a polish reviews
+ * only the polished findings, so it needs the code review alone, unless the
+ * policy requires no code review (ADR-0024, amendment).
+ */
+export function requiredReviewKinds(m, config) {
+  const needed = ["code", "architecture"].filter((k) => reviewRequired(k, m.mode, m.classification, config));
+  const afterPolish = m.review.polishedRound != null && m.review.attempts === m.review.polishedRound + 1;
+  return afterPolish && needed.includes("code") ? ["code"] : needed;
+}
+
 /** The workflow left `specifying` for `planning`: discovery and the spec passed their checks. */
 const specGatePassed = (m) => m.history.some((h) => h.from === "specifying" && h.to === "planning");
 
@@ -243,9 +259,13 @@ function guardFailures(m, to, config, { userApproved = false, reportText } = {})
   if (to === "reviewing" && !allDone) failures.push("not all tasks are completed");
   if (to === "integrating") {
     if (!allDone) failures.push("not all tasks are completed");
+    // The code delivered must be the code reviewed: a polish is followed by a round (ADR-0024).
+    if (polishUnreviewed(m) && !userApproved) {
+      failures.push(`the polish of review round ${m.review.attempts} has not been reviewed: record a code review as round ${m.review.attempts + 1} first`);
+    }
     // The user may accept the risk of unapproved reviews after an escalation.
     if (config && !userApproved) {
-      const needed = ["code", "architecture"].filter((k) => reviewRequired(k, m.mode, m.classification, config));
+      const needed = requiredReviewKinds(m, config);
       const round = latestRound(m);
       for (const kind of needed) {
         const reviews = round.filter((h) => h.kind === kind);
@@ -400,6 +420,12 @@ export function updateTask(m, taskId, patch, config, now = nowIso()) {
       const unmet = task.dependsOn.filter((d) => next.tasks.find((t) => t.id === d).status !== "completed");
       if (unmet.length) throw new StateError(`task ${taskId} has unmet dependencies: ${unmet.join(", ")}`);
       if ((task.failures ?? 0) >= maxAttempts) throw new StateError(`task ${taskId} exhausted ${maxAttempts} failed attempts`);
+      // After a review, a worker's task goes back to a worker: the orchestrator's
+      // small fixes come before the review round (ADR-0024, amendment).
+      const workers = taskImplementers(task).filter((a) => a !== "orchestrator");
+      if (patch.agent === "orchestrator" && next.review.attempts > 0 && workers.length) {
+        throw new StateError(`task ${taskId} was implemented by ${workers.join(", ")} and review round ${next.review.attempts} has run since: send it back to its worker (start without --orchestrator)`);
+      }
       task.attempts = (task.attempts ?? 0) + 1;
     }
     if (patch.status === "failed") task.failures = (task.failures ?? 0) + 1;
@@ -557,8 +583,11 @@ export function addReview(m, entry, now = nowIso()) {
  * so an approved change cannot loop on optional findings (ADR-0024).
  */
 export function reviewDecision(m, config) {
+  if (polishUnreviewed(m)) {
+    return { action: "await_reviews", detail: `review the polish of round ${m.review.attempts} as round ${m.review.attempts + 1}: a code review of the polished findings only` };
+  }
   const round = latestRound(m);
-  const needed = ["code", "architecture"].filter((k) => reviewRequired(k, m.mode, m.classification, config));
+  const needed = requiredReviewKinds(m, config);
   const missing = needed.filter((k) => !round.some((h) => h.kind === k));
   if (round.some((h) => h.outcome === "BLOCKED")) return { action: "escalate", detail: "a reviewer returned BLOCKED" };
   if (round.some((h) => h.outcome === "NEEDS_CHANGES")) {

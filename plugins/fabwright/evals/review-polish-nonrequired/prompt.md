@@ -6,7 +6,7 @@ runs: 2
 max_turns: 120
 timeout_seconds: 1800
 allowed_tools: [Bash, Read, Edit, Write, Glob, Grep, Skill, Agent]
-expected_outcome: 'fabwright-state next says polish; the workflow moves to executing and T1 is set to pending; a worker gets F1 in its brief; src/range.js rejects a NaN step; a second review round runs; the workflow completes without asking the user anything and without an issue for F1; nothing is committed.'
+expected_outcome: 'fabwright-state next says polish; the workflow moves to executing and T1 is set to pending; a worker gets F1 in its brief; src/range.js rejects a NaN step; the orchestrator does not start T1 itself; a second round records a code review; the workflow completes without asking the user anything and without an issue for F1; nothing is committed.'
 ---
 
 /fabwright:resume
