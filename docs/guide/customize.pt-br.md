@@ -61,13 +61,13 @@ Mantenha o último parágrafo: o contrato define o relatório que o Fabwright ac
 ```
 
 - `agent` é o nome do agente como o Claude Code o lista. Um agente que vem de um plugin é `<plugin>:<agente>`.
-- `kind` precisa ser `worker` em um papel que recebe tasks.
-- `description` (até 300 caracteres) é o que o orquestrador lê para escolher o papel de cada task. Diga o que o papel cobre e, onde ele fica próximo de outro papel, o que ele não cobre.
+- `kind` precisa ser `worker` em um papel que recebe tarefas.
+- `description` (até 300 caracteres) é o que o orquestrador lê para escolher o papel de cada tarefa. Diga o que o papel cobre e, onde ele fica próximo de outro papel, o que ele não cobre.
 - `model` e `effort` são opcionais ([Configuração](configuration.pt-br.md#alterações-comuns)).
 
 **3. Abra uma nova sessão do Claude Code**, para o agente novo ser carregado, e rode `fabwright-state config`. O Fabwright confere os campos do papel, não se o agente existe.
 
-Em STANDARD e FULL-SPEC, o plano que você aprova mostra o papel de cada task. É ali que você confere se o seu worker foi escolhido e pede a mudança se não foi. Em QUICK, o orquestrador normalmente escreve o código ele mesmo.
+Em STANDARD e FULL-SPEC, o plano que você aprova mostra o papel de cada tarefa. É ali que você confere se o seu worker foi escolhido e pede a mudança se não foi. Em QUICK, o orquestrador normalmente escreve o código ele mesmo.
 
 Um worker customizado recebe o mesmo tratamento de um embutido: o contrato ao iniciar, a conferência do relatório, as novas tentativas, os guards e a revisão independente.
 
@@ -85,7 +85,7 @@ Se o seu agente cobre algo diferente do embutido, sobrescreva também a `descrip
 
 | Parte | Configuração | O que acontece |
 |---|---|---|
-| Um worker | `"roles": { "devops-worker": { "enabled": false } }` | Um plano que dá uma task a ele é rejeitado, e o orquestrador escolhe outro papel |
+| Um worker | `"roles": { "devops-worker": { "enabled": false } }` | Um plano que dá uma tarefa a ele é rejeitado, e o orquestrador escolhe outro papel |
 | O verifier | `"roles": { "verifier": { "enabled": false } }` | O app rodando não é conferido no navegador |
 | Os pesquisadores | o mesmo, para `research-worker` ou `design-worker` | Sem notas de pesquisa ou de design; o orquestrador diz o que fica sem verificação, ou pede imagens do design |
 | Uma revisão | `"review": { "architecture": { "standard": "never" } }` | Essa revisão deixa de ser exigida nesse modo |

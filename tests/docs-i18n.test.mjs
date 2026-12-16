@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, normalize, relative } from "node:path";
+import { blocks, oneSided, structureDiff } from "../scripts/doc-pairs.mjs";
 
 const ROOT = new URL("../", import.meta.url).pathname;
 const GUIDE = join(ROOT, "docs/guide");
@@ -71,4 +72,26 @@ test("pt-br guides link to pt-br guides, not to the English ones", () => {
       assert.match(path, /\.pt-br\.md$/, `${rel(pt)}: links to English guide ${url}`);
     }
   }
+});
+
+test("both versions have the same structure: headings, paragraphs, list items, table rows and code blocks", () => {
+  for (const en of EN_DOCS) {
+    assert.equal(structureDiff(readFileSync(en, "utf8"), readFileSync(ptOf(en), "utf8")), null, `${rel(en)} and its pt-br pair`);
+  }
+});
+
+test("doc-pairs: a fenced block is one entry, and the first structural difference is located", () => {
+  const en = "# T\n\n```md\n# not a heading\n- not an item\n```\n\n- one\n- two\n";
+  assert.deepEqual(blocks(en).map((b) => b.kind), ["heading #", "code block", "list item", "list item"]);
+  assert.equal(structureDiff(en, en.replace("not a heading", "nada")), null, "text inside blocks may differ");
+  assert.equal(structureDiff(en, en.replace("- two\n", "")), "English has list item at line 9, Portuguese has end of file");
+});
+
+test("doc-pairs: a section changed in one language only is reported, also when another was inserted before it", () => {
+  const oldEn = "# T\n\nA\n\n## One\n\nB\n";
+  const oldPt = "# T\n\nA-pt\n\n## Um\n\nB-pt\n";
+  const now = { en: "# T\n\nA\n\n## New\n\nN\n\n## One\n\nB2\n", pt: "# T\n\nA-pt\n\n## Novo\n\nN-pt\n\n## Um\n\nB-pt\n" };
+  assert.deepEqual(oneSided({ ...now, oldEn, oldPt }), [{ changed: "English", en: "## One", pt: "## Um" }]);
+  assert.deepEqual(oneSided({ ...now, pt: now.pt.replace("B-pt", "B2-pt"), oldEn, oldPt }), []);
+  assert.deepEqual(oneSided({ ...now, oldEn: null, oldPt: null }), [], "a new pair changed on both sides");
 });
