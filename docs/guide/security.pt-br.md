@@ -43,7 +43,7 @@ O Fabwright não roda um agente de segurança. Ele põe a segurança no plano e 
 - **Eles não foram testados sob `bypassPermissions`.** Não está verificado se uma negação de hook se mantém nesse modo (veja testes).
 - **Os comandos de validação rodam dentro do `fabwright-state`** (`run-validation`, ADR-0026), então o Claude Code não pergunta antes de executá-los: `Bash(fabwright-state *)` é permitido. São os comandos do seu `.fabwright/config.json` no momento em que o workflow começou. O Fabwright aplica o guard de comandos a cada um, recusa comandos que mudaram desde o início do workflow sem a sua aprovação e nega edições do modelo no config enquanto um workflow roda. Revise `validation.commands` como revisaria um script que você executa.
 - **Você aprova esses comandos uma vez por checkout** (ADR-0034). Um config versionado pode ter vindo de outra pessoa, então a primeira execução lista os comandos e o Claude Code pergunta a você. Qualquer mudança pergunta de novo. A aprovação fica no diretório do git, então um clone nunca traz uma. Ela cobre o comando, não o que ele executa: `npm test` ainda roda o que estiver no `package.json`.
-- **O Claude não pode aprovar em seu nome.** Quando ele passa `--user-approved`, que aceita um risco, cancela ou apaga um workflow, o Claude Code pede que você confirme. Ainda não foi verificado em uma sessão real se esse prompt aparece em todos os modos de permissão.
+- **O Claude não pode aprovar em seu nome.** Quando ele passa `--user-approved`, que aceita um risco, cancela ou apaga um workflow, o Claude Code pede que você confirme. O prompt apareceu em uma sessão real no modo auto, com as regras que o `init` adiciona; os outros modos de permissão não foram verificados.
 
 ## Pesquisa na web
 

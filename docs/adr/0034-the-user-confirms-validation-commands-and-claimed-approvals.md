@@ -22,7 +22,8 @@ Two gaps came out of a review of 0.14.0-beta, both found by reading the code and
 - A headless session (`claude -p`) cannot answer the prompt. Approve the commands first, from a terminal.
 - **It approves the command, not what the command runs.** `npm test` runs whatever `package.json` says, and that can change after the approval. Review a repository before you run its tests, as you would without Fabwright.
 - Outside git, an archive can carry the record. An archive with a `.git/` folder can too.
-- Not verified in a live session: whether a hook's `ask` prompts when an allow rule matches, and what it does under `bypassPermissions`. The tests use synthetic payloads.
+- **Checked in one live session** (2026-12-16, Claude Code 2.1.350, auto mode, a QUICK workflow on a real Go web app, with the allow rules and both ask rules in its settings). The first `run-validation` refused and listed the five configured commands, the orchestrator waited for the user, the hook returned `ask` with the same list for `--user-approved`, and the user was prompted. The next run, `--set final`, was not asked again, and the workflow completed.
+- Not verified: whether the hook's `ask` is enough without the ask rule, when only the allow rule matches, and what either does under `bypassPermissions`.
 - The eval fixtures write the record themselves, because nobody can answer a prompt there. The evals have not been run on this change.
 
 ## Considered Options
