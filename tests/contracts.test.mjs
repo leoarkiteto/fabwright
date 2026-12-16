@@ -139,6 +139,7 @@ test("effort routing resolves per kind and mode, with role overrides", () => {
   assert.equal(resolveEffort(defaults, "backend-worker", "standard", { priorAttempts: 1 }), "high", "retry raises one level");
   assert.equal(resolveEffort(defaults, "backend-worker", "standard", { priorAttempts: 3 }), "high", "only once, whatever the attempt");
   assert.equal(resolveEffort(defaults, "backend-worker", "standard", { priorAttempts: 0 }), "medium");
+  assert.equal(resolveEffort(defaults, "backend-worker", "standard", { priorAttempts: 1, recheck: true }), "medium", "a re-check after a dependency changed is not raised");
   assert.equal(resolveEffort(config, "devops-worker", "full_spec", { priorAttempts: 1 }), null, "null stays null on retry");
   assert.equal(resolveEffort({ ...config, effort: { worker: { standard: "max" } }, roles: { "backend-worker": { kind: "worker" } } },
     "backend-worker", "standard", { priorAttempts: 1 }), "max", "max stays max");

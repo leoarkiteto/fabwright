@@ -74,7 +74,7 @@ Use placeholders only: the values are stored in the config and in each workflow'
 
 The `design-worker` is a researcher, but it has its own effort map in the defaults, because reading a design is different work from reading documentation (and runs on a different model). Change it under `roles.design-worker.effort`, not under `effort.researcher`.
 
-A task that runs again, after a failure or a review that asked for changes, gets one level more than its mode's level (`medium` becomes `high`), once. Set `"execution": { "raiseEffortOnRetry": false }` to keep the same level.
+A task that runs again, after a failure or a review that asked for changes, gets one level more than its mode's level (`medium` becomes `high`), once. A task that only runs again because a task it depends on changed keeps its mode's level. Set `"execution": { "raiseEffortOnRetry": false }` to keep the same level.
 
 The orchestrator itself runs at your session's effort (`/effort`). The `CLAUDE_CODE_EFFORT_LEVEL` environment variable overrides every level above.
 

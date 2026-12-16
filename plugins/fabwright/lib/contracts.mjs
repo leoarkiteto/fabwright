@@ -123,14 +123,16 @@ export function raiseEffort(level) {
  * role, an unknown role or no mode yet (unclassified workflow) give null.
  * With `priorAttempts > 0` (a task retried after a failure or sent back by a
  * review) the level goes up one step, once, unless
- * `execution.raiseEffortOnRetry` is false. See ADR-0018.
+ * `execution.raiseEffortOnRetry` is false. See ADR-0018. A `recheck` run (a
+ * dependant reopened because a task it depends on changed) neither failed nor
+ * was sent back, so it keeps the mode's level (ADR-0018, amendment).
  */
-export function resolveEffort(config, roleName, mode, { priorAttempts = 0 } = {}) {
+export function resolveEffort(config, roleName, mode, { priorAttempts = 0, recheck = false } = {}) {
   const role = config.roles?.[roleName];
   if (!role || !mode) return null;
   if (role.effort === null) return null;
   const base = role.effort?.[mode] ?? config.effort?.[role.kind]?.[mode] ?? null;
-  if (base === null || priorAttempts < 1 || config.execution?.raiseEffortOnRetry === false) return base;
+  if (base === null || priorAttempts < 1 || recheck || config.execution?.raiseEffortOnRetry === false) return base;
   return raiseEffort(base);
 }
 

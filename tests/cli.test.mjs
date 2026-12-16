@@ -257,6 +257,17 @@ test("route --task raises the effort one level for a task that has run before", 
   assert.match(fs(["route", "backend-worker", id, "--task", "T1"]).out, /raised from medium: attempt 2/);
   assert.equal(json(["route", "backend-worker", id]).data.effort, "medium", "without --task: the mode's level");
   assert.equal(fs(["route", "backend-worker", id, "--task", "T9"]).code, 1, "unknown task");
+
+  // A dependant reopened because T1 changed re-checks its work at the mode's level (ADR-0018, amendment).
+  const more = [...tasks, { id: "T2", title: "route", role: "backend-worker", dependsOn: ["T1"], status: "pending", scope: { files: ["app/**"] }, acceptanceCriteria: ["b"] }];
+  const path = join(repo, ".fabwright", "workflows", id, "manifest.json");
+  const m = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...m, tasks: more.map((t) => ({ ...t, status: "completed", attempts: 1 })) }));
+  assert.equal(fs(["task", id, "T1", "--status", "pending"]).code, 0);
+  assert.equal(fs(["start", id, "T1"]).code, 0);
+  assert.equal(fs(["task", id, "T1", "--status", "completed", "--result", "fixed"]).code, 0);
+  const recheck = fs(["start", id, "T2"]);
+  assert.match(recheck.out, /T2 running \(attempt 2\): Agent call: agent fabwright:backend-worker  model sonnet  effort medium \(not raised: attempt 2 re-checks the task after T1 changed\)/);
   assert.equal(fs(["route", "backend-worker", "--task", "T1"]).code, 2, "--task needs the workflow ID");
 });
 

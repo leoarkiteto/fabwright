@@ -6,6 +6,10 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Changed
+
+- A task that runs again only because a task it depends on changed (a reopened dependant) now keeps its mode's effort level instead of being raised one level. It has not failed and no review asked it for changes; it re-checks its work against the change, and often changes nothing. A retry after a failure, rework and polish are still raised ([ADR-0018](docs/adr/0018-raise-effort-on-retry.md), amendment).
+
 ### Fixed
 
 - After a review approved a change with findings to polish, the orchestrator could apply the fix itself and integrate without a new review, so the code delivered was not the code reviewed. Now `fabwright-state start --orchestrator` refuses a task a worker implemented once a review round has run: the fix goes back to the worker, on its model. The workflow cannot move to `integrating` until a code review of the fix is recorded, unless you accept the risk. That round needs the code review only, even when the first round also had an architecture review ([ADR-0024](docs/adr/0024-fix-non-required-findings-in-one-extra-round.md), amendment).

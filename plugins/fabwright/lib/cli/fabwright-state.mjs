@@ -331,12 +331,13 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         if (taskId && !wf) throw new UsageError("route --task needs the workflow ID: route ROLE ID --task TASK");
         const m0 = wf ? load(wf) : null;
         let priorAttempts = 0;
+        let t = null;
         if (taskId) {
-          const t = m0.tasks.find((x) => x.id === taskId);
+          t = m0.tasks.find((x) => x.id === taskId);
           if (!t) throw new S.StateError(`unknown task ${taskId}`);
           priorAttempts = t.attempts ?? 0;
         }
-        const { priorAttempts: _, ...r } = routeFor(config, role, m0?.mode ?? null, priorAttempts);
+        const { priorAttempts: _, ...r } = routeFor(config, role, m0?.mode ?? null, priorAttempts, t);
         out(routeLine({ ...r, priorAttempts }), r);
         return 0;
       }
@@ -347,7 +348,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const t0 = m0.tasks.find((x) => x.id === taskId);
         if (!t0) throw new S.StateError(`unknown task ${taskId}`);
         const self = flags.orchestrator === true;
-        const r = self ? null : routeFor(config, t0.role, m0.mode, t0.attempts ?? 0);
+        const r = self ? null : routeFor(config, t0.role, m0.mode, t0.attempts ?? 0, t0);
         const patch = self ? { status: "running", agent: "orchestrator", model: null, effort: null } : { status: "running", agent: r.agent, model: r.model ?? null, effort: r.effort ?? null };
         const m = save(S.updateTask(m0, taskId, patch, config));
         const t = m.tasks.find((x) => x.id === taskId);
@@ -906,19 +907,21 @@ function handleError(e, flags, stdout, stderr) {
  * repository-relative POSIX form. Each must exist inside the repository and
  * stay clear of security.protectedPaths. Files are recorded, never read.
  */
-/** Agent, model alias and effort for a role in a mode; one level more after prior attempts. */
-function routeFor(config, role, mode, priorAttempts = 0) {
+/** Agent, model alias and effort for a role in a mode; one level more after prior attempts, except for a re-check. */
+function routeFor(config, role, mode, priorAttempts = 0, task = null) {
   const r = config.roles[role];
   if (!r) throw new S.StateError(`unknown role ${role}`);
   if (r.enabled === false) throw new S.StateError(`role ${role} is disabled in config`);
   const model = resolveModel(config, role);
   const baseEffort = resolveEffort(config, role, mode);
-  const effort = resolveEffort(config, role, mode, { priorAttempts });
-  return { role, agent: r.agent, kind: r.kind, model, mode, effort, baseEffort, priorAttempts };
+  const recheck = task?.recheck === true;
+  const effort = resolveEffort(config, role, mode, { priorAttempts, recheck });
+  return { role, agent: r.agent, kind: r.kind, model, mode, effort, baseEffort, priorAttempts, ...(recheck && { recheckOf: task.reopenedBy }) };
 }
 
 function routeLine(r) {
-  const raised = r.effort !== r.baseEffort ? ` (raised from ${r.baseEffort}: attempt ${r.priorAttempts + 1})` : "";
+  const raised = r.effort !== r.baseEffort ? ` (raised from ${r.baseEffort}: attempt ${r.priorAttempts + 1})`
+    : r.recheckOf && r.priorAttempts > 0 && r.effort ? ` (not raised: attempt ${r.priorAttempts + 1} re-checks the task after ${r.recheckOf} changed)` : "";
   return `agent ${r.agent}  model ${r.model ?? "(agent default: omit the model parameter)"}  effort ${r.effort ?? "(agent default: omit the effort parameter)"}${raised}`;
 }
 

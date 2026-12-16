@@ -149,6 +149,10 @@
       "description": "Set when the task was reopened because a task it depends on (directly or transitively) was reopened; cleared when it completes again.",
       "$ref": "fabwright/common.schema.json#/$defs/taskId"
     },
+    "recheck": {
+      "description": "True while the task's next run only re-checks it against a reopened dependency: routed at the mode's effort, not raised (ADR-0018). Cleared when it completes or fails, or when the task itself is set to pending.",
+      "type": "boolean"
+    },
     "failures": {
       "description": "Attempts that ended in failure. Bounded by execution.maxTaskAttempts; review rework does not count.",
       "type": "integer",

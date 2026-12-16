@@ -74,7 +74,7 @@ Use só placeholders: os valores ficam guardados no config e no manifest de cada
 
 O `design-worker` é um researcher, mas tem seu próprio mapa de effort nos defaults, porque ler um design é um trabalho diferente de ler documentação (e roda em outro modelo). Mude-o em `roles.design-worker.effort`, não em `effort.researcher`.
 
-Uma task que roda de novo, depois de uma falha ou de um review que pediu mudanças, ganha um nível acima do nível do modo (`medium` vira `high`), uma vez só. Use `"execution": { "raiseEffortOnRetry": false }` para manter o mesmo nível.
+Uma task que roda de novo, depois de uma falha ou de um review que pediu mudanças, ganha um nível acima do nível do modo (`medium` vira `high`), uma vez só. Uma task que só roda de novo porque uma task da qual ela depende mudou fica no nível do modo. Use `"execution": { "raiseEffortOnRetry": false }` para manter o mesmo nível.
 
 O próprio orquestrador roda no effort da sua sessão (`/effort`). A variável de ambiente `CLAUDE_CODE_EFFORT_LEVEL` tem prioridade sobre todos os níveis acima.
 
