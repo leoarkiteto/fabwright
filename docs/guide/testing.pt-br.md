@@ -231,9 +231,19 @@ As fases 4 a 6 rodaram o plugin instalado, em sessões headless `claude -p`, con
 | STANDARD em um projeto real: o classificador passando de FULL-SPEC para STANDARD quando as decisões estão explícitas no pedido | |
 | QUICK em um projeto real: implementação na thread principal, uma pausa para aprovação do usuário no meio da execução, sem revisão sob `on_risk` | |
 | FULL-SPEC com e sem os provedores em um segundo projeto real, recuperação após interrupções por limite de uso | |
+| STANDARD em um projeto real com um papel de worker customizado, duas rodadas de revisão e retrabalho (abaixo) | |
 | O guard, a inércia e o aviso de retomada (evals acima) | o worker de devops; `/fabwright:init` em uma sessão real; uma negação de hook sob `bypassPermissions` |
 
 Foram execuções únicas. Elas mostram que os procedimentos podem funcionar de ponta a ponta, não com que frequência funcionam.
+
+**Um worker customizado, 2026-12-16** (0.14.0-beta, uma sessão interativa em um app web real em Go + templ). O repositório acrescentou um papel `docs-worker` com o seu próprio agente e uma `description` ([Personalize o Fabwright](customize.pt-br.md#acrescente-um-worker)). O pedido, com `--mode standard`, era um tema claro e escuro e uma página em `docs/` explicando como usá-lo, e não citava o worker.
+
+- **Escolha.** O plano tinha quatro tarefas e deu a de documentação ao `docs-worker`. As outras três foram para os workers de backend, frontend e QA.
+- **Execução.** O papel foi despachado para o agente do repositório, e o relatório dele foi aceito na primeira tentativa. Depois, o próprio orquestrador corrigiu uma frase errada, como ajuste pequeno. Após a primeira rodada de revisão, a tarefa voltou para o `docs-worker`, com o effort elevado de `medium` para `high`.
+- **Revisão.** A rodada 1 terminou em NEEDS_CHANGES. O achado obrigatório era uma interação entre duas tarefas: o Tailwind varre Markdown, então um nome de classe na página nova deixou desatualizado o CSS versionado. A rodada 2 aprovou a mudança.
+- **Resultado.** Concluído, com lint, testes, build e e2e passando e dois achados `low` deixados como follow-ups.
+
+É uma execução só, e o nome do papel já diz o que ele faz; por isso, ela não mostra que a `description` fez a diferença. Um papel com nome neutro mostraria. O custo não foi registrado.
 
 **Contando o custo.** Com `claude -p --resume`, os campos `total_cost_usd` e `modelUsage` de `--output-format json` são **cumulativos para a sessão**, não para a invocação. O custo de uma sessão é o valor da sua última invocação. Não some os valores de uma mesma sessão. Em um plano de assinatura, isso é uma medida equivalente à API do consumo de cota, não uma cobrança.
 
