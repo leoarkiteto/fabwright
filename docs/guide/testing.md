@@ -231,9 +231,19 @@ Phases 4 to 6 ran the plugin as installed, in headless `claude -p` sessions, aga
 | STANDARD on a real project: the classifier moving from FULL-SPEC to STANDARD when the decisions are stated in the request | |
 | QUICK on a real project: main-thread implementation, a pause for user approval mid-execution, no review under `on_risk` | |
 | FULL-SPEC with and without the providers on a second real project, recovery after usage-limit interruptions | |
+| STANDARD on a real project with a custom worker role, two review rounds and rework (below) | |
 | The guard, inertness and the resume notice (evals above) | the devops worker; `/fabwright:init` in a real session; a hook deny under `bypassPermissions` |
 
 These were single runs. They show that the procedures can work end to end, not how often they do.
+
+**A custom worker, 2026-12-16** (0.14.0-beta, an interactive session on a real Go + templ web app). The repository added a `docs-worker` role with its own agent and a `description` ([Customize Fabwright](customize.md#add-a-worker)). The request, with `--mode standard`, asked for a light and dark theme and a page in `docs/` explaining it, and did not name the worker.
+
+- **Choice.** The plan had four tasks and gave the documentation one to `docs-worker`. The other three went to the backend, frontend and QA workers.
+- **Execution.** The role was dispatched to the repository's agent, and its report was accepted on the first attempt. The orchestrator then corrected one wrong sentence itself, as a small fix. After the first review round the task went back to `docs-worker`, with effort raised from `medium` to `high`.
+- **Review.** Round 1 was NEEDS_CHANGES. The required finding was an interaction between two tasks: Tailwind scans Markdown, so a class name in the new page made the committed CSS out of date. Round 2 approved the change.
+- **Result.** Completed, with lint, tests, build and e2e passing and two `low` findings left as follow-ups.
+
+This is one run, and the role's name already says what it does, so it does not show that the `description` made the difference. A role with a neutral name would. The cost was not recorded.
 
 **Counting cost.** With `claude -p --resume`, the `total_cost_usd` and `modelUsage` fields of `--output-format json` are **cumulative for the session**, not for the invocation. The cost of a session is the value from its last invocation. Do not add up the values of one session. On a subscription plan this is an API-equivalent measure of quota use, not a charge.
 
