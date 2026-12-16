@@ -102,7 +102,7 @@ O próprio orquestrador roda no effort da sua sessão (`/effort`). A variável d
 }
 ```
 
-`fixNonRequired` decide o que acontece quando uma revisão aprova a mudança, mas ainda lista achados. Os selecionados são corrigidos em uma rodada extra, no máximo uma vez por workflow e dentro de `maxIterations`; os demais viram issues de follow-up ([ADR-0024](../adr/0024-fix-non-required-findings-in-one-extra-round.md)).
+`fixNonRequired` decide o que acontece quando uma revisão aprova a mudança, mas ainda lista achados. Os selecionados voltam para os seus workers e são corrigidos em uma rodada extra, seguida de uma revisão de código da correção, no máximo uma vez por workflow e dentro de `maxIterations`; os demais viram issues de follow-up ([ADR-0024](../adr/0024-fix-non-required-findings-in-one-extra-round.md)).
 
 - `with_suggested_change` (padrão): achados de severidade `medium` ou pior para os quais o revisor escreveu uma mudança concreta.
 - `always`: achados de severidade `low` ou pior.

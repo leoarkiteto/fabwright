@@ -396,6 +396,58 @@ test("an approved round with polishable findings goes back once, then integrates
   assert.throws(() => go(m, "executing"), /no findings to polish/);
 });
 
+// ADR-0024, amendment: the code delivered is the code reviewed.
+test("after a polish, integrating waits for a code review of the fix", () => {
+  const polish = [{ finding: "F1", taskId: "T1" }];
+  const risky = go(classified("standard", { risk: 2 }), "planning");
+  let m = go(completeAll(go(S.setTasks(risky, [task("T1"), task("T2", ["T1"])]), "executing")), "reviewing");
+  m = S.addReview(m, { ...review(1, "APPROVED_WITH_WARNINGS"), polish });
+  m = S.addReview(m, review(1, "APPROVED", "architecture"));
+  assert.equal(S.reviewDecision(m, config).action, "polish");
+  m = go(m, "executing");
+  assert.equal(S.polishUnreviewed(m), true);
+  m = go(completeAll(S.updateTask(m, "T1", { status: "pending" }, config)), "reviewing");
+  assert.deepEqual(S.reviewDecision(m, config), { action: "await_reviews", detail: "review the polish of round 1 as round 2: a code review of the polished findings only" });
+  assert.throws(() => go(m, "integrating"), /polish of review round 1 has not been reviewed/);
+  assert.throws(() => go(m, "executing"), /no findings to polish/, "polish happens once");
+  assert.equal(go(m, "integrating", { userApproved: true }).status, "integrating", "the user may accept the risk");
+  m = S.addReview(m, review(2, "APPROVED"));
+  assert.equal(S.polishUnreviewed(m), false);
+  assert.deepEqual(S.requiredReviewKinds(m, config), ["code"], "the architecture review approved round 1; the polish round needs the code review only");
+  assert.equal(S.reviewDecision(m, config).action, "integrate");
+  assert.equal(go(m, "integrating").status, "integrating");
+});
+
+test("the round after a polish can still send the fix back", () => {
+  const polish = [{ finding: "F1", taskId: "T1" }];
+  let m = go(completeAll(standardExecuting()), "reviewing");
+  m = go(S.addReview(m, { ...review(1, "APPROVED_WITH_WARNINGS"), polish }), "executing");
+  m = go(completeAll(S.updateTask(m, "T1", { status: "pending" }, config)), "reviewing");
+  m = S.addReview(m, review(2, "NEEDS_CHANGES"));
+  assert.equal(S.reviewDecision(m, config).action, "rework");
+  m = go(go(m, "executing"), "reviewing");
+  m = S.addReview(m, review(3, "APPROVED"));
+  assert.deepEqual(S.requiredReviewKinds(m, config), ["code"]);
+  assert.equal(S.reviewDecision(m, config).action, "integrate");
+});
+
+test("after a review, the orchestrator cannot run a worker's task itself", () => {
+  const as = (m, id, agent) => S.updateTask(S.updateTask(m, id, { status: "running", agent }, config), id, { status: "completed" }, config);
+  let m = standardExecuting([task("T1"), task("T2"), task("T3")]);
+  m = as(as(as(m, "T1", "fabwright:backend-worker"), "T2", "orchestrator"), "T3", "fabwright:backend-worker");
+  // Before any review, a small fix to a worker's task is the orchestrator's to make.
+  m = as(S.updateTask(m, "T3", { status: "pending" }, config), "T3", "orchestrator");
+  assert.deepEqual(m.tasks[2].implementedBy, ["fabwright:backend-worker", "orchestrator"]);
+  m = go(m, "reviewing");
+  m = go(S.addReview(m, { ...review(1, "APPROVED_WITH_WARNINGS"), polish: [{ finding: "F1", taskId: "T1" }] }), "executing");
+  for (const id of ["T1", "T2", "T3"]) m = S.updateTask(m, id, { status: "pending" }, config);
+  assert.throws(() => S.updateTask(m, "T1", { status: "running", agent: "orchestrator" }, config),
+    /T1 was implemented by fabwright:backend-worker and review round 1 has run since: send it back to its worker/);
+  assert.throws(() => S.updateTask(m, "T3", { status: "running", agent: "orchestrator" }, config), /T3 was implemented by fabwright:backend-worker/);
+  assert.equal(S.updateTask(m, "T1", { status: "running", agent: "fabwright:backend-worker" }, config).tasks[0].attempts, 2);
+  assert.equal(S.updateTask(m, "T2", { status: "running", agent: "orchestrator" }, config).tasks[1].attempts, 2, "its own task stays the orchestrator's");
+});
+
 test("polish gives way to required changes, missing reviews and the round limit", () => {
   const polish = [{ finding: "F1", taskId: "T1" }];
   const base = go(completeAll(standardExecuting()), "reviewing");

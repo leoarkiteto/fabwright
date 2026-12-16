@@ -869,6 +869,7 @@ How the logical components above map onto Claude Code mechanisms, as verified in
 | Archive and follow-ups | `fabwright-state archive` moves finished workflows to `.archive/`; `new --follows` links a workflow to the issues it fixes | ADR-0030 |
 | Delivery | `/fabwright:deliver` skill + `fabwright-state deliver` (`lib/delivery.mjs`): hash-bound plan, one commit, push without force, draft PR through `gh` or `glab`; each step recorded in the manifest | ADR-0033 |
 | Rework propagation | Reopening a completed task reopens its completed transitive dependants, which run again after it | ADR-0019 |
+| Polish | An approved round's selected non-required findings go back to their workers once; a code review of the fix comes before `integrating` | ADR-0024 |
 | Discovery provider | User-invoked `/grill-with-docs`; native fallback skill | ADR-0005 |
 | Specification provider | Local templates or Spec Kit (specify/clarify/plan only) | ADR-0006 |
 | Parallel execution | Disjoint file scopes in the shared checkout; worktrees opt-in | ADR-0007 |

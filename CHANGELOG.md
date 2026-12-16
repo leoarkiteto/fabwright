@@ -6,6 +6,10 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Fixed
+
+- After a review approved a change with findings to polish, the orchestrator could apply the fix itself and integrate without a new review, so the code delivered was not the code reviewed. Now `fabwright-state start --orchestrator` refuses a task a worker implemented once a review round has run: the fix goes back to the worker, on its model. The workflow cannot move to `integrating` until a code review of the fix is recorded, unless you accept the risk. That round needs the code review only, even when the first round also had an architecture review ([ADR-0024](docs/adr/0024-fix-non-required-findings-in-one-extra-round.md), amendment).
+
 ## [0.14.0-beta] - 2026-12-15
 
 ### Added

@@ -353,16 +353,28 @@ test("review stores the findings to polish and prints the decision", () => {
   fs(["classify", id, "--file", file("c.json", { scores: scores({ scope: 1, components: 1, risk: 1, testing: 1, complexity: 1 }), confidence: "high", rationale: "r" })]);
   const path = join(repo, ".fabwright", "workflows", id, "manifest.json");
   const m = JSON.parse(readFileSync(path, "utf8"));
-  const task = { id: "T1", title: "t", role: "backend-worker", dependsOn: [], status: "completed", scope: { files: ["src/**"] }, acceptanceCriteria: ["a"] };
+  const task = { id: "T1", title: "t", role: "backend-worker", dependsOn: [], status: "completed", scope: { files: ["src/**"] }, acceptanceCriteria: ["a"],
+    attempts: 1, assignment: { agent: "fabwright:backend-worker", model: "sonnet", effort: "medium" }, implementedBy: ["fabwright:backend-worker"] };
   writeFileSync(path, JSON.stringify({ ...m, status: "reviewing", tasks: [task] }));
   const rev = { schemaVersion: 1, kind: "code", reviewer: "fabwright:code-reviewer", attempt: 1, outcome: "APPROVED_WITH_WARNINGS",
-    independence: { independent: true, implementedBy: [] }, subject: { taskIds: ["T1"] }, validationStatus: { status: "passed" },
+    independence: { independent: true, implementedBy: ["fabwright:backend-worker"] }, subject: { taskIds: ["T1"] }, validationStatus: { status: "passed" },
     findings: [{ id: "F1", severity: "medium", category: "correctness", description: "d", evidence: "src/a.js:1", required: false, suggestedChange: "c", taskId: "T1" }] };
   const r = json(["review", id, "--file", "-"], JSON.stringify(rev));
   assert.equal(r.code, 0, r.err);
   assert.equal(r.data.decision.action, "polish");
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).review.history[0].polish, [{ finding: "F1", taskId: "T1" }]);
   assert.equal(fs(["transition", id, "executing", "--reason", "polish after review round 1: F1"]).code, 0);
+  assert.equal(fs(["task", id, "T1", "--status", "pending"]).code, 0);
+  const self = fs(["start", id, "T1", "--orchestrator"]);
+  assert.equal(self.code, 1);
+  assert.match(self.err, /implemented by fabwright:backend-worker and review round 1 has run since: send it back to its worker/);
+  assert.match(fs(["start", id, "T1"]).out, /T1 running \(attempt 2\): Agent call: agent fabwright:backend-worker/);
+  assert.equal(fs(["task", id, "T1", "--status", "completed", "--result", "F1 fixed"]).code, 0);
+  assert.equal(fs(["transition", id, "reviewing", "--reason", "polish done"]).code, 0);
+  const early = fs(["transition", id, "integrating", "--reason", "skip the polish review"]);
+  assert.equal(early.code, 1);
+  assert.match(early.err, /polish of review round 1 has not been reviewed: record a code review as round 2 first/);
+  assert.match(fs(["next", id]).out, /await_reviews.*round 2: a code review of the polished findings only/);
 });
 
 test("a missing input file is a clean rejection, not a crash", () => {

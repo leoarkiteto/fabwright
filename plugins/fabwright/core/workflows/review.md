@@ -7,7 +7,7 @@ Runs an independent review round while the workflow is `reviewing`. It also cove
 1. **Pre-review validation.** `fabwright-state run-validation <id> --set preReview` runs and records the configured `validation.preReview` commands in one call, and does not run again a kind that already passed on the same working tree. Failures do not cancel the review: the reviewer receives them as evidence, with the log path.
    For every criterion `… verified by red-check`, run `fabwright-state red-check <id> --tests <test file>[,<helper the change added>]` once the tests exist. It never touches the working tree. Its result goes in the brief: `passed` (the tests fail without the fix), `failed` (they pass without it, or hang: send the task back with that output), or `not_run` (the scratch copy could not run them, for example without an untracked env file: the test stays unproven, and the final report says so).
 
-2. **Decide which reviews this round needs.** Read `fabwright-state next <id>`, or the previous review decision. Code review is required by the policy for this mode. Architecture review is required in FULL-SPEC, and when the classification flagged risk. If a review kind is required, run it in every round.
+2. **Decide which reviews this round needs.** Read `fabwright-state next <id>`, or the previous review decision. Code review is required by the policy for this mode. Architecture review is required in FULL-SPEC, and when the classification flagged risk. If a review kind is required, run it in every round, except the round after a polish, which needs the code review only (see "Polish").
 
 3. **Prepare the round.**
    - Round number: the manifest's `review.attempts + 1`. Both review kinds in the same round use the same number.
@@ -53,8 +53,8 @@ Skip `info` findings, and findings that a later round shows as already fixed. Th
 1. Check each listed finding. If its fix needs a file outside the task's `scope.files`, or a decision about behaviour the plan does not settle, it is a follow-up, not a polish. If none is left, go to `integrating` as for `integrate`, and say why in the `--reason`.
 2. Record the round's other non-required findings as issues now ("Follow-ups" above): the next round may not repeat them.
 3. `fabwright-state transition <id> executing --reason "polish after review round <n>: <finding IDs>"`
-4. Follow "Rework" from step 2, with the polished findings in place of the required ones. Tell the worker to make only those changes.
-5. In the next review brief, list the polished findings under "Previous review rounds". Whatever that round leaves non-required becomes a follow-up.
+4. Follow "Rework" from step 2, with the polished findings in place of the required ones. Send each task to its worker and tell it to make only those changes. Do not make the fix yourself: once a review round has run, `fabwright-state start --orchestrator` refuses a task a worker implemented.
+5. When the tasks complete, run the next round with the **code review only** (`next` says `await_reviews` until it is recorded, and `integrating` is refused before it). Brief it as usual, with two differences: under "Change", list only the files in the polish attempts' worker reports; under "Previous review rounds", list the polished findings and say that round <n> approved the rest of the change, so this round checks that the fix resolves those findings and breaks nothing in those files. Whatever that round leaves non-required becomes a follow-up. If it returns `NEEDS_CHANGES`, it is ordinary rework.
 
 ## Rework
 

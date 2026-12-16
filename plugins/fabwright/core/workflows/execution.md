@@ -48,7 +48,7 @@ Then launch every worker in the batch **in a single message, as parallel Agent t
 **Small fixes to a completed task.** Sometimes a later task, or your own check, finds a defect in a task a worker has already completed (for example, a failing test that points at two lines). You may fix it yourself, but only when all of these hold:
 - the fix stays inside that task's `scope.files`;
 - it corrects one specific, recorded problem (an issue, a failing test or an unmet criterion) and adds no new behaviour;
-- it happens before the review round that covers the task.
+- it happens before the first review round. After a review, `fabwright-state start --orchestrator` refuses a task a worker implemented: its rework or polish goes back to the worker.
 
 If a project skill covers what you are fixing (for example, a story or a test), Read that one first.
 
