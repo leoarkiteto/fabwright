@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIMENSIONS } from "../plugins/fabwright/lib/classify.mjs";
 import { redVerdict, shQuote } from "../plugins/fabwright/lib/red-check.mjs";
+import { approveCommands } from "../plugins/fabwright/lib/approvals.mjs";
 
 const PLUGIN = new URL("../plugins/fabwright/", import.meta.url).pathname;
 let installed, cli;
@@ -38,6 +39,7 @@ function bugRepo({ testBody, fix = true }) {
   writeFileSync(join(dir, "node_modules", "dep", "index.js"), "export const three = 3;\n");
   mkdirSync(join(dir, ".fabwright"));
   writeFileSync(join(dir, ".fabwright", "config.json"), JSON.stringify({ schemaVersion: 1, validation: { commands: { test: "node --test" } } }));
+  approveCommands(dir, { test: "node --test" });
   if (fix) writeFileSync(join(dir, "src", "sum.mjs"), "export const sum = (a, b) => a + b;\n");
   mkdirSync(join(dir, "tests"));
   writeFileSync(join(dir, "tests", "sum.test.mjs"), `import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { sum } from "../src/sum.mjs";\nimport { three } from "dep";\n${testBody}\n`);

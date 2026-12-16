@@ -23,7 +23,7 @@ A Claude Code plugin that runs development requests through a workflow sized to 
 | **STANDARD** | features touching several components | plan → task DAG → parallel workers → independent review → integrate |
 | **FULL-SPEC** | high uncertainty or architectural impact | discovery (`/grill-with-docs`) → specification (local or GitHub Spec Kit) → reviewed plan → STANDARD execution |
 
-A deterministic rubric classifies each request. Workflow state lives in `.fabwright/` in your repository, and the zero-dependency `fabwright-state` CLI is the only thing that changes it. Workers and reviewers are Claude Code subagents. Reviews are independent of the implementer, and rework stops after a bounded number of rounds. While a workflow is active, safety hooks block pushes, deployments, destructive commands and secret files.
+A deterministic rubric classifies each request. Workflow state lives in `.fabwright/` in your repository, and the zero-dependency `fabwright-state` CLI is the only thing that changes it. Workers and reviewers are Claude Code subagents. Reviews are independent of the implementer, and rework stops after a bounded number of rounds. While a workflow is active, safety hooks deny common forms of pushes, deployments, destructive commands and reads of secret files. They are a best-effort safety net, not a sandbox: hard limits belong in Claude Code's permission rules ([what they do and do not do](docs/guide/security.md)).
 
 Fabwright borrows two words from lean manufacturing. The **takt** is the pace a request gets: the rubric's choice of QUICK, STANDARD or FULL-SPEC. The **andon** is the cord that stops the line: the guard hooks, whose denials start with `Fabwright andon:`.
 

@@ -1,5 +1,5 @@
 {
-  "description": "Fabwright: resume notice, command, file and browser guards, manifest/config validation, the worker and reviewer contract at subagent start, and a one-round check of their reports. Inert unless the repository has a .fabwright/ directory (a pre-0.8 .factory/ gets only a one-line migration hint); guards and the report check act only while a workflow is active.",
+  "description": "Fabwright: resume notice, command, file and browser guards, manifest/config validation, the worker and reviewer contract at subagent start, and a one-round check of their reports. A fabwright-state command that claims the user's approval asks the user. Inert unless the repository has a .fabwright/ directory (a pre-0.8 .factory/ gets only a one-line migration hint); guards and the report check act only while a workflow is active.",
   "hooks": {
     "SessionStart": [
       {
@@ -11,7 +11,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|mcp__.*__browser_.*",
+        "matcher": "Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|Agent|Task|mcp__.*__browser_.*",
         "hooks": [
           { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/fabwright-hook.mjs\" pre-tool-use", "timeout": 15 }
         ]

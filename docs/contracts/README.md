@@ -33,5 +33,6 @@ Status of enforcement (updated each phase):
 | Inert-unless-active hooks: resume notice, command guard, protected paths, manifest write guard, config/manifest validation after edits, optional post-edit format | `lib/hooks.mjs`, `lib/hook-main.mjs`, `hooks/hooks.json` | Phase 7 |
 | Repository integration: read-only inspect, plan with hash-bound approval, atomic apply, receipt with per-entry hashes, idempotent re-run, update of unmodified owned content, removal of intact content only | `lib/installer.mjs`, `bin/fabwright-install`, `skills/init` | Phase 8 |
 | Recorded validation commands, skipped when they already passed on the same tree; regression tests proven in a scratch copy | `lib/validation-run.mjs`, `lib/red-check.mjs` | 0.11 |
+| Validation commands approved by the user in this checkout; claimed approvals confirmed in a prompt | `lib/approvals.mjs`, `lib/hooks.mjs`, an ask rule from `init` | Unreleased |
 | Verifier setup: hash-bound plan, secrets file ignored by git and covered by `protectedPaths` | `lib/verifier-setup.mjs`, `bin/fabwright-install` | 0.13 |
 | Delivery: hash-bound plan, declared files only (others by `--include`), no force, no push to a default or protected branch, resumable steps | `lib/delivery.mjs`, `fabwright-state deliver` | 0.13 |

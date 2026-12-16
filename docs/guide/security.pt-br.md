@@ -6,16 +6,17 @@
 
 1. **O sistema de permissões do Claude Code.**
    - O Fabwright nunca concede permissões a si mesmo.
-   - Ela pede que você adicione exatamente duas regras de allow restritas (`Bash(fabwright-state *)`, `Edit(/.fabwright/**)`, ADR-0010), e uma regra de ask, para o Claude Code perguntar antes de o `fabwright-state deliver --approve` fazer commit, push e abrir um pull request (ADR-0033).
+   - Ela pede que você adicione exatamente duas regras de allow restritas (`Bash(fabwright-state *)`, `Edit(/.fabwright/**)`, ADR-0010), e duas regras de ask, para o Claude Code perguntar antes de o `fabwright-state deliver --approve` fazer commit, push e abrir um pull request (ADR-0033) e antes de qualquer comando que alegue a sua aprovação (ADR-0034).
    - Ela pode propor regras de deny para segredos e `git push`.
    - As regras de deny são a fronteira real: valem em todas as sessões e para todas as ferramentas.
 2. **Os hooks de guard do Fabwright** (apenas durante workflows ativos). Eles negam:
    - `git push` (force pushes sempre);
    - comandos git que descartam trabalho, `rm` perigoso e `sudo`;
    - publicação de pacotes, push de containers, deploys e alterações de nuvem ou cluster;
-   - SQL destrutivo, operações de disco e `curl | sh`;
+   - comandos `gh` que fazem merge, criam releases ou apagam, e scripts chamados `deploy`;
+   - SQL destrutivo, resets de banco, operações de disco e `curl | sh`;
    - seus `security.blockedCommands`;
-   - leituras e escritas de `security.protectedPaths`;
+   - leituras e escritas de `security.protectedPaths` e das suas próprias credenciais fora do repositório (chaves em `~/.ssh`, `~/.aws/credentials`, …);
    - edições diretas nos manifests de workflow, e edições de `.fabwright/config.json` enquanto um workflow roda.
 
    Eles valem para o orquestrador e para cada subagente worker. Lista completa: [contrato de hooks](../contracts/hooks.md) (em inglês).
@@ -37,10 +38,12 @@ O Fabwright não roda um agente de segurança. Ele põe a segurança no plano e 
 ## O que os guards não fazem
 
 - **Eles não são um sandbox.** O guard lê o texto do comando. Ele não vê o que um script, um script npm, um alvo de Makefile ou um `python -c` faz. Coloque limites rígidos em `permissions.deny` e use o sandboxing do Claude Code se precisar de isolamento.
-- **Eles não fazem nada fora de workflows,** por design. Suas sessões comuns não são afetadas.
+- **Eles não fazem nada fora de workflows,** por design. Suas sessões comuns não são afetadas. A única exceção é o prompt para aprovações alegadas, abaixo.
 - **Eles falham em modo aberto (fail open).** Se um guard quebrar, a chamada segue com um aviso visível (ADR-0011).
 - **Eles não foram testados sob `bypassPermissions`.** Não está verificado se uma negação de hook se mantém nesse modo (veja testes).
 - **Os comandos de validação rodam dentro do `fabwright-state`** (`run-validation`, ADR-0026), então o Claude Code não pergunta antes de executá-los: `Bash(fabwright-state *)` é permitido. São os comandos do seu `.fabwright/config.json` no momento em que o workflow começou. O Fabwright aplica o guard de comandos a cada um, recusa comandos que mudaram desde o início do workflow sem a sua aprovação e nega edições do modelo no config enquanto um workflow roda. Revise `validation.commands` como revisaria um script que você executa.
+- **Você aprova esses comandos uma vez por checkout** (ADR-0034). Um config versionado pode ter vindo de outra pessoa, então a primeira execução lista os comandos e o Claude Code pergunta a você. Qualquer mudança pergunta de novo. A aprovação fica no diretório do git, então um clone nunca traz uma. Ela cobre o comando, não o que ele executa: `npm test` ainda roda o que estiver no `package.json`.
+- **O Claude não pode aprovar em seu nome.** Quando ele passa `--user-approved`, que aceita um risco, cancela ou apaga um workflow, o Claude Code pede que você confirme. O prompt apareceu em uma sessão real no modo auto, com as regras que o `init` adiciona; os outros modos de permissão não foram verificados.
 
 ## Pesquisa na web
 

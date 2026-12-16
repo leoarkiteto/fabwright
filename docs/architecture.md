@@ -866,6 +866,7 @@ How the logical components above map onto Claude Code mechanisms, as verified in
 | Verifier setup | `/fabwright:init --verifier` writes the config, creates the secrets file with placeholders and registers the Playwright MCP server, from one approved plan; the verifier types secret names, and the server fills in the values | ADR-0029, ADR-0031 |
 | Repository skills | Paths of the applicable `.claude/skills/*/SKILL.md` in worker and review briefs; whoever writes the code reads them | ADR-0032 |
 | Validation runs | `fabwright-state run-validation` runs the commands recorded when the workflow started; `red-check` proves a regression test in a scratch copy | ADR-0026, ADR-0027 |
+| Approvals | `lib/approvals.mjs`: validation commands approved once per checkout, recorded in the git directory; a hook asks the user to confirm `--user-approved` and `deliver --approve` | ADR-0034 |
 | Archive and follow-ups | `fabwright-state archive` moves finished workflows to `.archive/`; `new --follows` links a workflow to the issues it fixes | ADR-0030 |
 | Delivery | `/fabwright:deliver` skill + `fabwright-state deliver` (`lib/delivery.mjs`): hash-bound plan, one commit, push without force, draft PR through `gh` or `glab`; each step recorded in the manifest | ADR-0033 |
 | Rework propagation | Reopening a completed task reopens its completed transitive dependants, which run again after it | ADR-0019 |

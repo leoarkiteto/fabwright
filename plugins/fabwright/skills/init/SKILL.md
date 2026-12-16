@@ -87,6 +87,10 @@ One plan for everything the verifier needs: `verification.baseUrl`, `verificatio
    - `Bash(fabwright-state *)`
    - `Edit(/.fabwright/**)`
 
+   It also adds two ask rules, so Claude Code asks the user before a delivery runs and before any command that claims their approval (ADR-0033, ADR-0034):
+   - `Bash(fabwright-state deliver *--approve*)`
+   - `Bash(fabwright-state *--user-approved*)`
+
    If `discovery-permissions` was chosen, also state the rule it adds and that it only allows reading the domain-modeling skill's files.
 4. **Approve.** Ask whether to apply exactly this plan. If the user wants changes, go back to step 3.
 5. **Apply.** Run `fabwright-install apply --plan-hash <hash>` with **the same choices**. If it is rejected because the plan changed, show the new plan and ask again.

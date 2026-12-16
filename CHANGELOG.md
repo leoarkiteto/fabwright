@@ -6,6 +6,13 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Security
+
+- **The command guard recognises many forms it let through:** a program given by path or behind `timeout`, `env`, `xargs`, `npx` or a shell keyword (`/usr/bin/git push`, `npx vercel deploy`), recursive deletes outside the repository, `find -delete`, `gh` commands that merge, release or delete, deploy scripts, and database resets. Secret files are also protected from `Grep`, shell globs (`cat .env*`), `curl -d @.env` and upper-case names, and your own credentials outside the repository (`~/.ssh` keys, `~/.aws/credentials`) are protected too. It is still a best-effort net, not a sandbox, and the README now says so. A command you relied on may now be denied during a workflow; run it yourself, or see [troubleshooting](docs/guide/troubleshooting.md).
+- **A corrupt workflow manifest no longer turns the guards off** ([ADR-0011](docs/adr/0011-workflow-guards-deny-and-fail-open.md), amendment).
+- **Validation commands need your approval once per checkout.** They come from `.fabwright/config.json`, which a cloned repository can bring, and they ran without a prompt. Existing repositories are asked once too. `fabwright-state approve-commands` approves them ahead of a headless session ([ADR-0034](docs/adr/0034-the-user-confirms-validation-commands-and-claimed-approvals.md)).
+- **Claude Code asks you to confirm every `--user-approved`,** the flag with which Claude says you accepted a risk, cancelled or deleted a workflow. Run `/fabwright:init` again to add the matching ask rule.
+
 ### Changed
 
 - A task that runs again only because a task it depends on changed (a reopened dependant) now keeps its mode's effort level instead of being raised one level. It has not failed and no review asked it for changes; it re-checks its work against the change, and often changes nothing. A retry after a failure, rework and polish are still raised ([ADR-0018](docs/adr/0018-raise-effort-on-retry.md), amendment).

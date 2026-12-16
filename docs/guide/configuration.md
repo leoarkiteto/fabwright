@@ -19,7 +19,7 @@ Check it with `fabwright-state config`. **An invalid config is never partially a
 
 ## Common changes
 
-**Validation commands.** Without them, checks are reported as `skipped: not configured`, never as passed.
+**Validation commands.** Without them, checks are reported as `skipped: not configured`, never as passed. Claude Code asks you to approve the commands the first time they run in a checkout, and again when they change (ADR-0034). For a headless session, approve them first with `fabwright-state approve-commands --user-approved`.
 
 ```json
 "validation": {

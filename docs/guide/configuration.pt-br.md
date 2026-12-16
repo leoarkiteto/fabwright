@@ -19,7 +19,7 @@ Confira com `fabwright-state config`. **Uma config inválida nunca é aplicada p
 
 ## Alterações comuns
 
-**Comandos de validação.** Sem eles, as verificações são reportadas como `skipped: not configured`, nunca como aprovadas.
+**Comandos de validação.** Sem eles, as verificações são reportadas como `skipped: not configured`, nunca como aprovadas. O Claude Code pede que você aprove os comandos na primeira vez em que rodam em um checkout, e de novo quando mudam (ADR-0034). Para uma sessão headless, aprove antes com `fabwright-state approve-commands --user-approved`.
 
 ```json
 "validation": {
