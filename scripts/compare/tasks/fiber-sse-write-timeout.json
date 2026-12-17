@@ -1,0 +1,41 @@
+{
+  "id": "fiber-sse-write-timeout",
+  "size": "large",
+  "repo": "gofiber/fiber",
+  "pr": 5009,
+  "issues": [
+    5007
+  ],
+  "base": "3ed15a56df16c5365d46e638e7d1574980ea9ccd",
+  "merge": "a006d27ea4e745dec6c64344ec86bca95ad2df77",
+  "request": "\ud83d\udcdd [Proposal]: sse: write deadline and a hook for a stream that is never read\n\ngofiber/contrib v3/pydanticai streams agent runs through `middleware/sse`. Two things it needs are missing there, so it wraps `fiber.Ctx` to intercept the middleware's `SendStream`, wraps the body, and stores an `io.Closer` user value that fasthttp closes on `Request.Reset` (about 290 lines in `v3/pydanticai/stream.go`):\n\n- **Write deadline.** `Stream.Context()` ends when a write fails, but a client that keeps the connection open without reading makes the write block instead of fail. A configurable per-write timeout would cut such a client.\n- **A stream that is never read.** If another middleware or the error handler replaces the response, the body is never read and neither `Handler` nor `OnClose` runs (\"an unread body runs neither\" in `sse.go`). Work started for the stream gets no signal that it will never be sent. A callback for this case, or `OnClose` with an error, would cover it.",
+  "decisions": "- Add `OnDiscard func(c fiber.Ctx)` to `sse.Config` (default `nil`). It is called instead of `Handler` and `OnClose` when the response body is closed before the server reads it, so the stream never starts: a `HEAD` request, a response that another middleware or the error handler replaced, or a request the timeout middleware answered. `c` is the stream's request, as in `OnClose`.\n- Add `WriteTimeout time.Duration` to `sse.Config` (default `0`; a value less than or equal to zero disables it). It bounds each write of the stream to the client: once the server has been writing for this long, the connection is closed and the stream ends with `ErrWriteTimeout`. While the stream is sent, it takes the place of the server's `WriteTimeout` (`fiber.Config.WriteTimeout`), which otherwise bounds the whole response.\n- Export `var ErrWriteTimeout = errors.New(\"sse: write timed out\")` from `middleware/sse`. When a write times out, the write the handler is in or makes next returns it, `Done` is closed, and `OnClose` receives it.\n- Waiting for the next event does not count toward the timeout, and a client that reads slowly is not cut as long as each write completes in time.\n- Document both fields in `docs/middleware/sse.md` and `docs/whats_new.md`.",
+  "setup": [
+    "go mod download"
+  ],
+  "hidden": [
+    "ctx_reclaim_test.go",
+    "middleware/sse/sse_test.go"
+  ],
+  "suite": "go test -json -count=1 ./middleware/sse/ .",
+  "format": "go-json",
+  "f2p": [
+    "Test_SSE_WriteTimeoutCutsAClientThatStopsReading",
+    "Test_SSE_WriteTimeoutClosesTheConnectionOfABusyHandler",
+    "Test_SSE_WriteTimeoutClosesTheConnectionWhileAnEventIsEncoded",
+    "Test_SSE_WriteTimeoutCutsATLSClientAtOnce",
+    "Test_SSE_WriteTimeoutLeavesAReadingClient",
+    "Test_SSE_WriteTimeoutReplacesTheServerWriteTimeout",
+    "Test_SSE_WriteTimeoutWithoutAConnection",
+    "Test_SSE_WriteTimeoutOnAConnectionThatRefusesIt",
+    "Test_SSE_ClientThatLeavesIsNoWriteTimeout",
+    "Test_SSE_UnreadBodyRunsOnDiscard",
+    "Test_SSE_ReplacedResponseRunsOnDiscard",
+    "Test_SSE_TimedOutRequestRunsOnDiscard",
+    "TestDefaultCtx_ScheduleReclaim_ClosesTimedOutRequest"
+  ],
+  "validation": {
+    "lint": "go vet ./...",
+    "test": "go test ./middleware/... ."
+  }
+}

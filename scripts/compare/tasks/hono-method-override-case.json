@@ -1,0 +1,24 @@
+{
+  "id": "hono-method-override-case",
+  "size": "small",
+  "repo": "honojs/hono",
+  "pr": 5740,
+  "issues": [
+    5725
+  ],
+  "base": "528c479b63adac93f403633915be864ea9a80626",
+  "merge": "ee089794347e66f4925db1419c1ee0844ffe33e0",
+  "request": "methodOverride ignores a Content-Type media type with uppercase tokens\n\n### What version of Hono are you using?\n\n5.0.0\n\n### What runtime/platform is your app running on? (with version if possible)\n\nNode.js v26.13.1\n\n### What steps can reproduce the bug?\n\n```ts\nimport { Hono } from 'hono'\nimport { methodOverride } from 'hono/method-override'\n\nfor (const contentType of [\n  'application/x-www-form-urlencoded',\n  'Application/X-WWW-Form-Urlencoded',\n]) {\n  const app = new Hono()\n  app.use('*', methodOverride({ app }))\n  app.post('/', (c) => c.text('post'))\n  app.delete('/', (c) => c.text('delete'))\n\n  const res = await app.request('/', {\n    method: 'POST',\n    headers: { 'Content-Type': contentType },\n    body: '_method=DELETE',\n  })\n  console.log(contentType, res.status, await res.text())\n}\n```\n\nObserved:\n\n```text\napplication/x-www-form-urlencoded 200 delete\nApplication/X-WWW-Form-Urlencoded 200 post\n```\n\nHTTP media types are case-insensitive, but the override is not applied when\nthe `Content-Type` token case differs.\n\n### What is the expected behavior?\n\n`Application/X-WWW-Form-Urlencoded` should be parsed as\n`application/x-www-form-urlencoded`, so `_method=DELETE` dispatches DELETE.\n\n### What do you see instead?\n\nThe override silently does nothing and the POST route handles the request.\n\n### Additional information\n\nRelated to #4892 (`Content-Type` includes a charset parameter), but this is\nthe case-sensitivity branch. The current `methodOverride` uses a\ncase-sensitive `startsWith` / media-type check. It should parse the media type\ncase-insensitively. I reproduced this on 5.0.0 while covering method-override\nbranches.\n\n### Related\n\nRelated reports:\n- #4892\n- #5520\n- #5571",
+  "decisions": null,
+  "setup": [
+    "pnpm install --frozen-lockfile --reporter=silent"
+  ],
+  "hidden": [
+    "src/middleware/method-override/index.test.ts"
+  ],
+  "suite": "rm -f .bench-tests.json; pnpm exec vitest run --reporter=json --outputFile.json=.bench-tests.json src/middleware/method-override >/dev/null 2>&1; cat .bench-tests.json",
+  "format": "vitest-json",
+  "validation": {
+    "test": "pnpm exec vitest run src/middleware/method-override"
+  }
+}
