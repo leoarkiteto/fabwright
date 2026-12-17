@@ -1,0 +1,27 @@
+{
+  "id": "hono-proto-param",
+  "size": "medium",
+  "repo": "honojs/hono",
+  "pr": 5746,
+  "issues": [
+    5724
+  ],
+  "base": "03358245b7398ee121e9262d4df60465358ff85c",
+  "merge": "9ead0de624652381b9d2ecb2826f645b3bae3970",
+  "request": "c.req.param() drops a matched parameter named __proto__\n\n### What version of Hono are you using?\n\n5.0.0\n\n### What runtime/platform is your app running on? (with version if possible)\n\nNode.js v26.13.1\n\n### What steps can reproduce the bug?\n\n```ts\nimport { Hono } from 'hono'\n\nconst app = new Hono()\napp.get('/:__proto__', (c) =>\n  c.json({\n    all: c.req.param(),\n    one: c.req.param('__proto__'),\n  })\n)\n\nconst res = await app.request('/x')\nconsole.log(await res.json())\n// { all: {}, one: 'x' }\n```\n\nThe individual `param('__proto__')` lookup works, but the all-params object\ndrops the matched `__proto__` key.\n\nWith another parameter:\n\n```ts\napp.get('/:a/:__proto__', (c) => c.json(c.req.param()))\n// /a/b -> { a: 'a' }, so the __proto__ value is missing\n```\n\n### What is the expected behavior?\n\n`c.req.param()` should expose every matched route parameter, including one\nnamed `__proto__`, as an own data property (or the route should be rejected\nat registration if that name is unsupported).\n\n### What do you see instead?\n\n`c.req.param()` silently omits `__proto__`, while `c.req.param('__proto__')`\nreturns the value. Authorization code that inspects all params can therefore\nsee an incomplete map.\n\n### Additional information\n\nI found this while covering `HonoRequest` parameter decoding. The route name\nis unusual, but the inconsistency between the two accessors makes the failure\nsilent. This is separate from the existing TrieRouter `__proto__` method\nadvisory.\n\n### Related\n\nRelated advisory: https://github.com/honojs/hono/security/advisories/GHSA-656w-x92q-369m",
+  "decisions": "- Take the second option in the issue: reject the route. Every router (`RegExpRouter`, `PreparedRegExpRouter`, `TrieRouter`, `LinearRouter`, `PatternRouter`, and `SmartRouter` through them) throws `UnsupportedPathError(path)` for a path with a parameter named `__proto__`, also with a pattern (`/:__proto__{[0-9]+}`), as optional (`/a/:__proto__?`) or with a suffix (`/:__proto__.json`).\n- A router that builds its matcher lazily throws when it would first match, as it does for other unsupported paths; the handler is never called.\n- Other parameter names, such as `__proto__x` or `proto`, still work.",
+  "setup": [
+    "pnpm install --frozen-lockfile --reporter=silent"
+  ],
+  "hidden": [
+    "src/hono.test.ts",
+    "src/router/common.case.test.ts",
+    "src/router/reg-exp-router/prepared-router.test.ts",
+    "src/router/smart-router/router.test.ts"
+  ],
+  "suite": "rm -f .bench-tests.json; pnpm exec vitest run --reporter=json --outputFile.json=.bench-tests.json src/router src/hono.test.ts >/dev/null 2>&1; cat .bench-tests.json",
+  "format": "vitest-json",
+  "validation": {
+    "test": "pnpm exec vitest run src/router src/hono.test.ts"
+  }
+}

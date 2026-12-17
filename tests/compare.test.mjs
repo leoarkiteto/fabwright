@@ -131,6 +131,6 @@ test("task files: the fields the runner needs", () => {
     assert.ok(["small", "medium", "large"].includes(t.size), f);
     assert.match(t.base, /^[0-9a-f]{40}$/, f);
     assert.match(t.merge, /^[0-9a-f]{40}$/, f);
-    assert.ok(t.request && t.hidden.length && t.suite && ["go-json", "vitest-json"].includes(t.format), f);
+    assert.ok(t.request && t.hidden.length && t.suite && ["go-json", "vitest-json", "jest-json"].includes(t.format), f);
   }
 });

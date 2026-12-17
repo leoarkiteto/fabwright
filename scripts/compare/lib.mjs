@@ -101,7 +101,7 @@ export function parseVitestJson(text, root = "") {
 
 export function parseTests(format, text, root) {
   if (format === "go-json") return parseGoTestJson(text);
-  if (format === "vitest-json") return parseVitestJson(text, root);
+  if (format === "vitest-json" || format === "jest-json") return parseVitestJson(text, root); // the same JSON shape
   throw new Error(`unknown test format ${format}`);
 }
 

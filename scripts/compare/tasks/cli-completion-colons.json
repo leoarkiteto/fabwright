@@ -1,0 +1,25 @@
+{
+  "id": "cli-completion-colons",
+  "size": "medium",
+  "repo": "urfave/cli",
+  "pr": 2570,
+  "issues": [
+    2565
+  ],
+  "base": "35dbc1f36c013d37f35b2bbcd877006ec102bb7a",
+  "merge": "73286d3754d7c08d433bea7bc692bec299419aa0",
+  "request": "Shell completion truncates command names that contain a colon\n\nWith urfave/cli v3 at d5c06cb0, an app with subcommands `remote host:port` (usage `connect`) and `remote db:migrate` (no usage) prints this for `app remote --generate-shell-completion`:\n\n```\nhost:port:connect\ndb:migrate\nhelp:Shows a list of commands or help for one command\n```\n\nThe bash, fish and PowerShell scripts split each line at its first colon to separate the name from the usage (`token=\"${line%%:*}\"`, `string split -m 1 \":\"`, `$_.Split(':', 2)`), and zsh's `_describe` treats an unescaped colon as the separator. Calling the generated bash completion function for `app remote ` returns `host`, `db` and `help`.\n\nOne option is to print `\\:` for colons in names (zsh's `_describe` accepts that) and have the bash, fish and PowerShell scripts split at the first unescaped colon. That changes the output of `--generate-shell-completion` for names containing a colon, so would you like a PR for that, or do you prefer another approach?\n\nFound by Claude Opus 5.5 running Quality Playbook (https://github.com/andrewstellman/quality-playbook); this issue was drafted with Claude Opus 5.5 and reviewed by me.",
+  "decisions": "- Take the first option in the issue: in the `--generate-shell-completion` output, print each colon in a command or flag name as `\\:`, as zsh's `_describe` expects, and change the bash, fish and PowerShell scripts in `autocomplete/` to split each line at its first unescaped colon and to unescape `\\:` in the name.\n- Names without a colon print as before.",
+  "setup": [
+    "go mod download"
+  ],
+  "hidden": [
+    "completion_test.go"
+  ],
+  "suite": "go test -json -count=1 .",
+  "format": "go-json",
+  "validation": {
+    "lint": "go vet ./...",
+    "test": "go test ./..."
+  }
+}
