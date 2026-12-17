@@ -87,6 +87,51 @@ export function treeFingerprint(root) {
   }
 }
 
+/**
+ * What a reviewer could change, file by file (ADR-0036): HEAD, and a content
+ * hash of every changed tracked file and every untracked file that is not
+ * ignored, outside .fabwright/. A file the reviewer edits shows up here even
+ * when it already had changes, which `git status --porcelain` alone misses.
+ * Returns null outside git.
+ */
+export function treeSnapshot(root) {
+  try {
+    const head = (() => { try { return git(root, ["rev-parse", "HEAD"]).toString("utf8").trim(); } catch { return null; } })();
+    const raw = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".", ":(exclude).fabwright"]).toString("utf8");
+    const files = {};
+    const entries = raw.split("\0");
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (e.length < 4) continue;
+      const path = e.slice(3);
+      if (/[RC]/.test(e.slice(0, 2))) i++; // -z: the original path of a rename follows as its own entry
+      let hash;
+      try {
+        const st = statSync(join(root, path));
+        hash = st.isFile() ? createHash("sha256").update(readFileSync(join(root, path))).digest("hex").slice(0, 16) : `(${st.isDirectory() ? "folder" : "other"})`;
+      } catch {
+        hash = "(deleted)";
+      }
+      files[path] = `${e.slice(0, 2)} ${hash}`;
+    }
+    return { head, files };
+  } catch {
+    return null;
+  }
+}
+
+/** Paths that differ between two treeSnapshot results; "HEAD" when the commit moved. */
+export function snapshotChanges(before, after) {
+  if (!before || !after) return [];
+  const changed = before.head !== after.head ? ["HEAD"] : [];
+  // Report folders an earlier e2e run wrote are rewritten by any test run, and are not the change.
+  const evidence = (p) => E2E_EVIDENCE.some((d) => p === d || p.startsWith(`${d}/`) || p.includes(`/${d}/`));
+  for (const p of new Set([...Object.keys(before.files), ...Object.keys(after.files)])) {
+    if (before.files[p] !== after.files[p] && !evidence(p)) changed.push(p);
+  }
+  return changed.sort();
+}
+
 // Folders where end-to-end runners write reports, traces and screenshots.
 export const E2E_EVIDENCE = ["playwright-report", "e2e-report", "test-results", "blob-report", "cypress/screenshots", "cypress/videos"];
 

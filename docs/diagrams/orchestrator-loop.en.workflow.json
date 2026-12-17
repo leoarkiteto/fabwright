@@ -119,7 +119,7 @@
       "lane": "review_lane",
       "col": 3,
       "type": "backend",
-      "label": "git status snapshot"
+      "label": "Working tree recorded"
     },
     {
       "id": "reviewers",

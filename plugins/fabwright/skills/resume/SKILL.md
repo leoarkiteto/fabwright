@@ -44,7 +44,7 @@ Arguments: $ARGUMENTS
    Never assume an interrupted task is complete.
 
 6. **Continue.** Run `fabwright-state next <id>`. Then continue the playbook for the workflow's mode from the step matching its status:
-   - QUICK: `fabwright-state guide workflows/quick`
+   - QUICK: `fabwright-state guide workflows/quick workflows/finish`
    - STANDARD: `fabwright-state guide workflows/standard`
    - FULL-SPEC: `fabwright-state guide workflows/full-spec`
 

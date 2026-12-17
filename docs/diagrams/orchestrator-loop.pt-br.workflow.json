@@ -552,7 +552,7 @@
       "lane": "review_lane",
       "col": 3,
       "type": "backend",
-      "label": "Snapshot do git status"
+      "label": "Working tree registrada"
     },
     {
       "id": "reviewers",

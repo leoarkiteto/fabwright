@@ -35,4 +35,4 @@ When `fabwright-state next <id>` says `review`: `fabwright-state transition <id>
 
 ## 7. Integrate and finish
 
-Same as QUICK step 6, including the verifier when `next` says `verify`. In addition, check every acceptance criterion in the plan against the final state of the code, and record any criterion that is not met as an issue (`fabwright-state issue`). Unmet criteria block completion unless the user explicitly accepts them.
+Load `fabwright-state guide workflows/finish templates/final-report` (one call) and follow it, including the verifier when `next` says `verify`. In addition, check every acceptance criterion in the plan against the final state of the code, and record any criterion that is not met as an issue (`fabwright-state issue`). Unmet criteria block completion unless the user explicitly accepts them.

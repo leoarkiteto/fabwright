@@ -198,7 +198,7 @@ These are read-only, inside Claude Code or from a terminal via `<plugin>/bin/fab
 fabwright-state list                  # all workflows
 fabwright-state show [ID]             # summary + next action
 fabwright-state validate [ID]         # manifest and config validity
-fabwright-state config                # effective configuration
+fabwright-state config                # effective configuration, one line per setting (--full: JSON)
 fabwright-state providers             # /grill-with-docs and Spec Kit detection
 ```
 

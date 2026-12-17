@@ -124,10 +124,27 @@ test("STANDARD workflow through the CLI, with validation at every write", () => 
     findings: [{ id: "F1", severity: "low", category: "testing", description: "AC-1 has no test", evidence: "src/orders.test.ts", required: false }] }));
   assert.equal(untested.code, 1);
   assert.match(JSON.stringify(untested.data.errors), /F1 is a testing finding about AC-1.*without a taskId.*without a suggestedChange.*AC-1 is met while test finding F1/);
+  // review-start prints the round, routes and implementers, and records the tree; a reviewer's edit discards its report (ADR-0036).
+  mkdirSync(join(repo, "src"), { recursive: true });
+  writeFileSync(join(repo, "src", "orders.ts"), "export const a = 1;\n");
+  const start = json(["review-start", id]);
+  assert.equal(start.code, 0);
+  assert.equal(start.data.round, 1);
+  assert.deepEqual(start.data.kinds, ["code"]);
+  assert.deepEqual(start.data.implementedBy.sort(), ["fabwright:backend-worker", "fabwright:frontend-worker"]);
+  assert.equal(start.data.routes[0].agent, "fabwright:code-reviewer");
+  assert.match(fs(["review-start", id]).out, /review round 1 of 3; required: code\n[\s\S]*untracked files for the brief: [^\n]*src\/orders\.ts[\s\S]*\ncode review: agent fabwright:code-reviewer/);
+  writeFileSync(join(repo, "src", "orders.ts"), "export const a = 2;\n");
+  const touched = fs(["review", id, "--file", "-"], JSON.stringify(rev));
+  assert.equal(touched.code, 1);
+  assert.match(touched.err, /working tree changed after review-start, so this review is discarded: src\/orders\.ts/);
+  assert.equal(json(["show", id]).data.manifest.review.attempts, 0, "nothing recorded");
+  assert.equal(fs(["review-start", id]).code, 0);
   const ok = json(["review", id, "--file", "-"], JSON.stringify(rev));
   assert.equal(ok.data.decision.action, "integrate");
 
   assert.equal(fs(["transition", id, "integrating", "--reason", "code review approved"]).code, 0);
+  assert.equal(fs(["review-start", id]).code, 1, "only while reviewing");
   assert.equal(fs(["validation", id, "--kind", "test", "--command", "npm test", "--status", "passed", "--exit", "0"]).code, 0);
   mkdirSync(join(repo, ".fabwright", "workflows", id), { recursive: true });
   const reportFile = join(repo, ".fabwright", "workflows", id, "final-report.md");

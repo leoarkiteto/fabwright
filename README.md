@@ -55,7 +55,7 @@ claude plugin install fabwright@fabwright
 /fabwright:archive                    # move completed or cancelled workflows out of the way
 ```
 
-Requires Claude Code ≥ 2.1.319 and Node.js ≥ 18. Two optional integrations: [`/grill-with-docs`](https://github.com/mattpocock/skills) for discovery and [GitHub Spec Kit](https://github.com/github/spec-kit) 1.x for specifications.
+Requires Claude Code ≥ 2.1.323 and Node.js ≥ 18. Two optional integrations: [`/grill-with-docs`](https://github.com/mattpocock/skills) for discovery and [GitHub Spec Kit](https://github.com/github/spec-kit) 1.x for specifications.
 
 ### Starting from a GitHub Issue or a Linear ticket
 

@@ -19,7 +19,7 @@ Schemas: `task.schema.json` (input), `worker-report.schema.json`, `review-report
 The roles differ in **scope, tool access and checks**, not just in name:
 
 - Workers do not have the `Agent` tool, so they cannot delegate.
-- Reviewers have read-only tools plus Bash, so they can run validation commands. Their prompt forbids modifying files. Bash can still write files, so this is not a hard guarantee. The orchestrator compares `git status` before and after each review and discards the review if files changed.
+- Reviewers have read-only tools plus Bash, so they can run validation commands. Their prompt forbids modifying files. Bash can still write files, so this is not a hard guarantee. `fabwright-state review-start` records a content hash of every changed and untracked file before the reviewers start, and `fabwright-state review` refuses a report when any file changed since, so the orchestrator discards that review (ADR-0036).
 - The DevOps worker's prompt and the command guard hook (Phase 7) both forbid deployment commands.
 - The research worker (kind `researcher`) is the only role with `WebSearch`, `WebFetch` and, when the user has it, the Context7 MCP server (`mcp__context7__*`, or `mcp__claude_ai_Context7__*` for the claude.ai connector). It has no `Edit`, `Write` or `Bash`, so it cannot change files, and its contract lives in its own prompt (§7). A task assigned to a researcher fails plan validation.
 - The design worker (also kind `researcher`) is the only role with Figma MCP tools (`mcp__figma__*`, `mcp__plugin_figma_figma__*`, `mcp__claude_ai_Figma__*`, `mcp__figma-desktop__*`), when the user has a Figma server. It has `Read, Grep, Glob` besides, and no web, `Edit`, `Write` or `Bash`. Its contract lives in its own prompt (§8).

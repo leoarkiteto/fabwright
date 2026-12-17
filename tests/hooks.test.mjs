@@ -2,9 +2,9 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { guardCommand, guardFile, guardBrowser, guardVerifierBrief, browserTool, segments, isProtected, findFabwrightRoot, formatCommandFor, extractReport, CONTEXT_LIMIT } from "../plugins/fabwright/lib/hooks.mjs";
+import { guardCommand, guardFile, guardBrowser, guardVerifierBrief, browserTool, segments, isProtected, findFabwrightRoot, formatCommandFor, extractReport, CONTEXT_LIMIT, isUserSecret } from "../plugins/fabwright/lib/hooks.mjs";
 import { handle } from "../plugins/fabwright/lib/hook-main.mjs";
 import { loadDefaults } from "../plugins/fabwright/lib/contracts.mjs";
 import { createWorkflow, setClassification, setTasks, transition, updateTask } from "../plugins/fabwright/lib/state.mjs";
@@ -61,6 +61,28 @@ test("command guard looks inside compound commands, substitutions and sh -c", ()
   ]) assert.ok(denied(cmd), `expected deny: ${cmd}`);
 });
 
+test("command guard sees through git aliases, dynamic subcommands and inline interpreter code", () => {
+  for (const cmd of [
+    "git -c alias.p=push p", "git config alias.p push", "git config --global alias.p '!git push'", "git $(echo push)", "git `echo push`",
+    "x=push; git $x", "g=git; $g push", "echo cHVzaA== | base64 -d | xargs git",
+    `python3 -c "import os;os.system('git push')"`, `python3 -c "import subprocess;subprocess.run(['git','push'])"`,
+    `node -e "require('child_process').execSync('git push')"`, `node -e "execSync('npm publish')"`, `perl -e 'system("git push")'`,
+    `ruby -e 'system("rm -rf /")'`, `python3 -c "print(open('.env').read())"`, `node -e "console.log(require('fs').readFileSync('apps/api/.env','utf8'))"`,
+  ]) assert.ok(denied(cmd, config, repo), `expected deny: ${cmd}`);
+  for (const cmd of [
+    "git config --get alias.p", "git config user.name", "git merge-base HEAD main", "git commit-graph verify", "$EDITOR notes.txt",
+    `node -e "console.log(1 + 1)"`, `python3 -c "print('hello')"`, `node -e "console.log('git status')"`, "node --test tests/a.test.mjs",
+  ]) assert.ok(!denied(cmd, config, repo), `expected allow: ${cmd}`);
+});
+
+test("a workflow never commits: commit, merge, rebase and tagging are denied, listing is not", () => {
+  for (const cmd of ["git commit -m x", "git commit --amend", "git merge main", "git rebase main", "git cherry-pick abc", "git revert HEAD", "git am p.patch", "git tag v1", "git tag -a v1 -m x"]) {
+    assert.ok(denied(cmd), `expected deny: ${cmd}`);
+    assert.ok(!denied(cmd, { ...config, security: { ...config.security, allowGitPush: true } }), `allowGitPush also allows: ${cmd}`);
+  }
+  for (const cmd of ["git tag", "git tag -l", "git tag --list 'v*'", "git tag --contains abc", "git log --grep commit"]) assert.ok(!denied(cmd), `expected allow: ${cmd}`);
+});
+
 test("command guard sees through paths, wrappers, quotes and shell keywords", () => {
   for (const cmd of [
     "/usr/bin/git push", '"git" push', "\\git push", 'git "push"', "env -i git push", "env -u X git push", "env -S 'git push'", "timeout 60 git push",
@@ -77,7 +99,7 @@ test("command guard sees through paths, wrappers, quotes and shell keywords", ()
   for (const cmd of [
     "command -v git", "timeout 60 npm test", "npx vitest run", "npx prisma migrate dev", "npx prisma generate", "npm run build", "npm run test -- deploy",
     "make build", "gh pr view 1", "gh pr diff 1", "gh issue list", "gh run view 5", "gh api repos/a/b/pulls", "gh api -X GET search/issues -f q=x",
-    "gh api graphql -f query='query { viewer { login } }'", 'git commit -m "then git push"', "git commit -m 'reset --hard notes'", "git log --grep push",
+    "gh api graphql -f query='query { viewer { login } }'", 'git log --grep "then git push"', "git log --grep 'reset --hard notes'", "git log --grep push",
     "semantic-release --dry-run", "scp host:/srv/a.txt .", "rsync -a src/ dist/", "ansible-playbook site.yml --check", "if [ -f a ]; then npm test; fi",
     "psql -c 'DELETE FROM users WHERE id = 1'", "bin/rails db:migrate", "docker compose up -d db",
   ]) assert.ok(!denied(cmd, config, repo), `expected allow: ${cmd}`);
@@ -196,7 +218,7 @@ test("destructive SQL is denied only when it reaches a database client", () => {
     "dropdb prod", "dropuser app",
   ]) assert.ok(denied(cmd), `expected deny: ${JSON.stringify(cmd)}`);
   for (const cmd of [
-    "grep -rn 'DROP TABLE' internal", 'git commit -m "migrate: DROP TABLE legacy tasks"', "truncate app.log",
+    "grep -rn 'DROP TABLE' internal", 'git log --grep "migrate: DROP TABLE legacy tasks"', "truncate app.log",
     "go test ./internal/database/...", "sqlite3 data.db '.tables'",
   ]) assert.ok(!denied(cmd, config, repo), `expected allow: ${JSON.stringify(cmd)}`);
 });
@@ -204,7 +226,7 @@ test("destructive SQL is denied only when it reaches a database client", () => {
 test("command guard allows ordinary development commands and quoted mentions", () => {
   for (const cmd of [
     "npm test", "node --test tests/*.test.mjs", "git status", "git diff --stat", "git log --oneline -5", "git add src/a.ts",
-    'git commit -m "do not git push or rm -rf /"', "git checkout -b phase-x", "git checkout main", "git restore --staged src/a.ts",
+    'git log --grep "do not git push or rm -rf /"', "git checkout -b phase-x", "git checkout main", "git restore --staged src/a.ts",
     "git branch -d merged", "git stash", "git stash pop", "rm -rf node_modules", "rm -rf dist build", "rm src/old.ts",
     "kubectl get pods", "terraform plan", "helm template ./chart", "docker build -t app .", "aws s3 ls", "gcloud config list",
     "echo 'kubectl apply'", "grep -rn 'git push' docs", "fabwright-state show", "fabwright-state tasks wf-1 --file .fabwright/workflows/wf-1/inbox/tasks.json",
@@ -697,4 +719,19 @@ test("browser guard runs through the PreToolUse hook only while a workflow is ac
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("credentials in the home folder are protected by absolute path too; new default protected paths", () => {
+  for (const p of [`${homedir()}/.npmrc`, `${homedir()}/.docker/config.json`, `${homedir()}/.kube/config`, "~/.kube/config", "$HOME/.pypirc"]) assert.ok(isUserSecret(p), p);
+  for (const p of [`${homedir()}/.ssh/known_hosts`, `${homedir()}/project/.npmrc`, ".npmrc"]) assert.ok(!isUserSecret(p), p);
+  for (const p of [".dev.vars", "workers/api/.dev.vars", "infra/terraform.tfstate", "infra/terraform.tfstate.backup", "android/app/release.keystore", "certs/a.p12", "gcp/service-account-prod.json", ".git-credentials"]) assert.ok(isProtected(p, config), p);
+  for (const p of ["infra/main.tf", "package.json", ".env.example"]) assert.ok(!isProtected(p, config), p);
+  assert.ok(denied(`cat ${homedir()}/.docker/config.json`), "Bash path argument");
+});
+
+test("review snapshots are written only by fabwright-state (ADR-0036)", () => {
+  const rel = ".fabwright/workflows/wf-20261217-x/reviews/snapshot-2.json";
+  for (const tool of ["Write", "Edit"]) assert.equal(guardFile(tool, { file_path: join(repo, rel) }, config, repo)?.decision, "deny", tool);
+  assert.equal(guardFile("Read", { file_path: join(repo, rel) }, config, repo), null);
+  assert.ok(denied(`echo {} > ${rel}`, config, repo));
 });

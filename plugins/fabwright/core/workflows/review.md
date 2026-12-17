@@ -7,28 +7,26 @@ Runs an independent review round while the workflow is `reviewing`. It also cove
 1. **Pre-review validation.** `fabwright-state run-validation <id> --set preReview` runs and records the configured `validation.preReview` commands in one call, and does not run again a kind that already passed on the same working tree. Failures do not cancel the review: the reviewer receives them as evidence, with the log path.
    For every criterion `… verified by red-check`, run `fabwright-state red-check <id> --tests <test file>[,<helper the change added>]` once the tests exist. It never touches the working tree. Its result goes in the brief: `passed` (the tests fail without the fix), `failed` (they pass without it, or hang: send the task back with that output), or `not_run` (the scratch copy could not run them, for example without an untracked env file: the test stays unproven, and the final report says so).
 
-2. **Decide which reviews this round needs.** Read `fabwright-state next <id>`, or the previous review decision. Code review is required by the policy for this mode. Architecture review is required in FULL-SPEC, and when the classification flagged risk. If a review kind is required, run it in every round, except the round after a polish, which needs the code review only (see "Polish").
+2. **Start the round.** Run `fabwright-state review-start <id>`, as its own call, right before you launch the reviewers. It prints:
+   - the round number (the manifest's `review.attempts + 1`; both review kinds in a round use it) and the review kinds this round requires. Code review is required by the policy for this mode; architecture review in FULL-SPEC and when the classification flagged risk; the round after a polish needs the code review only (see "Polish");
+   - for each required kind, the reviewer's `subagent_type`, `model` and `effort`;
+   - the implementers to put in the brief's `implementedBy`: every agent in the reviewed tasks' `implementedBy`. `fabwright-state review` rejects a report whose `independence.implementedBy` leaves one out, or whose reviewer ran a reviewed task. **Never send the work to an agent that implemented any of it.** If you (`orchestrator`) implemented a task, the reviewer is still a fresh `fabwright:code-reviewer` context, which counts as independent.
 
-3. **Prepare the round.**
-   - Round number: the manifest's `review.attempts + 1`. Both review kinds in the same round use the same number.
-   - Implementers: every agent in the reviewed tasks' `implementedBy` (`fabwright-state show <id> --json` shows it; older manifests have only `assignment.agent`). Put them all in the brief: `fabwright-state review` rejects a report whose `independence.implementedBy` leaves one out, or whose reviewer ran a reviewed task.
-   - **Independence:** never send the work to an agent that implemented any of it. If you (`orchestrator`) implemented a task, the reviewer is still a fresh `fabwright:code-reviewer` context, which counts as independent.
-   - Run `git status --porcelain` and keep the output: this is the **before snapshot**. Run it exactly like that, as its own Bash call: no pipes, hashing (`| md5`), `&&` chains or `git -C`. Those need permissions the user may not have granted.
+   It also records the working tree, file by file, so that `fabwright-state review` can check the reviewers changed nothing. Do not run `git status` for this yourself. Make no change to the working tree between `review-start` and the last report of the round.
 
-4. **Brief and launch.** Fill the review brief template (`templates/review-brief`; load it with this procedure when you have not). Then launch the required reviewers as **parallel Agent calls** in one message:
-   - `subagent_type` from `fabwright-state route code-reviewer <id>` / `fabwright-state route architecture-reviewer <id>`;
-   - `model` and `effort` from `route`, each omitted when `route` says so.
+3. **Brief and launch.** Fill the review brief template (`templates/review-brief`; load it with this procedure when you have not). Then launch the required reviewers as **parallel Agent calls** in one message, with `subagent_type`, `model` and `effort` as `review-start` printed them, each omitted when it says so.
 
-5. **Verify the reviewer stayed read-only.** Run `git status --porcelain` again, the same way, and compare the two outputs yourself. If the user's permissions deny it, say so in the final report; do not skip the check silently.
-   - If anything changed, **discard that review**: do not submit it.
-   - Record an issue (`--severity high --source "orchestrator: reviewer modified files"`) and tell the user what changed. Do not revert it yourself without asking.
-   - Re-run that reviewer once with a reminder of the read-only rule. If it happens again, escalate.
+4. **If the working tree changed.** `fabwright-state review` (step 5) refuses a report when the working tree differs from what `review-start` recorded, and lists the files. Then:
+   - **discard that review**: do not submit it again;
+   - record an issue (`--severity high --source "orchestrator: reviewer modified files"`) and tell the user what changed. Do not revert it yourself without asking;
+   - run `review-start` again and re-run that reviewer once with a reminder of the read-only rule. If it happens again, escalate.
+   If `review-start` said the repository is not under git, the check cannot run: say so in the final report.
 
-6. **Submit each report.** Write the last fenced `json` block, unchanged, to `.fabwright/workflows/<id>/inbox/review-<kind>.json`. Then run `fabwright-state review <id> --file .fabwright/workflows/<id>/inbox/review-<kind>.json`.
+5. **Submit each report.** Write the last fenced `json` block, unchanged, to `.fabwright/workflows/<id>/inbox/review-<kind>.json`. Then run `fabwright-state review <id> --file .fabwright/workflows/<id>/inbox/review-<kind>.json`.
    - The command validates the report and prints the **decision**.
    - It rejects a report that does not match the schema (for example a missing or unknown key), whose outcome contradicts its findings, or that claims independence while the reviewer is also an implementer. With `hooks.reportValidation` on, a hook has already sent the reviewer back once with the same errors. Send that reviewer the errors as printed and ask for a corrected report. Do not edit the report yourself, not even to drop a stray key, and do not correct its judgement. If the corrected report is rejected again, escalate to the user.
 
-7. **Act on the decision.** Use the decision printed after the last required review:
+6. **Act on the decision.** Use the decision printed after the last required review:
 
    | Decision | What to do |
    |---|---|
@@ -83,6 +81,6 @@ This happens when a reviewer returns `BLOCKED`, when the review is not independe
    - the planned task IDs as `subject.taskIds`;
    - `attempt: 1` (or `n` on a re-review);
    - `implementedBy: ["orchestrator"]`, because you wrote the plan.
-2. Write its report to the inbox, then run `fabwright-state plan-review <id> --file .fabwright/workflows/<id>/inbox/plan-review.json`. If it rejects the report, handle that as in step 6 of the review round.
+2. Write its report to the inbox, then run `fabwright-state plan-review <id> --file .fabwright/workflows/<id>/inbox/plan-review.json`. If it rejects the report, handle that as in step 5 of the review round.
 3. Address the required findings by revising the plan, and re-run the plan review. Do this at most `review.maxIterations` times. After that, escalate to the user.
 4. Only then ask the user to approve the plan.

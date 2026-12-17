@@ -56,7 +56,7 @@ Request: $ARGUMENTS
    - If the command printed "confirm the mode with the user", ask before continuing (`block --kind user_approval`).
 
 8. **Run the workflow.** Load and follow the playbook for the classified mode:
-   - QUICK: `fabwright-state guide workflows/quick`
+   - QUICK: `fabwright-state guide workflows/quick workflows/finish`
    - STANDARD: `fabwright-state guide workflows/standard`
    - FULL-SPEC: `fabwright-state guide workflows/full-spec`
 

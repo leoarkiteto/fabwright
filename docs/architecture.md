@@ -875,6 +875,8 @@ How the logical components above map onto Claude Code mechanisms, as verified in
 | Specification provider | Local templates or Spec Kit (specify/clarify/plan only) | ADR-0006 |
 | Parallel execution | Disjoint file scopes in the shared checkout; worktrees opt-in | ADR-0007 |
 | Workflow state and artifacts | `.fabwright/workflows/<id>/` in the target repo | ADR-0008 |
+| State lock | `.fabwright/state.lock` serialises the commands that change state; long commands lock only around each write | ADR-0035 |
+| Read-only reviews | `fabwright-state review-start` records the working tree per file; `review` refuses a report when it changed | ADR-0036 |
 | Rules / project instructions | Plugins cannot ship rules: optional `.claude/rules/fabwright-workflow.md` written by `init` | ADR-0001 |
 | Hooks | Plugin `hooks/hooks.json` → `hooks/fabwright-hook.mjs`; inert unless a Fabwright workflow is active (docs/contracts/hooks.md) | ADR-0011 |
 | Installer | `fabwright:init` skill + `fabwright-install` CLI (`lib/installer.mjs`), receipt `.fabwright/install.json`, hash-bound approval | ADR-0001, ADR-0010 |

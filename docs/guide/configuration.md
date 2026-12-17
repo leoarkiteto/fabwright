@@ -131,7 +131,7 @@ The orchestrator itself runs at your session's effort (`/effort`). The `CLAUDE_C
 ```json
 "hooks": { "sessionResume": true, "commandGuard": true, "manifestValidation": true, "postEditFormat": false, "reportValidation": true, "contractInjection": true },
 "security": {
-  "protectedPaths": [".env", ".env.*", "**/*.pem", "**/*.key", "**/secrets/**", "**/credentials*"],
+  "protectedPaths": [".env", ".env.*", "**/*.pem", "**/*.key", "**/secrets/**", "**/credentials*", "**/.dev.vars", "**/.git-credentials", "**/*.tfstate", "**/*.tfstate.*", "**/*.p12", "**/*.pfx", "**/*.jks", "**/*.keystore", "**/service-account*.json"],
   "blockedCommands": ["^make\\s+release\\b"],
   "allowGitPush": false
 }

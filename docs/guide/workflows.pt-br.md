@@ -166,9 +166,9 @@ flowchart TD
     RP --> RPL["Revisar o plano ou as tarefas"]
     RPL --> N
     A -- review --> RV(["reviewing"])
-    RV --> SNAP["Snapshot do git status"]
+    RV --> SNAP["review-start registra<br/>a working tree"]
     SNAP --> RVS["Revisores em paralelo,<br/>independentes de quem implementou,<br/>com as mesmas notas e skills"]
-    RVS --> CHK{"Árvore inalterada?"}
+    RVS --> CHK{"fabwright-state review:<br/>árvore inalterada?"}
     CHK -- não --> DISC["Descartar essa revisão<br/>e registrar uma issue"]
     CHK -- sim --> SUB["fabwright-state review<br/>imprime a decisão"]
     SUB -- rework --> RW["Tarefas com achados obrigatórios<br/>voltam para pending, com suas<br/>dependentes já concluídas"]

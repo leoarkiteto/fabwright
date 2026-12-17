@@ -9,6 +9,7 @@ Enforcement: schema validation in `lib/schema.mjs`; transition rules in `lib/sta
 .fabwright/
 ├── config.json                  # optional; see configuration.md
 ├── install.json                 # install receipt; see installation.md
+├── state.lock                   # present only while a fabwright-state command writes (ADR-0035)
 └── workflows/
     └── wf-YYYYMMDD-<slug>/
         ├── manifest.json        # machine state (single source of truth)
@@ -20,6 +21,7 @@ Enforcement: schema validation in `lib/schema.mjs`; transition rules in `lib/sta
         ├── plan.md
         ├── reports/T<n>-<attempt>.json        # worker reports
         ├── reviews/<attempt>-<kind>.json      # review reports
+        ├── reviews/snapshot-<round>.json      # the working tree as review-start recorded it (ADR-0036)
         ├── evidence/V<n>.md                   # verifier notes; V<n>/ holds snapshots and screenshots
         ├── validation/<kind>-<n>.log          # full output of a run-validation command
         ├── final-report.md
@@ -34,7 +36,7 @@ Rules:
 
 - `manifest.json` is the only state that skills and hooks read. Markdown artifacts are for humans and reviewers.
 - Every write goes through `fabwright-state` (plugin `bin/`, on the Bash tool's `PATH`), which validates before it writes, stamps `updatedAt`, and writes atomically. Run `fabwright-state help` for commands. Exit codes: `0` ok, `1` rejected by a rule (message explains why), `2` usage error.
-- There is no file locking. Only the orchestrator (main thread) writes manifests; workers return reports in their reply and never call `fabwright-state`.
+- Only the orchestrator (main thread) writes manifests; workers return reports in their reply and never call `fabwright-state`. The orchestrator may still run several `fabwright-state` calls in parallel, so every command that changes state holds `.fabwright/state.lock` while it reads, changes and writes (ADR-0035). A second call waits up to 60 seconds, then fails with the command and process that hold the lock; a lock whose process is gone is taken over. The long commands (`run-validation`, `red-check`, `deliver`, `fetch-design-image`) take the lock only around each write, and apply their change to the manifest as it is at that moment.
 - Artifact paths are repo-relative. Absolute paths and `..` are rejected by the schema.
 - Never write secrets, tokens or the contents of `security.protectedPaths` into any artifact.
 
