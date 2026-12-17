@@ -1,0 +1,33 @@
+{
+  "id": "echo-flush-and-1xx",
+  "size": "medium",
+  "repo": "labstack/echo",
+  "pr": 3243,
+  "issues": [
+    3240,
+    3241
+  ],
+  "base": "390f27837679e81b493879e32a4efcc9ecd138da",
+  "merge": "fb1d59d42f0e5bdf2a511dbd49850ca64fb90731",
+  "request": "Fix these two issues.\n\n# Response.Flush does not mark the response as committed\n\n## Problem\n`echo.Response.Flush` calls the underlying writer's `Flush` without going through `Response.WriteHeader` first. If nothing has been written yet, `net/http` sends an implicit `200 OK` and the headers, but `Response.Committed` stays `false`. Three things go wrong after that:\n\n- A later `Write` calls `WriteHeader` again, and `net/http` logs `http: superfluous response.WriteHeader call`.\n- `Before` hooks run after the headers are already on the wire, so any headers they add are lost.\n- If the handler then returns an error, `DefaultHTTPErrorHandler` thinks the response is uncommitted and writes an error body under the `200` that was already sent.\n\n## Reproduce\n```go\ne.GET(\"/\", func(c *echo.Context) error {\n\tif err := http.NewResponseController(c.Response()).Flush(); err != nil {\n\t\treturn err\n\t}\n\treturn echo.ErrBadRequest\n})\n```\nThe client gets `200` followed by `{\"message\":\"Bad Request\"}`, and the request logger records the wrong status.\n\n## Expected\nWhen the response isn't committed yet, `Flush` should commit it through `WriteHeader` with the current status (default `200`). That way `Before` hooks run and `Committed` is accurate.\n\nFound while reviewing #3239.\n\n# Response.WriteHeader treats 1xx informational status codes as the final status\n\n## Problem\n`echo.Response.WriteHeader` handles every status code as final: it runs `Before` hooks, stores `Status`, and sets `Committed = true`. A handler that sends `103 Early Hints` (supported by `net/http` since Go 1.19) therefore can't send its real status afterwards:\n\n```go\ne.GET(\"/\", func(c *echo.Context) error {\n\tc.Response().Header().Set(\"Link\", \"</style.css>; rel=preload; as=style\")\n\tc.Response().WriteHeader(http.StatusEarlyHints)\n\treturn c.String(http.StatusCreated, \"ok\")\n})\n```\nThe `201` is dropped with `echo: response already written to client`, `net/http` sends an implicit `200`, and `Response.Status` and the request logger report `103`.\n\n## Expected\nInformational codes (100\u2013199, except `101 Switching Protocols`, which is final) should go straight to the underlying writer. They shouldn't run `Before` hooks or change `Status` or `Committed`, so the handler can still send the final status.\n\nFound while reviewing #3239.",
+  "decisions": null,
+  "setup": [
+    "go mod download"
+  ],
+  "hidden": [
+    "echo_test.go",
+    "middleware/compress_test.go",
+    "response_test.go"
+  ],
+  "suite": "go test -json -count=1 . ./middleware/",
+  "format": "go-json",
+  "validation": {
+    "lint": "go vet ./...",
+    "test": "go test ./..."
+  },
+  "ignore": [
+    "TestDefaultHTTPErrorHandler_ClearsEncodingOfWrappedResponse",
+    "TestHTTPErrorHandlers_ClearRepresentationHeaders"
+  ],
+  "ignoreWhy": "The pull request also clears representation headers in the error handlers, which neither issue asks for."
+}
