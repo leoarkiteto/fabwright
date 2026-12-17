@@ -18,6 +18,7 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ### Changed
 
+- **A request that mentions an image Fabwright cannot see** (one that did not attach, for example) gets the same answer as a pasted one: it says so and asks you to save the image in the repository, instead of building from a guess. For a pasted image, it now tells you why it needs the file.
 - When you offer a test account for the verifier, the orchestrator declines it without repeating the email or the password, and says why a signed-in session comes only from the Playwright MCP server's configuration.
 - A task that runs again only because a task it depends on changed (a reopened dependant) now keeps its mode's effort level instead of being raised one level. It has not failed and no review asked it for changes; it re-checks its work against the change, and often changes nothing. A retry after a failure, rework and polish are still raised ([ADR-0018](docs/adr/0018-raise-effort-on-retry.md), amendment).
 - **Each review round starts with `fabwright-state review-start`.** One call prints the round, the reviewers to launch with their model and effort, and the implementers for the brief, and records the working tree file by file. `fabwright-state review` then refuses a report if any file changed, including an extra edit to a file the workers had already changed, which the old `git status` comparison missed. The orchestrator makes about two fewer calls per round ([ADR-0036](docs/adr/0036-fabwright-state-checks-that-reviewers-left-the-tree-unchanged.md)).
