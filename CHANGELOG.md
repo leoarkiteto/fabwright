@@ -15,6 +15,7 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ### Changed
 
+- When you offer a test account for the verifier, the orchestrator declines it without repeating the email or the password, and says why a signed-in session comes only from the Playwright MCP server's configuration.
 - A task that runs again only because a task it depends on changed (a reopened dependant) now keeps its mode's effort level instead of being raised one level. It has not failed and no review asked it for changes; it re-checks its work against the change, and often changes nothing. A retry after a failure, rework and polish are still raised ([ADR-0018](docs/adr/0018-raise-effort-on-retry.md), amendment).
 
 ### Fixed
