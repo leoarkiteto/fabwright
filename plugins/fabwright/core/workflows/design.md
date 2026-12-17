@@ -11,7 +11,7 @@ Only when the request **explicitly cites** a design:
 
 Do not go looking for designs the user did not cite, even if the repository has a `docs/design/` folder: an old mockup must not drive the change.
 
-**An image pasted into the conversation** is not enough: workers, reviewers and `/fabwright:resume` will never see it. Before going further, ask the user to save it in the repository (suggest `docs/design/<feature>-<state>.png`) and to reply with the path (`block --kind user_input`). Continue from the saved file.
+**An image pasted into the conversation** is not enough: workers, reviewers and `/fabwright:resume` will never see it. Before going further, ask the user to save it in the repository (suggest `docs/design/<feature>-<state>.png`) and to reply with the path (`block --kind user_input`). Tell them why in one sentence, since they can see the image. Continue from the saved file. The same applies when the request mentions an image you cannot see at all: say so, ask the same way, and never build from a guess of what it shows.
 
 | Mode | When |
 |---|---|
