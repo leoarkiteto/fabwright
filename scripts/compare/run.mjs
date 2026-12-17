@@ -67,7 +67,7 @@ function loadTask(id) {
 function mirror(task, work) {
   const dir = join(work, "cache", `${task.repo.replace("/", "__")}.git`);
   if (!existsSync(dir)) sh(`git clone -q --bare https://github.com/${task.repo} ${q(dir)}`, work);
-  for (const sha of [task.base, task.merge]) {
+  for (const sha of [task.base, task.merge].filter(Boolean)) {
     if (sh(`git cat-file -e ${sha}^{commit}`, dir, { allowFail: true }).status !== 0) sh(`git fetch -q origin ${sha}`, dir);
     sh(`git update-ref refs/compare/${sha} ${sha}`, dir);
   }
@@ -82,9 +82,14 @@ function checkout(cache, sha, dir) {
   sh(`git fetch -q --no-tags ${q(cache)} refs/compare/${sha} && git checkout -q -b work FETCH_HEAD`, dir);
 }
 
+// A task without a merge commit keeps its hidden tests and the reference change in its own folder.
+const taskDir = (task) => join(HERE, "tasks", task.id);
+
 function overlayHidden(task, cache, dir) {
   for (const file of task.hidden) {
-    const content = sh(`git show ${task.merge}:${q(file)}`, cache).stdout;
+    const content = task.reference
+      ? readFileSync(join(taskDir(task), "hidden", file), "utf8")
+      : sh(`git show ${task.merge}:${q(file)}`, cache).stdout;
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), content);
   }
@@ -105,10 +110,12 @@ function validate(id, work) {
   const cache = mirror(task, work);
   const dir = join(work, "validate", id);
   const results = {};
-  for (const [name, sha, overlay] of [["merge", task.merge, false], ["base", task.base, false], ["baseOverlay", task.base, true]]) {
+  const states = [["merge", task.merge ?? task.base, Boolean(task.reference)], ["base", task.base, false], ["baseOverlay", task.base, true]];
+  for (const [name, sha, overlay] of states) {
     log(`${id}: ${name}`);
     checkout(cache, sha, dir);
     setup(task, dir);
+    if (name === "merge" && task.reference) sh(`git apply ${q(join(taskDir(task), task.reference))}`, dir);
     if (overlay) overlayHidden(task, cache, dir);
     results[name] = runSuite(task, dir);
     log(`${id}: ${name}: ${results[name].tests.size} tests, ${[...results[name].tests.values()].filter((s) => s === "pass").length} passing, failed packages: ${[...results[name].failedPackages].join(", ") || "none"}`);
@@ -270,11 +277,16 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
 function scoreRun(task, sets, dir) {
   const runs = isolatedSuites(task, sets.f2p).map((command) => runSuite(task, dir, command));
   const tests = { ...mergeResults(runs), status: Math.max(...runs.map((r) => r.status ?? 1)) };
+  // Hidden test files the base did not have are new tests only; one that does not build would fail its
+  // package's old tests too, so the regression run goes without them.
+  for (const file of task.hidden) {
+    if (sh(`git cat-file -e ${task.base}:${q(file)}`, dir, { allowFail: true }).status !== 0) rmSync(join(dir, file), { force: true });
+  }
   const regression = runSuite(task, dir, regressionSuite(task, sets.f2p));
   return { tests, score: scoreTests(tests, sets, regression) };
 }
 
-/** Score finished runs again from their working copies (hidden tests already in place). */
+/** Score finished runs again from their working copies. */
 function rescore(o) {
   const work = resolve(o.work), out = resolve(o.out);
   for (const id of readdirSync(out).filter((d) => !d.startsWith(".") && !d.includes("."))) {
@@ -286,6 +298,7 @@ function rescore(o) {
       const s = readJson(file);
       const dir = join(work, "runs", `${id}-${r}`);
       if (s.skipped || !existsSync(dir)) continue;
+      overlayHidden(task, mirror(task, work), dir);
       const { tests, score } = scoreRun(task, sets, dir);
       s.tests = { ...score, suiteExit: tests.status };
       writeJson(file, s);

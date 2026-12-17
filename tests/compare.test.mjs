@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
   armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials, judgeOrders, nextBudget, outsideReads,
   isolatedSuites, mergeResults, parseGoTestJson, parseStop, parseVerdict, parseVitestJson, regressionSuite, scoreTests, toolCalls,
@@ -130,7 +130,10 @@ test("task files: the fields the runner needs", () => {
     assert.equal(`${t.id}.json`, f);
     assert.ok(["small", "medium", "large"].includes(t.size), f);
     assert.match(t.base, /^[0-9a-f]{40}$/, f);
-    assert.match(t.merge, /^[0-9a-f]{40}$/, f);
+    if (t.reference) {
+      assert.ok(existsSync(new URL(`${t.id}/${t.reference}`, dir)), `${f}: reference patch`);
+      for (const h of t.hidden) assert.ok(existsSync(new URL(`${t.id}/hidden/${h}`, dir)), `${f}: hidden ${h}`);
+    } else assert.match(t.merge, /^[0-9a-f]{40}$/, f);
     assert.ok(t.request && t.hidden.length && t.suite && ["go-json", "vitest-json", "jest-json"].includes(t.format), f);
   }
 });
