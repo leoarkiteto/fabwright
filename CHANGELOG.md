@@ -6,6 +6,8 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+## [0.15.0-beta] - 2026-12-17
+
 ### Security
 
 - **The command guard recognises many forms it let through:** a program given by path or behind `timeout`, `env`, `xargs`, `npx` or a shell keyword (`/usr/bin/git push`, `npx vercel deploy`), recursive deletes outside the repository, `find -delete`, `gh` commands that merge, release or delete, deploy scripts, and database resets. Secret files are also protected from `Grep`, shell globs (`cat .env*`), `curl -d @.env` and upper-case names, and your own credentials outside the repository (`~/.ssh` keys, `~/.aws/credentials`) are protected too. It is still a best-effort net, not a sandbox, and the README now says so. A command you relied on may now be denied during a workflow; run it yourself, or see [troubleshooting](docs/guide/troubleshooting.md).
@@ -240,7 +242,8 @@ First tagged release: the QUICK, STANDARD and FULL-SPEC workflows, delegated wor
 - A workflow can be cancelled, with your approval.
 - Review findings that do not block completion are recorded as open issues.
 
-[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.14.0-beta...HEAD
+[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.15.0-beta...HEAD
+[0.15.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.14.0-beta...v0.15.0-beta
 [0.14.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.13.0-beta...v0.14.0-beta
 [0.13.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.12.0-beta...v0.13.0-beta
 [0.12.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.11.1-beta...v0.12.0-beta
