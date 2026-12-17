@@ -33,9 +33,9 @@ Status of enforcement (updated each phase):
 | Inert-unless-active hooks: resume notice, command guard, protected paths, manifest write guard, config/manifest validation after edits, optional post-edit format | `lib/hooks.mjs`, `lib/hook-main.mjs`, `hooks/hooks.json` | Phase 7 |
 | Repository integration: read-only inspect, plan with hash-bound approval, atomic apply, receipt with per-entry hashes, idempotent re-run, update of unmodified owned content, removal of intact content only | `lib/installer.mjs`, `bin/fabwright-install`, `skills/init` | Phase 8 |
 | Recorded validation commands, skipped when they already passed on the same tree; regression tests proven in a scratch copy | `lib/validation-run.mjs`, `lib/red-check.mjs` | 0.11 |
-| Validation commands approved by the user in this checkout; claimed approvals confirmed in a prompt | `lib/approvals.mjs`, `lib/hooks.mjs`, an ask rule from `init` | Unreleased |
-| Commands that change state run one at a time per checkout (ADR-0035) | `lib/store.mjs` (`withStateLock`, `updateManifest`), `fabwright-state` | Unreleased |
-| Reviewers leave the working tree unchanged (ADR-0036) | `lib/validation-run.mjs` (`treeSnapshot`), `fabwright-state review-start` / `review` | Unreleased |
-| A workflow never commits | `lib/hooks.mjs` command guard (ADR-0033, amendment) | Unreleased |
+| Validation commands approved by the user in this checkout; claimed approvals confirmed in a prompt | `lib/approvals.mjs`, `lib/hooks.mjs`, an ask rule from `init` | 0.15 |
+| Commands that change state run one at a time per checkout (ADR-0035) | `lib/store.mjs` (`withStateLock`, `updateManifest`), `fabwright-state` | 0.15 |
+| Reviewers leave the working tree unchanged (ADR-0036) | `lib/validation-run.mjs` (`treeSnapshot`), `fabwright-state review-start` / `review` | 0.15 |
+| A workflow never commits | `lib/hooks.mjs` command guard (ADR-0033, amendment) | 0.15 |
 | Verifier setup: hash-bound plan, secrets file ignored by git and covered by `protectedPaths` | `lib/verifier-setup.mjs`, `bin/fabwright-install` | 0.13 |
 | Delivery: hash-bound plan, declared files only (others by `--include`), no force, no push to a default or protected branch, resumable steps | `lib/delivery.mjs`, `fabwright-state deliver` | 0.13 |
