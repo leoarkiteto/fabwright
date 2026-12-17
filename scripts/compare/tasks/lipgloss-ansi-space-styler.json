@@ -1,0 +1,25 @@
+{
+  "id": "lipgloss-ansi-space-styler",
+  "size": "small",
+  "repo": "charmbracelet/lipgloss",
+  "pr": 708,
+  "issues": [
+    233
+  ],
+  "base": "092b7f46080f77d6ad583a94c53008d117fe4a03",
+  "merge": "ce49a2aad151044dee3516bc1abf9baf95b72097",
+  "request": "style.go::Render at 'Render core text' is not ansi aware when using a spaced styler\n\n**Describe the bug**\nThe Render function gumbles up a potentially already rendered string or some other input which contains ansi sequences when using a spaced styler (useSpaceStyler==true). This happens because the processing happens rune wise and is not ansi aware.\n\n**Setup**\n - OS: Fedora release 38 (Thirty Eight)\n - Shell bash\n - Terminal Emulator gnome-terminal-server\n - Terminal Multiplexer \n - Locale en_US.UTF-8\n\n**To Reproduce**\nsee source code which results in \n\n**Source Code**\n```go\npackage main\n\nimport (\n\t\"fmt\"\n\n\t\"github.com/charmbracelet/lipgloss\"\n)\n\nfunc main() {\n\tfancy := \"Fancy\"\n\tfmt.Println(fancy)\n\n\tfancyBold := lipgloss.NewStyle().Bold(true).Render(fancy)\n\tfmt.Println(fancyBold)\n\n\tfancyBoldStrikethrough := lipgloss.NewStyle().Strikethrough(true).Render(fancyBold)\n\tfmt.Println(fancyBoldStrikethrough)\n}\n``` \n<details><summary>Result</summary>\n<p>\nFancy <br>\n<b>Fancy</b> <br>\n<s>1mFancy[0m</s><br>\n</p>\n</details> \n\n**Expected behavior**\nFancy \n**Fancy**\n**Fancy** (with strike-through effect)\n\n\n**Additional context**\nspace styling can be enabled other ways as well but \".Strikethrough(true)\" will do just fine.",
+  "decisions": null,
+  "setup": [
+    "go mod download"
+  ],
+  "hidden": [
+    "embedded_ansi_test.go"
+  ],
+  "suite": "go test -json -count=1 .",
+  "format": "go-json",
+  "validation": {
+    "lint": "go vet ./...",
+    "test": "go test ./..."
+  }
+}
