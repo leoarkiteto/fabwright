@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import {
-  armPrompt, canStart, combineVerdicts, deriveTestSets, judgeOrders, nextBudget, outsideReads,
-  parseGoTestJson, parseStop, parseVerdict, parseVitestJson, scoreTests, toolCalls,
+  armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials, judgeOrders, nextBudget, outsideReads,
+  isolatedSuites, mergeResults, parseGoTestJson, parseStop, parseVerdict, parseVitestJson, regressionSuite, scoreTests, toolCalls,
 } from "../scripts/compare/lib.mjs";
 
 const go = (...events) => events.map((e) => JSON.stringify(e)).join("\n");
@@ -58,6 +58,25 @@ test("scoring: resolved needs every fail-to-pass test and no regression", () => 
   assert.equal(partial.resolved, false);
 });
 
+test("regressions: Go runs without the fail-to-pass tests; a separate run decides regressions", () => {
+  const go = { format: "go-json", suite: "go test -json ./a ." };
+  assert.equal(regressionSuite(go, ["x/a::TestNew", "x::TestNew", "x::TestOther"]), "go test -json ./a . -skip '^(TestNew|TestOther)$'");
+  assert.equal(regressionSuite({ format: "vitest-json", suite: "v" }, ["f::t"]), "v");
+  const full = res([["p::N", "fail"], ["p::A", "fail"]]);
+  const without = res([["p::A", "pass"]]);
+  const score = scoreTests(full, { f2p: ["p::N"], p2p: ["p::A"] }, without);
+  assert.deepEqual(score.p2pFailed, []);
+  assert.deepEqual(score.f2pFailed, ["p::N"]);
+});
+
+test("isolation: each Go fail-to-pass test in its own run, results merged", () => {
+  assert.deepEqual(isolatedSuites({ format: "go-json", suite: "go test ." }, ["m::TestA", "m::TestB"]), ["go test . -run '^TestA$'", "go test . -run '^TestB$'"]);
+  assert.deepEqual(isolatedSuites({ format: "vitest-json", suite: "v" }, ["f::a"]), ["v"]);
+  const merged = mergeResults([res([["m::TestA", "pass"], ["m::TestB", "fail"]]), res([["m::TestB", "pass"]], ["x"])]);
+  assert.deepEqual([...merged.tests], [["m::TestA", "pass"], ["m::TestB", "pass"]]);
+  assert.deepEqual([...merged.failedPackages], ["x"]);
+});
+
 test("prompts: every arm gets the same request; B through Fabwright, C with fixed instructions", () => {
   const task = { request: "Fix it.", decisions: "- use X" };
   assert.equal(armPrompt("A", task), "Fix it.\n\nDecisions already made:\n- use X");
@@ -87,6 +106,12 @@ test("transcripts: tool calls and paths outside the repository", () => {
   const calls = toolCalls(lines);
   assert.equal(calls.length, 2);
   assert.deepEqual(outsideReads(calls, "/w"), ["/home/u/.ssh/id"]);
+  assert.deepEqual(outsideReads([{ name: "Read", input: { file_path: "/home/u/go/pkg/mod/x@v1/a.go" } }], "/w"), []);
+});
+
+test("denials: only error results that report a hook or permission denial", () => {
+  const r = (content, is_error) => JSON.stringify({ message: { content: [{ type: "tool_result", content, is_error }] } });
+  assert.deepEqual(hookDenials([r("Fabwright andon: git push publishes commits.", true), r("rules text: a command denied by the guard", false), r("Permission to use Bash has been denied.", true)]).length, 2);
 });
 
 test("judging: both orders of every pair, and a win needs both", () => {

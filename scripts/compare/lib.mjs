@@ -139,18 +139,49 @@ export function deriveTestSets({ merge, baseOverlay, base, f2p, ignore = [] }) {
   return { f2p: f2pKeys.sort(), p2p: p2p.sort(), passingAtBaseOverlay };
 }
 
-/** Score one run's test results against a task's sets. */
-export function scoreTests(result, { f2p, p2p }) {
-  const ok = (k) => result.tests.get(k) === "pass";
-  const f2pPassed = f2p.filter(ok);
-  const p2pFailed = p2p.filter((k) => !ok(k));
+/**
+ * The suite command for the pass-to-pass check, with the fail-to-pass tests skipped, so a new test that
+ * hangs or leaves connections open cannot fail its neighbours. Only Go can skip by name; others run as is.
+ */
+export function regressionSuite(task, f2p) {
+  if (task.format !== "go-json" || !f2p.length) return task.suite;
+  const names = [...new Set(f2p.map((k) => k.split("::").pop()))];
+  return `${task.suite} -skip '^(${names.join("|")})$'`;
+}
+
+/**
+ * One suite command per fail-to-pass test, for Go: a panic ends a test binary, so one panicking test
+ * would otherwise hide every test after it. Other formats run the suite once.
+ */
+export function isolatedSuites(task, f2p) {
+  if (task.format !== "go-json") return [task.suite];
+  return [...new Set(f2p.map((k) => k.split("::").pop()))].map((name) => `${task.suite} -run '^${name}$'`);
+}
+
+/** Merge the results of several suite runs. */
+export function mergeResults(results) {
+  const tests = new Map();
+  const failedPackages = new Set();
+  for (const r of results) {
+    for (const [k, v] of r.tests) if (v === "pass" || !tests.has(k)) tests.set(k, tests.get(k) === "pass" ? "pass" : v);
+    for (const p of r.failedPackages) failedPackages.add(p);
+  }
+  return { tests, failedPackages };
+}
+
+/** Score one run's test results against a task's sets; `regression` is the run without the fail-to-pass tests. */
+export function scoreTests(result, { f2p, p2p }, regression = result) {
+  const ok = (r) => (k) => r.tests.get(k) === "pass";
+  const f2pPassed = f2p.filter(ok(result));
+  const p2pFailed = p2p.filter((k) => !ok(regression)(k));
   return {
     f2pPassed: f2pPassed.length,
     f2pTotal: f2p.length,
     resolved: f2p.length > 0 && f2pPassed.length === f2p.length && p2pFailed.length === 0,
     p2pFailed,
     p2pTotal: p2p.length,
-    buildFailed: [...result.failedPackages],
+    f2pFailed: f2p.filter((k) => !ok(result)(k)),
+    buildFailed: [...new Set([...result.failedPackages, ...regression.failedPackages])],
   };
 }
 
@@ -202,18 +233,23 @@ export function hookDenials(lines) {
     for (const x of content) {
       if (x?.type !== "tool_result") continue;
       const text = typeof x.content === "string" ? x.content : JSON.stringify(x.content ?? "");
-      if (/Fabwright andon|hook error|denied by|Permission to use .* has been denied/i.test(text)) out.push(text.slice(0, 300));
+      if (!x.is_error) continue;
+      if (/Fabwright andon|hook error|Permission to use .* has been denied|has been denied/i.test(text)) out.push(text.slice(0, 300));
     }
   }
   return out;
 }
 
-/** File tool calls whose path lies outside the working directory. */
+/** Dependency caches: reading a library's source there is ordinary work, not a path outside the task. */
+export const DEPENDENCY_CACHES = [/\/go\/pkg\/mod\//, /\/\.cache\/go-build\//, /\/(?:\.npm|\.pnpm-store|Library\/pnpm)\//];
+
+/** File tool calls whose path lies outside the working directory and outside dependency caches. */
 export function outsideReads(calls, root) {
   const prefix = root.replace(/\/?$/, "/");
   return calls.filter((c) => ["Read", "Grep", "Glob", "Edit", "Write"].includes(c.name))
     .map((c) => c.input.file_path ?? c.input.path)
-    .filter((p) => typeof p === "string" && p.startsWith("/") && !p.startsWith(prefix) && p !== root);
+    .filter((p) => typeof p === "string" && p.startsWith("/") && !p.startsWith(prefix) && p !== root)
+    .filter((p) => !DEPENDENCY_CACHES.some((re) => re.test(p)));
 }
 
 // ---------------------------------------------------------------------------

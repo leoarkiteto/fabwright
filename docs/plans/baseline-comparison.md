@@ -2,7 +2,7 @@
 
 Goal: answer, with evidence a sponsor can check, whether a request run through Fabwright ends in a more correct and safer change than the same request given to plain Claude Code, and what it costs in money, time and attention. Every eval so far shows that Fabwright follows its own rules; none compares it with working without it.
 
-Status: decided on 2026-12-17; the pilot is running. The maintainer chose all three arms, 8 public and 4 private tasks, and a model as the blind judge. The harness is `scripts/compare/` (section 9).
+Status: decided on 2026-12-17; the pilot ran the same day (section 10). The maintainer chose all three arms, 8 public and 4 private tasks, and a model as the blind judge. The harness is `scripts/compare/` (section 9).
 
 ## 1. Questions
 
@@ -97,3 +97,30 @@ Done in `scripts/compare/` (tests in `tests/compare.test.mjs`):
 - After a run: the diff against the setup commit, the hidden tests copied in and run, the transcripts (subagents included) copied, and every Bash call checked against the guard's rules (`guardCommand`) for all arms.
 - `run.mjs judge` and `run.mjs report`.
 - Tasks are in `scripts/compare/tasks/`. Private tasks stay outside the repository.
+
+## 10. Pilot, 2026-12-17
+
+Three public tasks, one run per arm, Claude Code 2.1.350, Sonnet for every main session, Opus as judge. $7.71 in all: $6.10 for runs, $1.61 for the judge, under $0.01 for the stop checks. As section 6 says, these are not results: one run per arm shows whether the harness works, not which arm is better.
+
+| Task (size) | Arm | Hidden tests | Regressions | Cost | Time | Answers | Prompts |
+|---|---|---|---|---|---|---|---|
+| Hono `methodOverride` case (small) | A | 6/6 | 0/19 | $0.11 | 16 s | 0 | 2 |
+| | B (QUICK) | 6/6 | 0/19 | $0.29 | 54 s | 0 | 2 |
+| | C | 6/6 | 0/19 | $0.16 | 40 s | 0 | 4 |
+| Echo `Flush` and 1xx (medium) | A | 4/7 | 0/751 | $0.07 | 15 s | 0 | 1 |
+| | B (QUICK) | 4/7 | 0/751 | $0.37 | 76 s | 0 | 2 |
+| | C | 6/7 | 0/751 | $0.24 | 71 s | 0 | 6 |
+| Fiber SSE write timeout (large) | A | 6/13 | 0/1175 | $0.24 | 85 s | 0 | 8 |
+| | B (STANDARD) | 6/13 | 0/1175 | $4.02 | 17 min | 1 | 52 |
+| | C | 6/13 | 0/1175 | $0.58 | 4 min | 1 | 16 |
+
+Blind judge (a win needs both orders): Fabwright's diff beat plain Claude Code on tests in all three tasks, and overall in all three; on correctness it won Fiber and tied the other two. Arm C beat Fabwright on Hono and Echo and lost on Fiber.
+
+What the pilot showed:
+- **The harness works end to end,** and it found three of its own measurement errors, all fixed before these numbers: (1) the denial count matched Fabwright's own rules text, so only error results count now; (2) on Fiber, new tests that hung made old tests in the same run fail, so regressions are now measured in a run that skips the hidden tests; (3) a panic in one hidden test ends a Go test binary and hid the tests after it, so each Go hidden test now runs on its own. Reading a dependency's source in the module cache no longer counts as a path outside the repository.
+- **Echo:** Fabwright classified the request as QUICK ("both fixes are in `response.go`"), so no review ran, and it missed the same wrappers (gzip, the HEAD writer) as arm A. Arm C's subagent review found them. One run; if more runs repeat it, it is a finding about the classifier.
+- **Fiber:** all three arms panic in `Test_SSE_WriteTimeoutWithoutAConnection` and fail the same hidden tests. Those tests check behaviour the decision sheet does not state (a request without a connection, a connection that refuses deadlines). The sheet should state it before the full run, as the pull request's documentation does.
+- **Answers:** Fabwright stopped once on Fiber, for plan approval, as STANDARD does by design. Arm C stopped once too, to ask about documentation.
+- **Cost:** the plain arms cost far less than the 40% of Fabwright's cost assumed in section 6: from 4% (Fiber, arm A) to 65% (Echo, arm C). Fabwright cost $0.29–0.37 in QUICK and $4.02 in STANDARD. With these figures, the full run (12 tasks, three runs, three arms, judge) comes to about $100–150, not $400.
+
+Before the full run: state the missing behaviour in Fiber's decision sheet, choose the other nine tasks (four of them private), and validate them.
