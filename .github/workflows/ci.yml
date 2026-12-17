@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   test:
-    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    # The Linux jobs keep the names the ruleset on main requires ("Node 18", "Node 24").
+    name: Node ${{ matrix.node }}${{ matrix.os != 'ubuntu-latest' && format(' on {0}', matrix.os) || '' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
