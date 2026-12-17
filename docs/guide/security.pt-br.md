@@ -37,7 +37,7 @@ O Fabwright não roda um agente de segurança. Ele põe a segurança no plano e 
 
 ## O que os guards não fazem
 
-- **Eles não são um sandbox.** O guard lê o texto do comando. Ele não vê o que um script, um script npm, um alvo de Makefile ou um `python -c` faz. Coloque limites rígidos em `permissions.deny` e use o sandboxing do Claude Code se precisar de isolamento.
+- **Eles não são um sandbox.** O guard lê o texto do comando. Ele não vê o que um script, um script npm ou um alvo de Makefile faz. Para código passado inline (`python -c`, `node -e` e semelhantes), ele confere só as strings do código, então `os.system("git" + " push")` passa. Coloque limites rígidos em `permissions.deny` e use o sandboxing do Claude Code se precisar de isolamento.
 - **Eles não fazem nada fora de workflows,** por design. Suas sessões comuns não são afetadas. A única exceção é o prompt para aprovações alegadas, abaixo.
 - **Eles falham em modo aberto (fail open).** Se um guard quebrar, a chamada segue com um aviso visível (ADR-0011).
 - **Eles não foram testados sob `bypassPermissions`.** Não está verificado se uma negação de hook se mantém nesse modo (veja testes).
@@ -83,7 +83,7 @@ O Fabwright não roda um agente de segurança. Ele põe a segurança no plano e 
 
 ## Segredos
 
-- Os `protectedPaths` padrão cobrem `.env`, `.env.*` (exceto `.env.example` e templates semelhantes), `*.pem`, `*.key`, `secrets/` e `credentials*`.
+- Os `protectedPaths` padrão cobrem `.env`, `.env.*` (exceto `.env.example` e templates semelhantes), `*.pem`, `*.key`, `secrets/`, `credentials*`, o `.dev.vars` do Cloudflare, `.git-credentials`, o state do Terraform (`*.tfstate`), arquivos de certificado e keystore (`*.p12`, `*.pfx`, `*.jks`, `*.keystore`) e `service-account*.json`. Arquivos da sua pasta home que guardam credenciais (chaves em `~/.ssh`, `~/.aws/credentials`, `~/.npmrc`, `~/.docker/config.json`, `~/.kube/config` e outros) ficam protegidos de qualquer forma que o caminho seja escrito. O `protectedPaths` não os lista e não consegue removê-los.
 - Os workers são instruídos a nunca lê-los ou exibi-los.
 - As regras de deny opcionais do `init` aplicam a mesma proteção fora dos workflows. Note que `Read(./.env.*)` também bloqueia `.env.example`.
 

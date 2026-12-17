@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIMENSIONS } from "../plugins/fabwright/lib/classify.mjs";
-import { planValidationRun, commandDrift, snapshotCommands, tail } from "../plugins/fabwright/lib/validation-run.mjs";
+import { planValidationRun, commandDrift, snapshotCommands, tail, treeSnapshot, snapshotChanges } from "../plugins/fabwright/lib/validation-run.mjs";
 import { approveCommands } from "../plugins/fabwright/lib/approvals.mjs";
 
 const PLUGIN = new URL("../plugins/fabwright/", import.meta.url).pathname;
@@ -279,6 +279,33 @@ test("validation.env sets placeholder variables for a kind, recorded when the wo
     const plain = run(["run-validation", id, "--kinds", "build", "--user-approved"]);
     assert.match(plain.out, /build: failed .*\n  last lines:\n    NEXT_PUBLIC_API is not set/);
     assert.equal(json(["show", id]).data.manifest.validationEnv, undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("treeSnapshot sees an edit to a file that already had changes, and ignores e2e report folders (ADR-0036)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fabwright-snapshot-"));
+  try {
+    const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: "ignore" });
+    git("init", "-q");
+    writeFileSync(join(dir, "a.ts"), "1\n");
+    git("add", ".");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+    writeFileSync(join(dir, "a.ts"), "2\n"); // the change under review
+    mkdirSync(join(dir, "test-results"));
+    writeFileSync(join(dir, "test-results", "last.json"), "{}");
+    mkdirSync(join(dir, ".fabwright"));
+    writeFileSync(join(dir, ".fabwright", "x.json"), "{}");
+    const before = treeSnapshot(dir);
+    assert.deepEqual(Object.keys(before.files).sort(), ["a.ts", "test-results/last.json"]);
+    assert.deepEqual(snapshotChanges(before, treeSnapshot(dir)), []);
+    writeFileSync(join(dir, "a.ts"), "3\n"); // still " M a.ts" for git status, but changed
+    writeFileSync(join(dir, "test-results", "last.json"), "{\"run\":2}");
+    writeFileSync(join(dir, ".fabwright", "x.json"), "{\"y\":1}");
+    writeFileSync(join(dir, "new.ts"), "x");
+    assert.deepEqual(snapshotChanges(before, treeSnapshot(dir)), ["a.ts", "new.ts"]);
+    assert.equal(treeSnapshot(join(tmpdir(), "fabwright-no-such-dir-x")), null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -91,13 +91,15 @@ Edit `.fabwright/config.json`. A hook validates it on save.
   "security": {
     "protectedPaths": [
       ".env", ".env.*", "**/*.pem", "**/*.key", "**/secrets/**", "**/credentials*",
-      "**/*.keystore", "**/*.jks", "**/*.p12", "**/*.mobileprovision"
+      "**/.dev.vars", "**/.git-credentials", "**/*.tfstate", "**/*.tfstate.*",
+      "**/*.p12", "**/*.pfx", "**/*.jks", "**/*.keystore", "**/service-account*.json",
+      "**/*.mobileprovision"
     ]
   }
 }
 ```
 
-`protectedPaths` **replaces** the default list, which is why the defaults are repeated here. The list adds Android and iOS signing material. During a workflow, workers can neither read nor write these files.
+`protectedPaths` **replaces** the default list, which is why the defaults are repeated here. The defaults already cover Android keystores and `.p12` files; the list adds iOS provisioning profiles. During a workflow, workers can neither read nor write these files.
 
 ### A5. Explain the monorepo to the agents
 

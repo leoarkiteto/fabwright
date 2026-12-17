@@ -198,7 +198,7 @@ Estes comandos são somente leitura, dentro do Claude Code ou a partir de um ter
 fabwright-state list                  # todos os workflows
 fabwright-state show [ID]             # resumo + próxima ação
 fabwright-state validate [ID]         # validade do manifest e da config
-fabwright-state config                # configuração efetiva
+fabwright-state config                # configuração efetiva, uma linha por ajuste (--full: JSON)
 fabwright-state providers             # detecção do /grill-with-docs e do Spec Kit
 ```
 

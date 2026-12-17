@@ -44,7 +44,8 @@ Delivery (ADR-0033)
   list [--archived]                      all workflows with status (--archived: the archived ones)
   show [ID]                              summary + next action (default: most recent active)
   validate [ID]                          validate manifest(s) and config
-  config                                 effective configuration and config errors
+  config [--full]                        effective configuration, one line per setting (--full: the JSON), and
+                                         config errors
   resume-summary                         one line per active workflow (used by hooks)
   issues [--all]                         unresolved issues of every workflow, archived ones included, with
                                          the workflow fixing each (--all: resolved and accepted ones too)
@@ -75,7 +76,11 @@ Tasks
   report ID TASK --file F                validate + store a worker report (reports/TASK-ATTEMPT.json)
 
 Review, validation, records
-  review ID --file F                     validate + store a review report, print the decision
+  review-start ID                        begin a review round: prints the round, the required review kinds with
+                                         each reviewer's agent, model and effort, and the implementers for the
+                                         brief; records the working tree so review can check it is unchanged
+  review ID --file F                     validate + store a review report, print the decision; refused when the working tree
+                                         changed since review-start
   plan-review ID --file F                validate + store the FULL-SPEC architecture review of the plan
   verification ID --file F               record a verifier run (evidence/V<n>.md and evidence/V<n>/ must exist);
                                          each not_observed outcome opens an issue
@@ -164,7 +169,7 @@ function readInput(path) {
  */
 export function run(argv, io = {}) {
   inputsRead = [];
-  const result = runCommand(argv, io);
+  const result = lockedRun(argv, io);
   // Only fetch-design-image --url is asynchronous; fetch-design-image reads no input files.
   if (result && typeof result.then === "function") return result;
   const code = result;
@@ -183,6 +188,27 @@ export function run(argv, io = {}) {
   return code;
 }
 
+// Commands that change no workflow state, and the long ones (they run tests,
+// git or a download), which take the lock only around each manifest write
+// (store.updateManifest), so a parallel call does not wait for minutes.
+const UNLOCKED = new Set(["help", "guide", "list", "show", "validate", "config", "resume-summary", "issues", "next", "route",
+  "providers", "discovery-evidence", "spec-check", "discovery-check", "run-validation", "red-check", "deliver", "fetch-design-image"]);
+
+/** runCommand under the checkout's state lock, unless the command is in UNLOCKED (ADR-0035). */
+function lockedRun(argv, io = {}) {
+  const { positional, flags } = parseArgs(argv);
+  const command = positional[0];
+  if (!command || flags.help || UNLOCKED.has(command)) return runCommand(argv, io);
+  const root = store.findRepoRoot(flags.root);
+  try {
+    return store.withStateLock(root, command, () => runCommand(argv, io));
+  } catch (e) {
+    if (!(e instanceof S.StateError)) throw e;
+    (io.stderr ?? process.stderr).write(`rejected: ${e.message}\n`);
+    return 1;
+  }
+}
+
 function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } = {}) {
   const { positional, flags } = parseArgs(argv);
   const [command, ...args] = positional;
@@ -197,6 +223,8 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
     const { config, errors: configErrors } = loadConfig(root);
     const load = (id) => store.loadManifest(root, id ?? mostRecentActive(root));
     const save = (m) => store.saveManifest(root, m);
+    // For the unlocked long commands: apply a change to the manifest as it is now, under the lock.
+    const update = (wid, change) => store.updateManifest(root, wid, change, command);
     const id = args[0];
     const requireId = () => {
       if (!id) throw new UsageError("missing workflow ID");
@@ -308,7 +336,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         return results.length ? 1 : 0;
       }
       case "config": {
-        out(JSON.stringify(config, null, 2) + (configErrors.length ? `\nCONFIG ERRORS (defaults in use):\n${formatErrors(configErrors)}` : ""), { config, errors: configErrors });
+        out((flags.full ? JSON.stringify(config, null, 2) : compactConfig(config)) + (configErrors.length ? `\nCONFIG ERRORS (defaults in use):\n${formatErrors(configErrors)}` : ""), { config, errors: configErrors });
         return configErrors.length ? 1 : 0;
       }
       case "resume-summary": {
@@ -523,9 +551,38 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         out(`stored ${rel}\nnext: ${nextR.action} — ${nextR.detail}`, { path: rel, next: nextR });
         return 0;
       }
+      case "review-start": {
+        const m0 = load(requireId());
+        if (m0.status !== "reviewing") throw new S.StateError(`review-start needs status reviewing (now ${m0.status})`);
+        const round = m0.review.attempts + 1;
+        const kinds = S.requiredReviewKinds(m0, config);
+        const snapshot = V.treeSnapshot(root);
+        const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/reviews/snapshot-${round}.json`;
+        if (snapshot) store.writeJsonAtomic(join(root, rel), { round, takenAt: new Date().toISOString(), ...snapshot });
+        const taskIds = m0.tasks.map((t) => t.id);
+        const implementedBy = [...new Set(m0.tasks.flatMap(S.taskImplementers))];
+        const routes = kinds.map((k) => ({ role: `${k}-reviewer`, ...routeFor(config, `${k}-reviewer`, m0.mode), kind: k }));
+        const lines = [
+          `review round ${round} of ${m0.review.maxIterations}; required: ${kinds.join(", ") || "none"}`,
+          `implementedBy for the brief: ${JSON.stringify(implementedBy)}; taskIds: ${JSON.stringify(taskIds)}`,
+          ...(snapshot ? [`untracked files for the brief: ${Object.entries(snapshot.files).filter(([, v]) => v.startsWith("??")).map(([p]) => p).join(", ") || "none"}`] : []),
+          ...routes.map((r) => `${r.kind} review: ${routeLine({ ...r, priorAttempts: 0 })}`),
+          snapshot ? `working tree recorded (${Object.keys(snapshot.files).length} changed files); fabwright-state review checks that the reviewers changed none of it` : "not a git repository: the read-only check cannot run; say so in the final report",
+        ];
+        out(lines.join("\n"), { round, kinds, implementedBy, taskIds, routes, snapshot: snapshot ? rel : null });
+        return 0;
+      }
       case "review": {
         const m0 = load(requireId());
         const report = readInput(need(flags, "file"));
+        // The reviewers must leave the working tree as review-start recorded it (ADR-0036).
+        const snapPath = join(root, store.FABWRIGHT_DIR, "workflows", m0.id, "reviews", `snapshot-${report?.attempt}.json`);
+        if (Number.isInteger(report?.attempt) && existsSync(snapPath)) {
+          const changed = V.snapshotChanges(store.readJson(snapPath), V.treeSnapshot(root));
+          if (changed.length) {
+            throw new S.StateError(`the working tree changed after review-start, so this review is discarded: ${changed.slice(0, 20).join(", ")}${changed.length > 20 ? ` and ${changed.length - 20} more` : ""}. Record a high issue (source "orchestrator: reviewer modified files"), tell the user what changed without reverting it, then run review-start again and re-run that reviewer once with a reminder that it is read-only`);
+          }
+        }
         const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks), taskIds: m0.tasks.map((t) => t.id) });
         if (!errors.length) errors.push(...S.reviewIndependenceErrors(m0, report));
         if (errors.length) throw new S.StateError("review report rejected", errors);
@@ -562,13 +619,13 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const userApproved = flags["user-approved"] === true;
         // A workflow created before ADR-0026 has no recorded commands: record the current ones now, as the orchestrator used them before.
         if (!m.validationCommands) {
-          m = save(S.setValidationCommands(m, V.snapshotCommands(config), config.validation.env ?? {}));
+          m = update(m.id, (f) => S.setValidationCommands(f, V.snapshotCommands(config), config.validation.env ?? {}));
           stderr.write("note: this workflow started before run-validation; it now records the current validation.commands and runs only those\n");
         }
         const drift = V.commandDrift(m.validationCommands, config, m.validationEnv);
         if (drift.length) {
           if (!userApproved) throw new S.StateError(`validation.commands or validation.env changed since the workflow started (${drift.join(", ")}); run-validation runs only what was recorded then. If the user made this change, repeat with --user-approved to adopt the current configuration`);
-          m = save(S.setValidationCommands(m, V.snapshotCommands(config), config.validation.env ?? {}));
+          m = update(m.id, (f) => S.setValidationCommands(f, V.snapshotCommands(config), config.validation.env ?? {}));
         }
         const commands = m.validationCommands;
         // Which kinds: an explicit list, or a set from the config, in the verifier's order (ADR-0023 amendment).
@@ -601,7 +658,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           if (step.action === "not_configured") {
             const last = V.latestByKind(m.validation)[step.kind];
             if (!(last && last.status === "skipped" && last.command === `${step.kind}: not configured`)) {
-              m = save(S.addValidation(m, { kind: step.kind, command: `${step.kind}: not configured`, status: "skipped" }));
+              m = update(m.id, (f) => S.addValidation(f, { kind: step.kind, command: `${step.kind}: not configured`, status: "skipped" }));
             }
             lines.push(`${step.kind}: skipped (not configured)`);
             results.push({ kind: step.kind, status: "skipped" });
@@ -634,7 +691,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
             const all = [...new Set([...given, ...found])];
             if (all.length) result.artifacts = all;
           }
-          m = save(S.addValidation(m, result));
+          m = update(m.id, (f) => S.addValidation(f, result));
           const changed = before !== after ? "; it changed files in the working tree" : "";
           const evidence = result.artifacts ? `; evidence to cite: ${result.artifacts.join(", ")}` : "";
           lines.push(`${step.kind}: ${status} (${summary})${changed}${evidence}; log ${log}${status === "failed" ? `\n  last lines:\n${V.tail(r.output).replace(/^/gm, "    ")}` : ""}`);
@@ -664,7 +721,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const log = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/validation/regression-${m0.validation.length + 1}.log`;
         store.writeTextAtomic(join(root, log), `$ ${r.command}\n\n## With the change (must pass): exit ${r.control.exitCode}${r.control.timedOut ? " (timed out)" : ""}\n${r.control.output}\n\n## Without the fix (must fail): exit ${r.red.exitCode}${r.red.timedOut ? " (timed out)" : ""}\nRestored to baseRef: ${r.restored.join(", ") || "none"}\n${r.red.output}\n`);
         const result = { kind: "regression", command: `red-check${taskId ? ` ${taskId}` : ""}: ${r.command}`, status: r.verdict.status, exitCode: r.red.exitCode, summary: r.verdict.summary, durationMs: r.control.durationMs + r.red.durationMs, log };
-        const m = save(S.addValidation(m0, result));
+        const m = update(m0.id, (f) => S.addValidation(f, result));
         const shown = r.verdict.status === "passed" ? r.red.output : r.verdict.status === "failed" && r.red.exitCode === 0 ? "" : r.verdict.status === "not_run" ? r.control.output : r.red.output;
         const nextC = S.nextAction(m, config);
         out(`regression: ${r.verdict.status}: ${r.verdict.summary}; log ${log}${shown ? `\n  last lines:\n${V.tail(shown).replace(/^/gm, "    ")}` : ""}\nnext: ${nextC.action} — ${nextC.detail}`, { result, restored: r.restored, linked: r.linked, next: nextC });
@@ -734,7 +791,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const store1 = ({ bytes, type }) => {
           const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/design/${design}-${slug}.${type}`;
           writeBytesAtomic(join(root, rel), bytes);
-          save(S.setArtifact(load(m0.id), "design", rel));
+          update(m0.id, (f) => S.setArtifact(f, "design", rel));
           out(`stored ${rel} (${bytes.length} bytes)`, { path: rel, bytes: bytes.length, type });
           return 0;
         };
@@ -824,7 +881,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         }
         const write = (rel, text) => store.writeTextAtomic(join(root, rel), text);
         let latest = m0;
-        const record = (patch) => (latest = save(S.recordDelivery(store.loadManifest(root, m0.id), patch)));
+        const record = (patch) => (latest = update(m0.id, (f) => S.recordDelivery(f, patch)));
         const finish = () => {
           try {
             const rel = latest.artifacts.finalReport;
@@ -944,6 +1001,33 @@ function routeFor(config, role, mode, priorAttempts = 0, task = null) {
   const recheck = task?.recheck === true;
   const effort = resolveEffort(config, role, mode, { priorAttempts, recheck });
   return { role, agent: r.agent, kind: r.kind, model, mode, effort, baseEffort, priorAttempts, ...(recheck && { recheckOf: task.reopenedBy }) };
+}
+
+// Left out of the compact view: the CLI applies them itself (classify, route).
+const CONFIG_INTERNAL = new Set(["$schema", "schemaVersion", "classification", "models", "effort"]);
+
+/**
+ * The effective configuration as one `path: value` line per setting, without
+ * what only the CLI uses. About a quarter of the JSON, for the orchestrator's
+ * context; `config --full` and `--json` give everything.
+ */
+function compactConfig(config) {
+  const lines = [];
+  const walk = (value, path) => {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      for (const [k, v] of Object.entries(value)) walk(v, path ? `${path}.${k}` : k);
+    } else lines.push(`${path}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
+  };
+  for (const [k, v] of Object.entries(config)) {
+    if (CONFIG_INTERNAL.has(k)) continue;
+    if (k === "roles") {
+      for (const [name, r] of Object.entries(v)) {
+        const { agent, kind, enabled, description } = r;
+        lines.push(`roles.${name}: ${kind}${enabled === false ? ", disabled" : ""}${agent !== `fabwright:${name}` ? `, agent ${agent}` : ""}${description ? ` — ${description}` : ""}`);
+      }
+    } else walk(v, k);
+  }
+  return `${lines.join("\n")}\n(fabwright-state config --full prints the whole JSON)`;
 }
 
 function routeLine(r) {

@@ -14,14 +14,19 @@ concurrency:
 
 jobs:
   test:
-    name: Node ${{ matrix.node }}
-    runs-on: ubuntu-latest
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         # 18 is the minimum users are promised (ADR-0002).
         node: [18, 24]
+        os: [ubuntu-latest]
+        # Most users run Claude Code on macOS: BSD tools, /private/tmp and a case-insensitive disk.
+        include:
+          - node: 24
+            os: macos-latest
     steps:
       - uses: actions/checkout@v7
         with:

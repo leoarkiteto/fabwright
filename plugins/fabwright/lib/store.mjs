@@ -1,7 +1,7 @@
 // File-system persistence for workflows under <repo>/.fabwright/workflows/.
 // Every write validates first and is atomic (temp file + rename).
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import { validateManifest, StateError, TERMINAL } from "./state.mjs";
@@ -143,6 +143,98 @@ export function saveManifest(root, m) {
   if (errors.length) throw new StateError(`refusing to save invalid manifest ${m.id}`, errors);
   writeJsonAtomic(manifestPath(root, m.id), m);
   return m;
+}
+
+// ---------------------------------------------------------------------------
+// State lock (ADR-0035)
+// ---------------------------------------------------------------------------
+
+/**
+ * Commands that change workflow state read a manifest, change it and write
+ * it back. Claude Code runs tool calls in parallel, so two of them could
+ * interleave and the second write would drop the first one's change. One lock
+ * file per checkout serialises them. Reads need no lock: every write is an
+ * atomic rename.
+ */
+export const lockPath = (root) => join(root, FABWRIGHT_DIR, "state.lock");
+let held = 0;
+const pause = new Int32Array(new SharedArrayBuffer(4));
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+
+function readLock(path) {
+  try {
+    return { ...JSON.parse(readFileSync(path, "utf8")), mtimeMs: statSync(path).mtimeMs };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Run fn while holding the checkout's state lock. Waits up to timeoutMs for
+ * another fabwright-state process; a lock whose process is gone, or older than
+ * staleMs, is taken over. Re-entrant within one process. fn may return a
+ * Promise: the lock is released when it settles.
+ */
+export function withStateLock(root, label, fn, { timeoutMs = 60_000, staleMs = 60 * 60_000 } = {}) {
+  if (held > 0) return fn();
+  const path = lockPath(root);
+  // No .fabwright/ yet: nothing to protect, and creating it would wake the hooks in a repository that never used Fabwright.
+  if (!existsSync(dirname(path))) return fn();
+  const start = Date.now();
+  for (;;) {
+    try {
+      const fd = openSync(path, "wx");
+      writeFileSync(fd, JSON.stringify({ pid: process.pid, command: label, at: new Date().toISOString() }));
+      closeSync(fd);
+      break;
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      const owner = readLock(path);
+      const stale = !owner || !Number.isInteger(owner.pid) || !alive(owner.pid) || Date.now() - owner.mtimeMs > staleMs;
+      if (owner && stale) {
+        // Only the lock that was judged stale: another waiter may have taken it over since.
+        const again = readLock(path);
+        if (again && again.pid === owner.pid && again.at === owner.at) {
+          try { unlinkSync(path); } catch { /* another waiter removed it first */ }
+        }
+        continue;
+      }
+      if (Date.now() - start > timeoutMs) {
+        throw new StateError(`another fabwright-state command (${owner?.command ?? "unknown"}, pid ${owner?.pid ?? "?"}) has held the state lock for over ${Math.round(timeoutMs / 1000)}s; run this command again when it ends`);
+      }
+      Atomics.wait(pause, 0, 0, 25 + Math.floor(Math.random() * 25));
+    }
+  }
+  held++;
+  const release = () => {
+    held--;
+    if (readLock(path)?.pid === process.pid) {
+      try { unlinkSync(path); } catch { /* already gone */ }
+    }
+  };
+  let result;
+  try {
+    result = fn();
+  } catch (e) {
+    release();
+    throw e;
+  }
+  if (result && typeof result.then === "function") return result.finally(release);
+  release();
+  return result;
+}
+
+/** Load the manifest as it is now, apply change(m) and save it, under the state lock. Returns the saved manifest. */
+export function updateManifest(root, id, change, label = "update") {
+  return withStateLock(root, label, () => saveManifest(root, change(loadManifest(root, id))));
 }
 
 /** Load every active workflow (or the given IDs), collecting (not throwing on) broken ones. */

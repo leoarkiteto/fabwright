@@ -41,3 +41,7 @@ Worktree creation, the other half of what epic-to-pr does, is left out on purpos
 - **Turn on `security.allowGitPush` for the delivery.** It allows every plain push for the whole repository, not just this branch after this approval.
 - **Integrate with Linear (or a tracker API) for status and links.** Rejected as a product decision: no lock-in to one tracker. The issue key in the branch and title gets most of the value for any tracker.
 - **Create a worktree per workflow, as epic-to-pr does.** It helps only when workflows run in parallel or the user keeps working in the same checkout. It adds setup to every run (copying `.fabwright/config.json` and local env files, installing dependencies again, a dev server per worktree for the verifier), and moving the main-thread orchestrator into the worktree needs a probe first. Left for a later decision; `claude --worktree` already covers the parallel case by hand.
+
+## Amendment (2026-12-17): the command guard enforces "a workflow never commits"
+
+Until now only the operating rules said it. While a workflow is active, the command guard denies `git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am` and creating or deleting a tag. `fabwright-state deliver` runs git itself and is not affected, and it runs only on a completed workflow. `security.allowGitPush: true` lifts this rule with the push rule. The user can still commit in their own terminal or with `! git commit`.

@@ -11,7 +11,7 @@
 // can be tested with synthetic hook payloads.
 
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { execSync } from "node:child_process";
 import { matchesAny } from "./glob.mjs";
@@ -62,11 +62,14 @@ export function isProtected(rel, config) {
 const USER_SECRETS = [
   /(^|\/)\.ssh\/(?!known_hosts|config$|authorized_keys$)(?!.*\.pub$)./,
   /(^|\/)\.aws\/credentials/, /(^|\/)\.gnupg\/./, /(^|\/)\.(netrc|git-credentials)$/,
-  /(^|\/)\.config\/(gh\/hosts\.yml|gcloud\/.)/, /^~\/\.(npmrc|pypirc)$/,
+  /(^|\/)\.config\/(gh\/hosts\.yml|gcloud\/.)/, /^~\/\.(npmrc|pypirc)$/, /^~\/\.docker\/config\.json$/, /^~\/\.kube\/config$/,
   /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/,
 ];
 export function isUserSecret(path) {
-  const p = String(path ?? "").replace(/^\$(?:HOME|\{HOME\})(?=\/)/, "~");
+  // The home folder by any name: ~, $HOME, or its absolute path, as Read and Grep give it.
+  const home = homedir().replace(/\/+$/, "");
+  let p = String(path ?? "").replace(/^\$(?:HOME|\{HOME\})(?=\/)/, "~");
+  if (home && p.startsWith(`${home}/`)) p = `~${p.slice(home.length)}`;
   return USER_SECRETS.some((re) => re.test(p));
 }
 
@@ -99,6 +102,9 @@ export const isManifest = (rel) => MANIFEST.test(stripWorktree(rel));
 // The request as the user gave it; written once by fabwright-state new.
 const REQUEST = /^\.fabwright\/workflows\/(\.archive\/)?[^/]+\/request\.md$/;
 export const isRequestFile = (rel) => REQUEST.test(stripWorktree(rel));
+// The working tree as review-start saw it; review compares against it (ADR-0036).
+const REVIEW_SNAPSHOT = /^\.fabwright\/workflows\/(\.archive\/)?[^/]+\/reviews\/snapshot-\d+\.json$/;
+export const isReviewSnapshot = (rel) => REVIEW_SNAPSHOT.test(stripWorktree(rel));
 // The user's approval of the validation commands (ADR-0034, lib/approvals.mjs).
 export const isApprovalsFile = (path) => /(^|\/)(\.git(\/.*)?\/fabwright|\.fabwright)\/approved-commands\.json$/.test(String(path ?? ""));
 export const isFabwrightConfig = (rel) => stripWorktree(rel) === ".fabwright/config.json";
@@ -335,6 +341,11 @@ const RULES = [
   ["git-branch-delete", new RegExp(`${GIT}branch\\b.*\\s(?:-D|--delete\\s+--force|-d\\s+-f)\\b`), "force-deleting a branch"],
   ["git-stash-destroy", new RegExp(`${GIT}stash\\s+(?:drop|clear)\\b`), "dropping stashed work"],
   ["git-filter", new RegExp(`${GIT}(?:filter-branch|filter-repo|update-ref\\s+-d|reflog\\s+expire)\\b`), "history rewriting"],
+  // An alias can stand for any git command, push included, and the guard would see only its name.
+  ["git-alias", new RegExp(`^git\\s+(?:.*\\s)?-c\\s+alias\\.|${GIT}config\\b(?!.*\\s(?:--get(?:-all|-regexp)?|-l|--list|--show-origin|--unset(?:-all)?)\\b)(?:.*\\s)?alias\\.\\S+\\s+\\S`), "defining a git alias, which can stand for any git command"],
+  ["git-dynamic", new RegExp(`${GIT}[$\`]`), "a git subcommand taken from a variable, which the guard cannot read"],
+  // The workflow never commits (operating rules); /fabwright:deliver does it after the workflow completes (ADR-0033).
+  ["git-commit", new RegExp(`${GIT}(?:commit|merge|rebase|cherry-pick|am|revert)(?![\\w-])|${GIT}tag\\s+(?:-[adsfm]\\b|--(?:annotate|sign|delete|force)\\b|[^-\\s])`), "a workflow never commits; /fabwright:deliver commits after the workflow completes, or the user commits with ! git commit"],
   ["publish", /^(?:npm|yarn|pnpm|bun)\s+(?:.*\s)?publish\b|^(?:cargo|poetry|gem|twine|dotnet\s+nuget)\s+(?:publish|push|upload)\b|^gem\s+push\b|^mvn\s+.*\bdeploy\b|^gradle\w*\s+.*\bpublish|^(?:uv|hatch|flit|lerna|changeset)\s+(?:.*\s)?publish\b/, "publishing a package"],
   ["semantic-release", new RegExp(`^semantic-release\\b${DRY_RUN}`), "publishing a release"],
   ["deploy-script", /^(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*run(?:-script)?\s+(?:-\S+\s+)*(?:deploy|release|publish)\b|^yarn\s+(?:deploy|release)\b|^(?:make|just|task|rake)\s+(?:.*\s)?(?:deploy|publish)\b/, "a script named deploy, release or publish"],
@@ -420,13 +431,29 @@ function protectedPathIn(segment, config, root) {
   return null;
 }
 
+const GIT_SUBSTITUTION = /(?:^|[;&|({\s])(?:\S*\/)?git(?:\s+-[cC]\s+\S+|\s+--\S+)*\s+["']?(?:\$\(|`)/;
+const DYNAMIC_VERBS = /^(?:push|deploy|publish|release|apply|destroy)$/;
+const INTERPRETERS = { python: ["-c"], node: ["-e", "--eval", "-p", "--print"], nodejs: ["-e", "--eval"], deno: ["eval"], bun: ["-e", "--eval"], perl: ["-e", "-E"], ruby: ["-e"], php: ["-r"], osascript: ["-e"] };
+const STRING_LITERAL = /'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"|`((?:\\.|[^`\\])*)`/g;
+
+/** The code an interpreter runs from its arguments (`python3 -c CODE`, `node -e CODE`), or null. */
+function inlineCode(ws) {
+  const name = (ws[0] ?? "").replace(/[\d.]+$/, "");
+  const flags = INTERPRETERS[name];
+  if (!flags) return null;
+  const i = ws.findIndex((w, k) => k > 0 && (flags.includes(w) || flags.some((f) => f.startsWith("-") && f.length === 2 && w.startsWith(f) && w.length > 2)));
+  if (i < 0) return null;
+  const w = ws[i];
+  return flags.includes(w) ? ws[i + 1] ?? null : w.slice(2);
+}
+
 const WRITE_VERBS = /^(?:tee|mv|cp|rm|truncate|install|ln|sed\s+(?:.*\s)?-i|perl\s+(?:.*\s)?-[a-z]*i|python3?|node|jq)\b/;
 
 /**
  * Decide whether a Bash command may run during a workflow.
  * Returns null (no objection) or { decision: "deny", rule, reason }.
  */
-export function guardCommand(command, config, { root } = {}) {
+export function guardCommand(command, config, { root, depth = 0 } = {}) {
   if (typeof command !== "string" || !command.trim()) return null;
   const security = config.security ?? {};
   const deny = (rule, reason) => ({ decision: "deny", rule, reason });
@@ -435,6 +462,8 @@ export function guardCommand(command, config, { root } = {}) {
     || /(?:^|[\s;&|(/])(?:(?:ba|z|da)?sh|source|eval|\.)\s+(?:-\w+\s+)*["']?[<$]\(\s*(?:curl|wget)\b/.test(command)) {
     return deny("remote-script", "piping a downloaded script into a shell");
   }
+  // segments() lifts a substitution out of its segment, so `git $(echo push)` would read as a bare `git`.
+  if (GIT_SUBSTITUTION.test(command)) return deny("git-dynamic", "a git subcommand produced by a command substitution, which the guard cannot read");
   const segs = segments(command);
   if (DESTRUCTIVE_SQL.test(command) && segs.some(invokesSqlClient)) {
     return deny("database", "destructive database statement sent to a database client");
@@ -445,16 +474,31 @@ export function guardCommand(command, config, { root } = {}) {
     const cmd = ws.map((w) => w.replace(/\s+/g, "_")).join(" ");
     // fabwright-state is the sanctioned writer of workflow state.
     if (ws[0] === "fabwright-state") continue;
+    if (/^\$/.test(ws[0] ?? "") && ws.slice(1).some((w) => DYNAMIC_VERBS.test(w))) return deny("dynamic-program", `a program taken from a variable (${ws[0]}) with ${ws.find((w) => DYNAMIC_VERBS.test(w))}, which the guard cannot read`);
     for (const [id, re, why] of RULES) {
-      if (id === "gh-publish" && security.allowGitPush) continue;
+      if ((id === "gh-publish" || id === "git-commit") && security.allowGitPush) continue;
       if (id === "git-push" && security.allowGitPush) {
         if (/^git\b.*\spush\b/.test(cmd) && /\s(?:-f|--force(?:-with-lease)?|--mirror|--delete)\b|\s\+\S/.test(cmd)) return deny("git-force-push", "force push, mirror or remote branch deletion");
         continue;
       }
       if (re.test(cmd)) return deny(id, why);
     }
+    // Code passed inline to an interpreter can run any command: check the strings in it as commands.
+    const code = depth < 2 ? inlineCode(ws) : null;
+    if (code) {
+      const strings = [...code.matchAll(STRING_LITERAL)].map((m) => m[1] ?? m[2] ?? m[3]).filter(Boolean);
+      for (const str of strings) {
+        const rel = root ? relPath(root, str) : str.replace(/^\.\//, "");
+        if (isUserSecret(str) || (rel && isProtected(rel, config))) return deny("protected-path", `${str} holds credentials or matches security.protectedPaths (in code run by ${ws[0]})`);
+      }
+      for (const candidate of [...strings, strings.join(" ")]) {
+        const inner = guardCommand(candidate, config, { root, depth: depth + 1 });
+        if (inner) return deny(inner.rule, `${inner.reason} (in code run by ${ws[0]})`);
+      }
+    }
     const rm = rmDanger(ws, root) ?? findDanger(ws, root);
     if (rm) return deny("rm", rm);
+    if (xargs && ws[0] === "git" && ws.length === 1) return deny("git-dynamic", "a git subcommand read from xargs input, which the guard cannot see");
     if (xargs && ws[0] === "rm" && isRecursive(ws)) return deny("rm", "recursive rm on paths from xargs, which the guard cannot see");
     // Shell redirections and in-place writers aimed at manifests or protected files.
     const redirects = [...seg.matchAll(/(?:^|[^0-9&<>])>{1,2}\s*([^\s;&|]+)/g)].map((m) => unquote(m[1]));
@@ -463,6 +507,7 @@ export function guardCommand(command, config, { root } = {}) {
       const rel = root ? relPath(root, target) : target.replace(/^\.\//, "");
       if (rel && isManifest(rel)) return deny("manifest-write", `writing ${rel} directly; workflow state changes go through fabwright-state`);
       if (rel && isRequestFile(rel)) return deny("request-write", `writing ${rel}; the user's request is never edited`);
+      if (rel && isReviewSnapshot(rel)) return deny("manifest-write", `writing ${rel}; review snapshots are written only by fabwright-state review-start`);
       if (isApprovalsFile(target)) return deny("approvals-write", "the record of approved validation commands is written only by fabwright-state");
       if (rel && isFabwrightConfig(rel)) return deny("config-write", `writing ${rel}; while a workflow is active, ask the user to edit it`);
     }
@@ -514,6 +559,9 @@ export function guardFile(toolName, toolInput, config, root, { manifestGuard = t
   // workflow is active only the user changes it (ADR-0026). This guard runs only then.
   if (pathGuard && WRITE_TOOLS.has(toolName) && isFabwrightConfig(rel)) {
     return { decision: "deny", rule: "config-write", reason: `${rel} sets the validation commands and the guards; while a workflow is active, ask the user to edit it` };
+  }
+  if (manifestGuard && WRITE_TOOLS.has(toolName) && isReviewSnapshot(rel)) {
+    return { decision: "deny", rule: "manifest-write", reason: `${rel} is written only by fabwright-state review-start; run it again to take a new snapshot` };
   }
   if (manifestGuard && WRITE_TOOLS.has(toolName) && isRequestFile(rel)) {
     return { decision: "deny", rule: "request-write", reason: `${rel} is the user's request as given to fabwright-state new; it is never edited` };

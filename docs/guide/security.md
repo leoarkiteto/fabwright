@@ -37,7 +37,7 @@ Fabwright does not run a security agent. It makes security part of the plan and 
 
 ## What the guards do not do
 
-- **They are not a sandbox.** The guard reads the command text. It does not see what a script, an npm script, a Makefile target or `python -c` does. Put hard limits in `permissions.deny`, and use Claude Code's sandboxing if you need isolation.
+- **They are not a sandbox.** The guard reads the command text. It does not see what a script, an npm script or a Makefile target does. For code passed inline (`python -c`, `node -e` and similar) it checks only the strings in the code, so `os.system("git" + " push")` gets through. Put hard limits in `permissions.deny`, and use Claude Code's sandboxing if you need isolation.
 - **They do nothing outside workflows,** by design. Your ordinary sessions are unaffected. The one exception is the prompt for claimed approvals, below.
 - **They fail open.** If a guard crashes, the call goes ahead with a visible warning (ADR-0011).
 - **They have not been tested under `bypassPermissions`.** Whether a hook denial holds in that mode is unverified (see testing).
@@ -83,7 +83,7 @@ Fabwright does not run a security agent. It makes security part of the plan and 
 
 ## Secrets
 
-- The default `protectedPaths` cover `.env`, `.env.*` (except `.env.example` and similar templates), `*.pem`, `*.key`, `secrets/` and `credentials*`.
+- The default `protectedPaths` cover `.env`, `.env.*` (except `.env.example` and similar templates), `*.pem`, `*.key`, `secrets/`, `credentials*`, Cloudflare's `.dev.vars`, `.git-credentials`, Terraform state (`*.tfstate`), certificate and keystore files (`*.p12`, `*.pfx`, `*.jks`, `*.keystore`) and `service-account*.json`. Files in your home folder that hold credentials (`~/.ssh` keys, `~/.aws/credentials`, `~/.npmrc`, `~/.docker/config.json`, `~/.kube/config` and others) are protected however the path is written. `protectedPaths` does not list them and cannot remove them.
 - Workers are told never to read or print them.
 - The optional deny rules from `init` enforce the same protection outside workflows. Note that `Read(./.env.*)` also blocks `.env.example`.
 

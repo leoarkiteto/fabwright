@@ -20,7 +20,7 @@ Instalar a partir do GitHub usa suas credenciais do git. Se o repositório for p
 Para conferir: `claude plugin list` mostra `fabwright`, e `/fabwright:start` aparece no menu de slash commands.
 
 **Requisitos:**
-- Claude Code ≥ 2.1.319 (a versão em que o kit foi verificado). Os evals precisam de ≥ 2.1.269.
+- Claude Code ≥ 2.1.323, como o manifesto do plugin declara: os hooks SubagentStart e SubagentStop precisam dela. Os evals precisam de ≥ 2.1.269.
 - Node.js ≥ 18 no `PATH`. As ferramentas em `bin/` e os hooks do plugin rodam com `node`.
 
 O plugin funciona sem o `init`: ele usa os defaults e cria `.fabwright/workflows/` no primeiro workflow.
