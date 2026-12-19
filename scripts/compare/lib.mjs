@@ -19,6 +19,9 @@ export const ANSWER = "Approved. For anything you asked, go on with your recomme
 export const MAX_ANSWERS = 3;
 export const RUN_CAP_USD = { small: 3, medium: 6, large: 12 };
 
+/** Claude Code's answer when the account's usage limit is reached: the run measured nothing and is redone later. */
+export const isUsageLimit = (text) => /You've hit your [\w-]+ limit/i.test(String(text ?? ""));
+
 /** The request text, as every arm gets it. */
 export function requestText(task) {
   const parts = [task.request.trim()];

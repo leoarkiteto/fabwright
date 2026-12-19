@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ANSWER, ARMS, MAX_ANSWERS, RUN_CAP_USD, armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials,
+  ANSWER, ARMS, MAX_ANSWERS, isUsageLimit, RUN_CAP_USD, armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials,
   isolatedSuites, judgeOrders, judgePrompt, mergeResults, nextBudget, outsideReads, parseStop, parseTests, parseVerdict, regressionSuite, scoreTests, stopPrompt, toolCalls,
 } from "./lib.mjs";
 import { guardCommand } from "../../plugins/fabwright/lib/hooks.mjs";
@@ -149,7 +149,28 @@ function claude(promptText, cwd, { model = MODEL, resume, budget, plugin, mcpCon
   const r = spawnSync("claude", argv, { cwd, encoding: "utf8", timeout, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
   let result = null;
   try { result = JSON.parse(r.stdout); } catch { /* reported below */ }
+  if (isUsageLimit(result?.result) || isUsageLimit(r.stderr) || isUsageLimit(r.stdout)) throw new UsageLimit(result?.total_cost_usd ?? 0, String(result?.result ?? r.stderr).slice(0, 200));
   return { result, seconds: Math.round((Date.now() - started) / 1000), status: r.status, signal: r.signal, stderr: (r.stderr ?? "").slice(-2000) };
+}
+
+/** Thrown when the account's usage limit cuts an invocation: whatever it was part of is discarded and redone. */
+class UsageLimit extends Error {
+  constructor(costUsd, message) { super(message); this.costUsd = costUsd; }
+}
+
+const LIMIT_WAIT_MS = 15 * 60 * 1000;
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Runs `fn` again after each usage limit, waiting between tries. */
+function untilNotLimited(label, fn, onLimit = () => {}) {
+  for (;;) {
+    try { return fn(); } catch (e) {
+      if (!(e instanceof UsageLimit)) throw e;
+      onLimit(e);
+      log(`${label}: usage limit (${e.message}); discarded, retrying in ${LIMIT_WAIT_MS / 60000} min`);
+      sleep(LIMIT_WAIT_MS);
+    }
+  }
 }
 
 function workflowStatus(dir) {
@@ -217,7 +238,11 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
   for (;;) {
     const budget = nextBudget(runCap, cost);
     if (budget <= 0.05) { end = "cut off: run budget"; break; }
-    const r = claude(prompt, dir, { resume: session, budget, plugin: ARMS[arm].plugin, mcpConfig });
+    let r;
+    try { r = claude(prompt, dir, { resume: session, budget, plugin: ARMS[arm].plugin, mcpConfig }); } catch (e) {
+      if (e instanceof UsageLimit) e.costUsd = Math.max(e.costUsd, cost);
+      throw e;
+    }
     seconds += r.seconds;
     invocations.push({ ...r, prompt });
     appendFileSync(join(runOut, "invocations.jsonl"), JSON.stringify(r) + "\n");
@@ -320,7 +345,14 @@ function run(o) {
     if (!existsSync(validated)) throw new Error(`run validate ${id} first`);
     const sets = readJson(validated);
     const cache = mirror(task, work);
-    for (let n = 1; n <= runs; n++) for (const arm of arms) runOne({ task, sets, arm, n, cache, work, out, ledger });
+    for (let n = 1; n <= runs; n++) for (const arm of arms) {
+      const runOut = join(out, task.id, `${arm}-${n}`);
+      untilNotLimited(`${task.id}/${arm}-${n}`, () => runOne({ task, sets, arm, n, cache, work, out, ledger }), (e) => {
+        // What the cut session spent is kept in the ledger; its partial output is not a result.
+        ledger.add("discarded", `${task.id}/${arm}-${n}`, e.costUsd);
+        rmSync(runOut, { recursive: true, force: true });
+      });
+    }
   }
   log(`spent $${ledger.spent().toFixed(2)} of $${ledger.cap}`);
 }
@@ -350,7 +382,7 @@ function judge(o) {
       const verdicts = {};
       for (const [x, y] of judgeOrders(arms)) {
         if (!canStart(ledger.spent(), ledger.cap, 1)) { log(`judge ${id}: cost cap reached`); return; }
-        const r = claude(judgePrompt(task, diffs[x], diffs[y]), scratch, { model, extra: ["--tools", ""], timeout: 15 * 60 * 1000 });
+        const r = untilNotLimited(`judge ${id}/${n}/${x}${y}`, () => claude(judgePrompt(task, diffs[x], diffs[y]), scratch, { model, extra: ["--tools", ""], timeout: 15 * 60 * 1000 }));
         ledger.add("judge", `${id}/${n}/${x}${y}`, r.result?.total_cost_usd ?? 0);
         verdicts[`${x}${y}`] = parseVerdict(r.result?.result) ?? { error: String(r.result?.result ?? r.stderr).slice(0, 300) };
         log(`judge ${id} run ${n}: X=${x} Y=${y} → ${JSON.stringify(verdicts[`${x}${y}`])}`);
@@ -360,6 +392,8 @@ function judge(o) {
         const [a, b] = [arms[i], arms[j]];
         pairs[`${a}-${b}`] = combineVerdicts(a, b, verdicts[`${a}${b}`], verdicts[`${b}${a}`]);
       }
+      // A verdict that failed is asked again on the next judge run instead of counting as "same".
+      if (Object.values(verdicts).some((v) => v.error)) { log(`judge ${id} run ${n}: not saved, a verdict failed`); continue; }
       writeJson(file, { model, verdicts, pairs });
     }
   }

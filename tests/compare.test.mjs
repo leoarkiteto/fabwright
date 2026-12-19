@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
-  armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials, judgeOrders, nextBudget, outsideReads,
+  armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials, isUsageLimit, judgeOrders, nextBudget, outsideReads,
   isolatedSuites, mergeResults, parseGoTestJson, parseStop, parseVerdict, parseVitestJson, regressionSuite, scoreTests, toolCalls,
 } from "../scripts/compare/lib.mjs";
 
@@ -136,4 +136,11 @@ test("task files: the fields the runner needs", () => {
     } else assert.match(t.merge, /^[0-9a-f]{40}$/, f);
     assert.ok(t.request && t.hidden.length && t.suite && ["go-json", "vitest-json", "jest-json"].includes(t.format), f);
   }
+});
+
+test("usage limit: Claude Code's limit message is recognised, other mentions of a limit are not", () => {
+  assert.equal(isUsageLimit("You've hit your 5-hour limit · resets 6:40pm (Europe/Lisbon)"), true);
+  assert.equal(isUsageLimit("You've hit your weekly limit"), true);
+  assert.equal(isUsageLimit("The rate limit middleware now rejects the request"), false);
+  assert.equal(isUsageLimit(undefined), false);
 });
