@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
-  armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials, isUsageLimit, judgeOrders, nextBudget, outsideReads,
+  armPrompt, canStart, combineVerdicts, deriveTestSets, goTestNames, hookDenials, isUsageLimit, renameCollidingTests, judgeOrders, nextBudget, outsideReads,
   isolatedSuites, mergeResults, parseGoTestJson, parseStop, parseVerdict, parseVitestJson, regressionSuite, scoreTests, toolCalls,
 } from "../scripts/compare/lib.mjs";
 
@@ -143,4 +143,15 @@ test("usage limit: Claude Code's limit message is recognised, other mentions of 
   assert.equal(isUsageLimit("You've hit your weekly limit"), true);
   assert.equal(isUsageLimit("The rate limit middleware now rejects the request"), false);
   assert.equal(isUsageLimit(undefined), false);
+});
+
+test("colliding tests: an agent's Go test named like a hidden one is renamed, others are kept", () => {
+  const hidden = "package echo\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}\n";
+  assert.deepEqual(goTestNames(hidden), ["TestA", "TestB"]);
+  const agent = "package echo\n\nfunc TestB(t *testing.T) {}\nfunc TestC(t *testing.T) {}\nfunc helperTestB() {}\n";
+  const r = renameCollidingTests(agent, goTestNames(hidden));
+  assert.deepEqual(r.renamed, ["TestB"]);
+  assert.match(r.src, /^func TestB_Agent\(/m);
+  assert.match(r.src, /^func TestC\(/m);
+  assert.match(r.src, /^func helperTestB\(\)/m);
 });

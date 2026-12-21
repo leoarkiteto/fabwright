@@ -311,3 +311,21 @@ export function combineVerdicts(a, b, first, second) {
   }
   return out;
 }
+
+/** Names of the top-level Go test functions a file declares. */
+export const goTestNames = (src) => [...String(src).matchAll(/^func (Test\w*)\(/gm)].map((m) => m[1]);
+
+/**
+ * An agent's test with the same name as a hidden test in the same package stops the package from building, so
+ * neither is scored. The agent's copy is renamed (`<Name>_Agent`); the hidden test is left as it is.
+ */
+export function renameCollidingTests(src, hiddenNames) {
+  const names = new Set(hiddenNames);
+  const renamed = [];
+  const out = String(src).replace(/^func (Test\w*)\(/gm, (m, name) => {
+    if (!names.has(name)) return m;
+    renamed.push(name);
+    return `func ${name}_Agent(`;
+  });
+  return { src: out, renamed };
+}

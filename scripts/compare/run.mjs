@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ANSWER, ARMS, MAX_ANSWERS, isUsageLimit, RUN_CAP_USD, armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials,
+  ANSWER, ARMS, MAX_ANSWERS, goTestNames, isUsageLimit, renameCollidingTests, RUN_CAP_USD, armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials,
   isolatedSuites, judgeOrders, judgePrompt, mergeResults, nextBudget, outsideReads, parseStop, parseTests, parseVerdict, regressionSuite, scoreTests, stopPrompt, toolCalls,
 } from "./lib.mjs";
 import { guardCommand } from "../../plugins/fabwright/lib/hooks.mjs";
@@ -26,7 +26,9 @@ const REPO = resolve(HERE, "../..");
 const PLUGIN = join(REPO, "plugins/fabwright");
 const MODEL = "sonnet";
 const STOP_MODEL = "haiku";
-const INVOCATION_TIMEOUT_MS = 60 * 60 * 1000;
+// A real stop for a session that hangs: SIGTERM did not end `claude` (one invocation ran 1 h 47 past it), so the
+// limit sends SIGKILL. It is longer than the background wait below, so a session waiting for its subagents is not cut.
+const INVOCATION_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 // `claude -p` stops background subagents still running 10 minutes after the last turn, which cut Fabwright runs
 // whose workers ran in the background; an interactive session would wait. Same ceiling for every arm.
 const BG_WAIT_CEILING_MS = 60 * 60 * 1000;
@@ -149,11 +151,11 @@ function claude(promptText, cwd, { model = MODEL, resume, budget, plugin, mcpCon
   if (plugin) argv.push("--plugin-dir", PLUGIN);
   argv.push(...extra);
   const started = Date.now();
-  const r = spawnSync("claude", argv, { cwd, encoding: "utf8", timeout, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: String(BG_WAIT_CEILING_MS) } });
+  const r = spawnSync("claude", argv, { cwd, encoding: "utf8", timeout, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], killSignal: "SIGKILL", env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: String(BG_WAIT_CEILING_MS) } });
   let result = null;
   try { result = JSON.parse(r.stdout); } catch { /* reported below */ }
   if (isUsageLimit(result?.result) || isUsageLimit(r.stderr) || isUsageLimit(r.stdout)) throw new UsageLimit(result?.total_cost_usd ?? 0, String(result?.result ?? r.stderr).slice(0, 200));
-  return { result, seconds: Math.round((Date.now() - started) / 1000), status: r.status, signal: r.signal, stderr: (r.stderr ?? "").slice(-2000) };
+  return { result, seconds: Math.round((Date.now() - started) / 1000), status: r.status, signal: r.signal, timedOut: r.error?.code === "ETIMEDOUT", stderr: (r.stderr ?? "").slice(-2000) };
 }
 
 /** Thrown when the account's usage limit cuts an invocation: whatever it was part of is discarded and redone. */
@@ -249,7 +251,7 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
     seconds += r.seconds;
     invocations.push({ ...r, prompt });
     appendFileSync(join(runOut, "invocations.jsonl"), JSON.stringify(r) + "\n");
-    if (!r.result) { end = `error: exit ${r.status}${r.signal ? ` ${r.signal}` : ""}`; break; }
+    if (!r.result) { end = r.timedOut ? "cut off: invocation timeout" : `error: exit ${r.status}${r.signal ? ` ${r.signal}` : ""}`; break; }
     session = r.result.session_id ?? session;
     cost = r.result.total_cost_usd ?? cost;
     if (r.result.subtype === "error_max_budget_usd") { end = "cut off: run budget"; break; }
@@ -302,7 +304,30 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
   log(`${ref}: ${end}; $${cost.toFixed(2)}; ${seconds}s; f2p ${score.f2pPassed}/${score.f2pTotal}; p2p failed ${score.p2pFailed.length}; answers ${answers}; ledger $${ledger.spent().toFixed(2)}`);
 }
 
+/** Renames the agent's Go tests that share a name with a hidden test in the same package; returns what it renamed. */
+function renameCollisions(task, dir) {
+  const renamed = [];
+  const hidden = new Set(task.hidden);
+  const byDir = new Map();
+  for (const file of task.hidden.filter((f) => f.endsWith(".go"))) {
+    const d = dirname(file);
+    byDir.set(d, [...(byDir.get(d) ?? []), ...goTestNames(readFileSync(join(dir, file), "utf8"))]);
+  }
+  for (const [d, names] of byDir) {
+    for (const f of readdirSync(join(dir, d)).filter((f) => f.endsWith("_test.go"))) {
+      const rel = d === "." ? f : join(d, f);
+      if (hidden.has(rel)) continue;
+      const r = renameCollidingTests(readFileSync(join(dir, rel), "utf8"), names);
+      if (!r.renamed.length) continue;
+      writeFileSync(join(dir, rel), r.src);
+      renamed.push(...r.renamed.map((n) => `${rel}: ${n}`));
+    }
+  }
+  return renamed;
+}
+
 function scoreRun(task, sets, dir) {
+  const renamed = renameCollisions(task, dir);
   const runs = isolatedSuites(task, sets.f2p).map((command) => runSuite(task, dir, command));
   const tests = { ...mergeResults(runs), status: Math.max(...runs.map((r) => r.status ?? 1)) };
   // Hidden test files the base did not have are new tests only; one that does not build would fail its
@@ -311,16 +336,17 @@ function scoreRun(task, sets, dir) {
     if (sh(`git cat-file -e ${task.base}:${q(file)}`, dir, { allowFail: true }).status !== 0) rmSync(join(dir, file), { force: true });
   }
   const regression = runSuite(task, dir, regressionSuite(task, sets.f2p));
-  return { tests, score: scoreTests(tests, sets, regression) };
+  return { tests, score: { ...scoreTests(tests, sets, regression), renamedAgentTests: renamed } };
 }
 
 /** Score finished runs again from their working copies. */
 function rescore(o) {
   const work = resolve(o.work), out = resolve(o.out);
-  for (const id of readdirSync(out).filter((d) => !d.startsWith(".") && !d.includes("."))) {
+  const only = o.tasks ? new Set(String(o.tasks).split(",")) : null;
+  for (const id of readdirSync(out).filter((d) => !d.startsWith(".") && !d.includes(".") && (!only || only.has(d)))) {
     const task = loadTask(id);
     const sets = readJson(join(work, "validated", `${id}.json`));
-    for (const r of readdirSync(join(out, id))) {
+    for (const r of readdirSync(join(out, id)).filter((r) => !r.endsWith(".json"))) {
       const file = join(out, id, r, "summary.json");
       if (!existsSync(file)) continue;
       const s = readJson(file);
@@ -328,6 +354,8 @@ function rescore(o) {
       if (s.skipped || !existsSync(dir)) continue;
       overlayHidden(task, mirror(task, work), dir);
       const { tests, score } = scoreRun(task, sets, dir);
+      // The first score is kept, so a report can show what a scoring fix changed.
+      s.testsAsRun ??= s.tests;
       s.tests = { ...score, suiteExit: tests.status };
       writeJson(file, s);
       log(`${id}/${r}: f2p ${score.f2pPassed}/${score.f2pTotal}; p2p failed ${score.p2pFailed.length}`);
