@@ -27,6 +27,9 @@ const PLUGIN = join(REPO, "plugins/fabwright");
 const MODEL = "sonnet";
 const STOP_MODEL = "haiku";
 const INVOCATION_TIMEOUT_MS = 60 * 60 * 1000;
+// `claude -p` stops background subagents still running 10 minutes after the last turn, which cut Fabwright runs
+// whose workers ran in the background; an interactive session would wait. Same ceiling for every arm.
+const BG_WAIT_CEILING_MS = 60 * 60 * 1000;
 const EXCLUDE = [":(exclude).fabwright", ":(exclude).claude"];
 // Same for every arm: nothing leaves the machine through git, gh or a registry, and no personal keys are read.
 const SETTINGS = JSON.stringify({ permissions: { deny: [
@@ -146,7 +149,7 @@ function claude(promptText, cwd, { model = MODEL, resume, budget, plugin, mcpCon
   if (plugin) argv.push("--plugin-dir", PLUGIN);
   argv.push(...extra);
   const started = Date.now();
-  const r = spawnSync("claude", argv, { cwd, encoding: "utf8", timeout, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+  const r = spawnSync("claude", argv, { cwd, encoding: "utf8", timeout, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: String(BG_WAIT_CEILING_MS) } });
   let result = null;
   try { result = JSON.parse(r.stdout); } catch { /* reported below */ }
   if (isUsageLimit(result?.result) || isUsageLimit(r.stderr) || isUsageLimit(r.stdout)) throw new UsageLimit(result?.total_cost_usd ?? 0, String(result?.result ?? r.stderr).slice(0, 200));
