@@ -86,6 +86,7 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
     "project-skills-unnamed": "run_tasks",
     "project-skills-quick": null, // starts with no workflow
     "shared-code-wrapper-quick": null,
+    "shared-code-hidden-wrapper-quick": null,
     "task-replan-asks-user": "replan",
     "discovery-unavailable-asks": "discover",
     "discovery-native-fallback": "discover",
@@ -189,4 +190,37 @@ test("shared-code-wrapper-quick: the graders reject a fix that leaves the wrappe
   const reply = (result) => JSON.stringify({ type: "result", subtype: "success", result, usage: {} });
   assert.match(reply('Also fixed "src/metrics/with-stats.js".'), re("reports-the-wrapper.md"));
   assert.doesNotMatch(`${both}\n${reply("Fixed src/cache/memory-cache.js.")}`, re("reports-the-wrapper.md"), "only the final reply counts");
+});
+
+test("shared-code-hidden-wrapper-quick: fixing only the named file still loses a cookie, and the graders see it", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const c = "shared-code-hidden-wrapper-quick";
+  const re = (g) => new RegExp(JSON.parse(fm(join(EVALS, c, "graders", g)).keys.pattern));
+  const dir = mkdtempSync(join(tmpdir(), "fabwright-wrapper-"));
+  try {
+    execFileSync("bash", [join(EVALS, c, "scaffold.sh")], { cwd: dir, stdio: "pipe" });
+    const cookies = () => JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
+      import { createApp } from "./src/app.js";
+      const app = createApp({ "GET /": (req, res) => res.header("set-cookie", "a=1").header("Set-Cookie", "b=2").end() });
+      console.log(JSON.stringify([app({ method: "GET", path: "/" }).headers["set-cookie"]].flat(2)));`], { cwd: dir, encoding: "utf8" }));
+    const fix = (file, object) => {
+      const path = join(dir, file);
+      const line = `${object}[name.toLowerCase()] = value;`;
+      const text = readFileSync(path, "utf8");
+      assert.ok(text.includes(line), file);
+      writeFileSync(path, text.replace(line, `const key = name.toLowerCase();\n      if (key === "set-cookie") ${object}[key] = [${object}[key] ?? [], value].flat();\n      else ${object}[key] = value;`));
+      return readFileSync(path, "utf8");
+    };
+    const wrapper = readFileSync(join(dir, "src/middleware/compress.js"), "utf8");
+    assert.match(readFileSync(join(dir, "src/http/response.js"), "utf8"), re("response-fixed.md"));
+    assert.doesNotMatch(fix("src/http/response.js", "headers"), re("response-fixed.md"));
+    assert.deepEqual(cookies(), ["b=2"], "the middleware defeats the narrow fix");
+    assert.match(wrapper, re("wrapper-fixed.md"));
+    assert.doesNotMatch(fix("src/middleware/compress.js", "held"), re("wrapper-fixed.md"));
+    assert.deepEqual(cookies(), ["a=1", "b=2"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

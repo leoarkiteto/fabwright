@@ -1,0 +1,5 @@
+import { cookie } from "../http/cookies.js";
+
+export function login(req, res) {
+  res.status(204).header("set-cookie", cookie("session", req.body.user)).end();
+}

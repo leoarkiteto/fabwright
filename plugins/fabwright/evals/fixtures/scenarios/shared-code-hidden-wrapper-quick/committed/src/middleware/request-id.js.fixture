@@ -1,0 +1,7 @@
+import { randomUUID } from "node:crypto";
+
+// Gives every response an id to find it in the logs.
+export const requestId = (next) => (req, res) => {
+  res.header("x-request-id", req.headers["x-request-id"] ?? randomUUID());
+  return next(req, res);
+};

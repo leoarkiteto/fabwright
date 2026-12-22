@@ -1,0 +1,20 @@
+import { createResponse } from "./http/response.js";
+import { compress } from "./middleware/compress.js";
+import { requestId } from "./middleware/request-id.js";
+import { securityHeaders } from "./middleware/security-headers.js";
+import { health } from "./routes/health.js";
+import { login } from "./routes/login.js";
+import { profile } from "./routes/profile.js";
+
+const ROUTES = { "GET /health": health, "POST /login": login, "GET /profile": profile };
+const MIDDLEWARE = [requestId, securityHeaders, compress];
+
+export function createApp(routes = ROUTES) {
+  const route = (req, res) => (routes[`${req.method} ${req.path}`] ?? ((_, r) => r.status(404).end()))(req, res);
+  const handler = MIDDLEWARE.reduceRight((next, middleware) => middleware(next), route);
+  return (req) => {
+    const res = createResponse();
+    handler({ headers: {}, ...req }, res);
+    return res.sent();
+  };
+}

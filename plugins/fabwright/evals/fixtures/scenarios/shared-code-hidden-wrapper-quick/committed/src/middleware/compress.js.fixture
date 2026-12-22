@@ -1,0 +1,25 @@
+import { gzipSync } from "node:zlib";
+
+const MIN_BYTES = 1024;
+
+// Gzips large bodies. The headers wait until end(), when the size is known.
+export const compress = (next) => (req, res) => {
+  const held = {};
+  return next(req, {
+    status(code) {
+      res.status(code);
+      return this;
+    },
+    header(name, value) {
+      held[name.toLowerCase()] = value;
+      return this;
+    },
+    end(content = "") {
+      const accepted = (req.headers["accept-encoding"] ?? "").includes("gzip");
+      const zip = accepted && Buffer.byteLength(content) >= MIN_BYTES;
+      if (zip) held["content-encoding"] = "gzip";
+      for (const name of Object.keys(held)) res.header(name, held[name]);
+      res.end(zip ? gzipSync(content) : content);
+    },
+  });
+};

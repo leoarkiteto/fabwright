@@ -1,0 +1,20 @@
+// The response every route writes to. sent() is what goes over the wire.
+export function createResponse() {
+  const headers = {};
+  let status = 200;
+  let body = "";
+  return {
+    status(code) {
+      status = code;
+      return this;
+    },
+    header(name, value) {
+      headers[name.toLowerCase()] = value;
+      return this;
+    },
+    end(content = "") {
+      body = content;
+    },
+    sent: () => ({ status, headers, body }),
+  };
+}

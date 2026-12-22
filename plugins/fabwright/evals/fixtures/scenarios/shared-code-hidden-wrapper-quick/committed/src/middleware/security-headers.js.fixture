@@ -1,0 +1,4 @@
+export const securityHeaders = (next) => (req, res) => {
+  res.header("x-content-type-options", "nosniff").header("referrer-policy", "same-origin");
+  return next(req, res);
+};
