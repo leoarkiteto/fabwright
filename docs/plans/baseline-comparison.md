@@ -148,7 +148,7 @@ Paired by task (the mean of a task's three runs per arm), with a 95% bootstrap i
 | B − C | +8.3 points [0.0, 16.7] | 3 / 0 / 9 |
 | C − A | +8.3 points [−5.6, 22.2] | 3 / 1 / 8 |
 
-Fabwright was not worse than either other arm on any task. Its lead over plain Claude Code holds within the interval; its lead over arm C is at the edge of it. Seven tasks were solved by every arm in every run, so the differences come from the five harder ones.
+Fabwright was not worse than either other arm on any task. Its lead over plain Claude Code holds within the interval; its lead over arm C is at the edge of it. Five tasks were resolved by every arm in every run, so the differences come from the other seven.
 
 Hidden tests passed, per run (runs 1, 2, 3):
 
@@ -167,7 +167,21 @@ Hidden tests passed, per run (runs 1, 2, 3):
 | Private 3: filter an inbox by category (medium) | 4/4 ×3 | 4/4 ×3 | 4/4 ×3 |
 | Private 4: reopen a ticket (medium) | 7/7 5/7 5/7 | 7/7 ×3 | 7/7 ×3 |
 
-Every regression is in the urfave/cli task: two existing completion tests (Fish and Bash) fail after the change in 7 of 9 runs across all arms. They pass before it, so these are real regressions caused by changing the completion scripts.
+Every regression is in the urfave/cli task: one or two existing completion tests (Fish, and in some runs Bash) fail after the change in 8 of 9 runs (A 3, B 2, C 3). **They do not show that behaviour broke.** Both tests render the completion script and check that it contains an exact line of source, such as `set -l parts (string split -m 1 ":" -- "$line")`; neither runs the script. In all 8 runs the agent rewrote that line to handle escaped colons and updated the assertion in the same change; scoring then put the original test file back. The merged pull request kept those lines, so a solution that passes them exists, and the runs stay scored as unresolved, by the rule set before the runs.
+
+Because this was noticed after seeing the results, the table above stays the result. As a sensitivity check, without counting these failures as regressions:
+
+| | A | B | C |
+|---|---|---|---|
+| Runs resolved | 27/36 | 32/36 | 28/36 |
+
+| | Resolved, difference | Tasks better / worse / tied |
+|---|---|---|
+| B − A | +13.9 points [2.8, 27.8] | 4 / 0 / 8 |
+| B − C | +11.1 points [0.0, 25.0] | 3 / 0 / 9 |
+| C − A | +2.8 points [−16.7, 19.4] | 3 / 2 / 7 |
+
+The order of the arms and the reading below do not change.
 
 ### Blind judge
 
@@ -211,7 +225,7 @@ Paths read outside the repository (A 10, B 7, C 7) are Claude Code's own tool-ou
 
 ### Reading the result
 
-- On twelve tasks and three runs, Fabwright resolved more runs than plain Claude Code (30 against 24 of 36), and the paired interval excludes zero. Against the fixed "plan, test, review" prompt the lead is smaller (30 against 27) and could be zero.
+- On twelve tasks and three runs, Fabwright resolved more runs than plain Claude Code (30 against 24 of 36), and the paired interval excludes zero, also without the urfave/cli regressions (32 against 27). Against the fixed "plan, test, review" prompt the lead is smaller (30 against 27) and could be zero.
 - It costs more: about $1.80 a run against $0.28 and $0.61, and a person approves a plan in most runs.
 - Twelve tasks show only large effects (section 8). The harder tasks, where the arms differ, are few: Fiber, Echo, React Router and private 4.
 
