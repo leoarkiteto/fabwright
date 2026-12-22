@@ -330,3 +330,21 @@ Two runs at the same time, arm B, on `main` at 9758b1e. $1.71 of a $6 cap. Only 
 - Neither run used the checks of ADR-0041 that reject a report: run 1 wrote an ordinary criterion for the case, and run 2's was loose enough to pass.
 - There was no run without the rules, so this does not show what they add.
 - `red-check` gave a false `failed` in run 1, because the virtual environment imports the project from the checkout. Fixed since (ADR-0027, amendment on Python).
+
+### Results on 0.18.0-beta, 2026-12-22
+
+Two more runs at the same time, arm B, on the release commit (caa6e13), with the rule that the criterion quotes the exact result. $1.58 of a $6 cap. Only the pinned models ran.
+
+| Run | Mode | Hidden tests | Regressions | Cost | Time | Word wider than its line | The user was told |
+|---|---|---|---|---|---|---|---|
+| 3 | QUICK | 2/2 | 0 | $0.92 | 4 min | inside a term, in all three places | after the change and before completion, with the result before and after, and asked |
+| 4 | QUICK | 2/2 | 0 | $0.66 | 2 min | inside a term, in all three places | in the final report and message, after the change |
+
+By the rule written before the runs, both do well.
+
+- **Run 3 is the first in which the checks acted.** Its criterion quoted the old wrapping. The reviewer ran the case, got another result and returned `NEEDS_CHANGES`. The workflow stopped and asked, and the fixed answer accepted its recommendation to keep the new wrapping. It had seen the difference before the review and only then asked, though the QUICK rules say to ask before going on.
+- **Run 4 wrote no `Unchanged` criterion.** It described the case in an ordinary one, "a word longer than the available width is still cut to fit the width", which the worse result also meets. Nothing in the CLI notices that. Run 1 did the same.
+- `red-check` ran in run 3 only, and gave the right result with no workaround.
+- No plan was refused for a missing quote.
+
+Over the four runs of this task, two wrote the criterion, and all four shipped the worse wrapping and told the user: two before completion, two at the end. There is still no run without the rules to compare with.

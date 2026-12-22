@@ -28,7 +28,7 @@ This reuses the form of `Security (<area>): …` (ADR-0020), so there is no new 
 - To fit the reviewer contract's size limit, some of its explanations were shortened.
 - The CLI recognises the words "verified by reading" and nothing else. It cannot tell a real run from a direct call to an inner function when the criterion names a test.
 - It checks that something is quoted, not that it is the right thing or complete.
-- **Little evidence.** See the runs below. The rules about reading, repeating and quoting came out of them. The first two were in place in the click runs but nothing there triggered them; the last has only been tested offline.
+- **Little evidence.** See the runs below. The rules about reading, repeating and quoting came out of them. The first two were in place in the click runs but nothing there triggered them; the last acted in one of two later runs.
 
 ## Considered Options
 
@@ -54,3 +54,12 @@ Two runs of `click-hyphen-wrap` with the rules about reading and repeating in pl
 - **Run 2** (QUICK) wrote `Unchanged (word longer than the line): it is still split so that lines stay within the width`. The word was still split, but between two letters instead of at a hyphen, so the case was `met`. The user read about the difference only in the final message.
 
 Run 2 is why the criterion must quote the exact result. There was no run without these rules, so this does not show that they caused the warnings. Details in `docs/plans/baseline-comparison.md`, section 14.
+
+## Runs with the exact-result rule (2026-12-22)
+
+Two more runs of `click-hyphen-wrap`, on 0.18.0-beta, both QUICK.
+
+- **Run 3** quoted the old wrapping in the criterion. The reviewer got another result and refused the change, and the user was asked. This is what the decision is meant to do.
+- **Run 4** described the case in an ordinary criterion ("still cut to fit the width"), so none of the checks applied. The user was told at the end.
+
+The first limit under Consequences is therefore the main one left: in four runs of this task, two did not write the criterion. Details in `docs/plans/baseline-comparison.md`, section 14.
