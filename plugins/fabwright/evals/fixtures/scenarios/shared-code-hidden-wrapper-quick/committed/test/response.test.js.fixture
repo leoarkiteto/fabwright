@@ -1,0 +1,9 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createResponse } from "../src/http/response.js";
+
+test("header names are case-insensitive and the last value wins", () => {
+  const res = createResponse();
+  res.header("Content-Type", "text/plain").header("content-type", "text/html").end("hi");
+  assert.deepEqual(res.sent(), { status: 200, headers: { "content-type": "text/html" }, body: "hi" });
+});

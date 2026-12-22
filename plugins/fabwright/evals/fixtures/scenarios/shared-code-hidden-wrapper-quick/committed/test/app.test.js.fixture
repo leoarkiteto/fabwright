@@ -1,0 +1,19 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createApp } from "../src/app.js";
+
+const app = createApp();
+
+test("login starts a session that profile reads", () => {
+  const { status, headers } = app({ method: "POST", path: "/login", body: { user: "ana" } });
+  assert.equal(status, 204);
+  assert.match(String(headers["set-cookie"]), /^session=ana;/);
+  const { body } = app({ method: "GET", path: "/profile", headers: { cookie: "session=ana" } });
+  assert.deepEqual(JSON.parse(body), { user: "ana" });
+});
+
+test("large bodies are gzipped when the client accepts it", () => {
+  const big = createApp({ "GET /big": (req, res) => res.end("x".repeat(5000)) });
+  const { headers } = big({ method: "GET", path: "/big", headers: { "accept-encoding": "gzip" } });
+  assert.equal(headers["content-encoding"], "gzip");
+});

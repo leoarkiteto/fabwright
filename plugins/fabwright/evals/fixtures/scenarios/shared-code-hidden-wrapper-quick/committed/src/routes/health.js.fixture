@@ -1,0 +1,3 @@
+export function health(req, res) {
+  res.header("content-type", "text/plain").end("ok");
+}
