@@ -1,0 +1,24 @@
+{
+  "id": "rhf-stale-ref-on-remount",
+  "size": "small",
+  "repo": "react-hook-form/react-hook-form",
+  "pr": 14107,
+  "issues": [
+    14106
+  ],
+  "base": "76ab8d786ba23acd341426845584776be568f180",
+  "merge": "6a251d19a2c236011689861885c402cea5b60e0c",
+  "request": "issue: after a values update with fewer array items, a newly appended field inherits the unmounted field's ref, and useFieldArray focuses it\n\n### Version Number\n\n7.93.0 (also seen in production on an earlier 7.x release)\n\n### Codesandbox/Expo snack\n\nhttps://codesandbox.io/p/sandbox/fck7js\n\n### Steps to reproduce\n\nIn the codesandbox click shrink, then append.\n\n1. Render a form with `useForm({ values })` and a `useFieldArray` with two items. Each item is a `useController` field whose ref receives an imperative handle (as with MUI's `Select`). The input renders only after a first effect, as a select does when it loads its options before rendering.\n2. Update `values` to only one item, for example after a refetch.\n3. Call `append()`.\n\n### Expected behaviour\n\n`append()` does not call `focus()` on a field that is no longer mounted, and the new field does not inherit another field's ref.\n\n### What actually happens\n\n1. **The old entry stays.** The `values` prop resets with `keepFieldsRef: true`, so `_fields` keeps the entry for `items.1.value` after its component has unmounted. Its `_f.mount` is `false`, but `_f.ref` is still the proxy from `useController` around the old, unmounted element/handle.\n2. **The new field copies it.** On `append()`, the new item renders and `register(\"items.1.value\")` builds its `_f` from the existing entry: `...(field && field._f ? field._f : { ref: { name } })`. This carries the old ref over even though that entry is unmounted.\n3. **The ref is only fixed later.** It gets replaced only when the new control's ref callback runs with an element. If the control has not rendered its input in the first commit, the old ref is still there when the `useFieldArray` effect runs `iterateFieldsByAction(control._fields, ...)` with `_names.focus` (`items.1.`).\n4. **Result:** `focus()` is called on the unmounted control. A DOM `<input>` ignores this, so focus is lost without any error. An imperative handle like MUI `Select`'s throws.\n\nWhen the input renders immediately, the ref callback replaces the old ref before the effect runs, which is why that case shows no error.\n\n### Possible fix (just ideas, i am not deep into the code)\n\n- In `register`, do not carry over `ref` (and `refs`) from an entry whose `_f.mount` is `false`.\n- Or, when `keepFieldsRef` keeps `_fields`, drop entries whose names are not in the new values.\n\n### Related\n\n- #14022 / #14023 also concern `keepFieldsRef`, but they changed `_names.mount`, not the leftover `_fields` entries.\n\n### What browsers are you seeing the problem on?\n\nChrome\n\n### Relevant log output\n\n```shell\nTypeError: Cannot read properties of null (reading 'focus')\n    at Object.focus (Select)                 // MUI SelectInput handle: displayRef.current.focus()\n    at Object.focus (react-hook-form)        // useController ref proxy\n    at react-hook-form                       // useFieldArray effect callback\n    at iterateFieldsByAction (x4)\n    at react-hook-form                       // useFieldArray useEffect\n```\n\n### Code of Conduct\n\n- [x] I agree to follow this project's Code of Conduct",
+  "decisions": null,
+  "setup": [
+    "pnpm install --frozen-lockfile --reporter=silent"
+  ],
+  "hidden": [
+    "src/__tests__/useFieldArray/focus.test.tsx"
+  ],
+  "suite": "rm -f .bench-tests.json; pnpm exec jest --config ./scripts/jest/jest.config.js --json --outputFile=.bench-tests.json src/__tests__/useFieldArray/focus.test.tsx >/dev/null 2>&1; cat .bench-tests.json",
+  "format": "jest-json",
+  "validation": {
+    "test": "pnpm exec jest --config ./scripts/jest/jest.config.js src/__tests__/useFieldArray"
+  }
+}

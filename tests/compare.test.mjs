@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
-  armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials, judgeOrders, nextBudget, outsideReads,
+  armPrompt, canStart, combineVerdicts, deriveTestSets, goTestNames, hookDenials, isUsageLimit, renameCollidingTests, judgeOrders, nextBudget, outsideReads,
   isolatedSuites, mergeResults, parseGoTestJson, parseStop, parseVerdict, parseVitestJson, regressionSuite, scoreTests, toolCalls,
 } from "../scripts/compare/lib.mjs";
 
@@ -132,7 +132,28 @@ test("task files: the fields the runner needs", () => {
     assert.equal(`${t.id}.json`, f);
     assert.ok(["small", "medium", "large"].includes(t.size), f);
     assert.match(t.base, /^[0-9a-f]{40}$/, f);
-    assert.match(t.merge, /^[0-9a-f]{40}$/, f);
-    assert.ok(t.request && t.hidden.length && t.suite && ["go-json", "vitest-json"].includes(t.format), f);
+    if (t.reference) {
+      assert.ok(existsSync(new URL(`${t.id}/${t.reference}`, dir)), `${f}: reference patch`);
+      for (const h of t.hidden) assert.ok(existsSync(new URL(`${t.id}/hidden/${h}`, dir)), `${f}: hidden ${h}`);
+    } else assert.match(t.merge, /^[0-9a-f]{40}$/, f);
+    assert.ok(t.request && t.hidden.length && t.suite && ["go-json", "vitest-json", "jest-json"].includes(t.format), f);
   }
+});
+
+test("usage limit: Claude Code's limit message is recognised, other mentions of a limit are not", () => {
+  assert.equal(isUsageLimit("You've hit your 5-hour limit · resets 6:40pm (Europe/Lisbon)"), true);
+  assert.equal(isUsageLimit("You've hit your weekly limit"), true);
+  assert.equal(isUsageLimit("The rate limit middleware now rejects the request"), false);
+  assert.equal(isUsageLimit(undefined), false);
+});
+
+test("colliding tests: an agent's Go test named like a hidden one is renamed, others are kept", () => {
+  const hidden = "package echo\n\nfunc TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}\n";
+  assert.deepEqual(goTestNames(hidden), ["TestA", "TestB"]);
+  const agent = "package echo\n\nfunc TestB(t *testing.T) {}\nfunc TestC(t *testing.T) {}\nfunc helperTestB() {}\n";
+  const r = renameCollidingTests(agent, goTestNames(hidden));
+  assert.deepEqual(r.renamed, ["TestB"]);
+  assert.match(r.src, /^func TestB_Agent\(/m);
+  assert.match(r.src, /^func TestC\(/m);
+  assert.match(r.src, /^func helperTestB\(\)/m);
 });

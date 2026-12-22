@@ -19,6 +19,9 @@ export const ANSWER = "Approved. For anything you asked, go on with your recomme
 export const MAX_ANSWERS = 3;
 export const RUN_CAP_USD = { small: 3, medium: 6, large: 12 };
 
+/** Claude Code's answer when the account's usage limit is reached: the run measured nothing and is redone later. */
+export const isUsageLimit = (text) => /You've hit your [\w-]+ limit/i.test(String(text ?? ""));
+
 /** The request text, as every arm gets it. */
 export function requestText(task) {
   const parts = [task.request.trim()];
@@ -102,7 +105,7 @@ export function parseVitestJson(text, root = "") {
 
 export function parseTests(format, text, root) {
   if (format === "go-json") return parseGoTestJson(text);
-  if (format === "vitest-json") return parseVitestJson(text, root);
+  if (format === "vitest-json" || format === "jest-json") return parseVitestJson(text, root); // the same JSON shape
   throw new Error(`unknown test format ${format}`);
 }
 
@@ -308,4 +311,22 @@ export function combineVerdicts(a, b, first, second) {
     out[c] = one === two ? one : "same";
   }
   return out;
+}
+
+/** Names of the top-level Go test functions a file declares. */
+export const goTestNames = (src) => [...String(src).matchAll(/^func (Test\w*)\(/gm)].map((m) => m[1]);
+
+/**
+ * An agent's test with the same name as a hidden test in the same package stops the package from building, so
+ * neither is scored. The agent's copy is renamed (`<Name>_Agent`); the hidden test is left as it is.
+ */
+export function renameCollidingTests(src, hiddenNames) {
+  const names = new Set(hiddenNames);
+  const renamed = [];
+  const out = String(src).replace(/^func (Test\w*)\(/gm, (m, name) => {
+    if (!names.has(name)) return m;
+    renamed.push(name);
+    return `func ${name}_Agent(`;
+  });
+  return { src: out, renamed };
 }

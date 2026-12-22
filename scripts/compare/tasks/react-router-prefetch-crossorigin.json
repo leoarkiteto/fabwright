@@ -1,0 +1,25 @@
+{
+  "id": "react-router-prefetch-crossorigin",
+  "size": "large",
+  "repo": "remix-run/react-router",
+  "pr": 15927,
+  "issues": [
+    15401
+  ],
+  "base": "76071fea9ca9d8eeea03834c0ce2de56e14a81c4",
+  "merge": "4bef5547c0596f3902b24837144cbcd72010daa3",
+  "request": "Client-side CSS prefetch links missing crossOrigin (cross-origin CDN assets fetched twice)\n\n### What version of React Router are you using?\n\n8.3.0 (also present on `main`)\n\n### Steps to Reproduce\n\n1. Build a framework-mode app whose assets are served from a **cross-origin** host (a CDN on a different origin than the document), so the manifest/`<Links>` need `crossOrigin=\"anonymous\"` to fetch CSS/JS with CORS.\n2. Enable link prefetching on a navigation target, e.g. `<Link prefetch=\"intent\" to=\"/some-route\" />`, where `/some-route` pulls in route CSS (`route.css`) or `links()`-declared stylesheets.\n3. Hover/focus the link to trigger a prefetch and watch the Network panel + `<head>`.\n\n### Expected Behavior\n\nThe imperatively-created preload/prefetch `<link>` elements for CSS should carry the **same** `crossOrigin` as the eventual stylesheet fetch (and as the SSR `<Links crossOrigin>` output), so the preload is actually reused by the stylesheet load.\n\n### Actual Behavior\n\nThe client-side CSS prefetch path emits `<link rel=\"preload\" as=\"style\">` / `<link rel=\"prefetch\" as=\"style\">` with **no** `crossOrigin`, so its CORS mode does not match the cross-origin stylesheet fetch. The browser discards the preload as unused and fetches the CSS a second time \u2014 wasted bandwidth, a \"preloaded but not used\" console warning, and a brief flash of unstyled content on navigation.\n\n### Background \u2014 how this differs from #14678 / #14687\n\nThis is the **client-side** counterpart to #14678, which #14687 fixed only for the **SSR** path.\n\n#14687 added a `crossOrigin` prop to the `<Links>` component (`components.tsx`), so the *server-rendered* `<link rel=\"stylesheet\">` and module preloads now match a cross-origin CDN. But the *client-side* prefetch helpers in `packages/react-router/lib/dom/ssr/links.ts` build their `<link>` elements imperatively, outside that component, and were not updated:\n\n- `getRouteCssDescriptors(route)` \u2192 `{ rel: \"stylesheet\", href }` with no `crossOrigin`\n- `prefetchRouteCss` / `prefetchStyleLinks` \u2192 re-map those to `{ rel: \"preload\", as: \"style\" }`, still with no `crossOrigin`\n- `getKeyedPrefetchLinks` \u2192 re-maps `links()` stylesheet descriptors to `{ rel: \"prefetch\", as: \"style\" }`, still with no `crossOrigin`\n\nBecause `<Links crossOrigin>` is a per-render React prop, it never reaches these imperative helpers, so there is no way for an app to make prefetched CSS match its cross-origin config today. Consumers currently have to patch `links.js` to inject `crossOrigin: \"anonymous\"`.\n\n### Suggested resolution\n\nThread a `crossOrigin` value into the CSS prefetch descriptors so they match the manifest/`<Links>` CORS mode \u2014 i.e. add it in `getRouteCssDescriptors` and to the `preload`/`prefetch` descriptors produced by `prefetchStyleLinks` and `getKeyedPrefetchLinks`. A per-descriptor `crossOrigin` should still win over the app-wide value. I have a proposed implementation (with unit tests mirroring the crossOrigin coverage added in #14687) and will open a PR shortly.\n\n---\n<sub>\ud83e\udd16 Filed by an AI agent on behalf of @comp615.</sub>",
+  "decisions": "- `<Links crossOrigin>` records its value at runtime in the assets manifest as `manifest.crossOrigin` (`\"anonymous\" | \"use-credentials\"`, absent when not set), so client code can read it.\n- Every client-side CSS preload, prefetch and stylesheet link that React Router creates for route CSS and `links()` stylesheets (prefetching with `<PrefetchPageLinks>` and `<Link prefetch>`, route discovery, lazy route loading, and HMR) uses that value. A link descriptor's own `crossOrigin` wins over it.\n- In `lib/dom/ssr/links.ts`, `prefetchRouteCss(route, crossOrigin?)` and `prefetchStyleLinks(route, routeModule, crossOrigin?)` take the value as an optional last parameter; without it they add no `crossorigin` attribute, as now.\n- Add a changeset in `packages/react-router/.changes/`.",
+  "setup": [
+    "pnpm install --frozen-lockfile --reporter=silent"
+  ],
+  "hidden": [
+    "packages/react-router/__tests__/dom/ssr/links-prefetch-test.ts",
+    "packages/react-router/__tests__/dom/ssr/components-test.tsx"
+  ],
+  "suite": "rm -f .bench-tests.json; pnpm exec node --experimental-vm-modules --no-warnings=ExperimentalWarning ./node_modules/jest/bin/jest.js --json --outputFile=.bench-tests.json packages/react-router/__tests__/dom/ssr/links-prefetch-test.ts packages/react-router/__tests__/dom/ssr/components-test.tsx >/dev/null 2>&1; cat .bench-tests.json",
+  "format": "jest-json",
+  "validation": {
+    "test": "pnpm test -- packages/react-router/__tests__/dom/ssr"
+  }
+}
