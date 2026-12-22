@@ -33,7 +33,7 @@
   },
   "review": {
     "maxIterations": 3,
-    "code":         { "quick": "on_risk", "standard": "always",  "full_spec": "always" },
+    "code":         { "quick": "on_shared_code", "standard": "always",  "full_spec": "always" },
     "architecture": { "quick": "never",   "standard": "on_risk", "full_spec": "always" },
     "requireIndependentReviewer": true,
     "fixNonRequired": "with_suggested_change"

@@ -6,6 +6,10 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Changed
+
+- **A QUICK change to shared code now gets an independent code review.** Before, QUICK was reviewed only when a risk dimension scored 2. The new policy value `on_shared_code`, the default of `review.code.quick`, also asks for a review when `regressionRisk` scored 1. The orchestrator also looks for other implementations and wrappers of the code before it defines the task, and reviewers check for them in every mode. These QUICK workflows will cost more and take longer; how much was not measured. To keep the old behaviour, set `review.code.quick` to `on_risk`. Versions before this one reject a config that uses `on_shared_code` ([ADR-0037](docs/adr/0037-review-quick-changes-to-shared-code.md)).
+
 ### Fixed
 
 - **`red-check` could damage your `node_modules` in a pnpm project.** Recent pnpm versions install by themselves before running a script. In the scratch copy, that install could follow the link to your real `node_modules` and leave its packages pointing at a folder that is then deleted. `red-check` now turns that install off, and the equivalent sync of `uv run`. If packages went missing after a bug-fix workflow, run `pnpm install` again ([ADR-0027](docs/adr/0027-red-check-proves-regression-tests-in-a-scratch-copy.md), amendment).

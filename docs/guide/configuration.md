@@ -90,12 +90,12 @@ The orchestrator itself runs at your session's effort (`/effort`). The `CLAUDE_C
 - `when_not_quick`;
 - `when_low_confidence`.
 
-**Review policy.** Per mode, each value is `never`, `on_risk` (a risk dimension scored 2) or `always`.
+**Review policy.** Per mode, each value is `never`, `on_risk` (`risk`, `regressionRisk` or `architecturalImpact` scored 2), `on_shared_code` (the same, or `regressionRisk` scored 1: the change touches shared code) or `always`. To review QUICK changes less often, as in 0.15 and earlier, set `code.quick` to `on_risk`.
 
 ```json
 "review": {
   "maxIterations": 3,
-  "code": { "quick": "on_risk", "standard": "always", "full_spec": "always" },
+  "code": { "quick": "on_shared_code", "standard": "always", "full_spec": "always" },
   "architecture": { "quick": "never", "standard": "on_risk", "full_spec": "always" },
   "requireIndependentReviewer": true,
   "fixNonRequired": "with_suggested_change"

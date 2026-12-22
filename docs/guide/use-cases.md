@@ -48,7 +48,7 @@ You can interrupt or resume any mode at any time with `/fabwright:resume`.
 1. The orchestrator reads `date.ts`, its callers and its tests, and records a single task T1 with its files.
 2. It fixes the helper **itself**, without delegating, and adds or adjusts the test.
 3. It runs `make test` and `make lint`, and records the results.
-4. There is no review: no risk dimension scored 2 (`review.code.quick: on_risk`).
+4. There is no review: `regressionRisk` is 0 and no risk dimension scored 2 (`review.code.quick: on_shared_code`).
 5. It writes a short `final-report.md` and gives you a 3–6 line summary.
 
 **What you type:**

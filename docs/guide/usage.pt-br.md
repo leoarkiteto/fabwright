@@ -28,7 +28,7 @@ Diagramas passo a passo de cada modo estão em [diagramas de workflow](workflows
 
 | Modo | Fluxo | Revisões (padrão) |
 |---|---|---|
-| QUICK | implementar → validar → relatório | revisão de código apenas se uma dimensão de risco tiver nota 2 |
+| QUICK | implementar → validar → relatório | revisão de código apenas se a mudança tocar código compartilhado ou uma dimensão de risco tiver nota 2 |
 | STANDARD | plano (`plan.md`, DAG de tarefas) → workers em paralelo onde seus escopos de arquivos não se sobrepõem → validar → revisar → retrabalho (no máximo 3 rodadas) → integrar → validação final → relatório | revisão de código sempre; revisão de arquitetura em caso de risco |
 | FULL-SPEC | discovery → especificação → plano → revisão de arquitetura do plano → execução STANDARD contra os IDs de requisitos da spec | revisões de código e de arquitetura sempre |
 
