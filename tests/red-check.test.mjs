@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIMENSIONS } from "../plugins/fabwright/lib/classify.mjs";
-import { redVerdict, shQuote } from "../plugins/fabwright/lib/red-check.mjs";
+import { limitToTests, redCheck, redVerdict, shQuote } from "../plugins/fabwright/lib/red-check.mjs";
 import { approveCommands } from "../plugins/fabwright/lib/approvals.mjs";
 
 const PLUGIN = new URL("../plugins/fabwright/", import.meta.url).pathname;
@@ -121,6 +121,66 @@ test("red-check is inconclusive when the tests fail even with the change", () =>
     assert.equal(show().validation.at(-1).status, "not_run");
     assert.equal(run(["red-check", id, "--tests", "tests/missing.test.mjs"]).code, 2);
     assert.equal(run(["red-check", id]).code, 2, "--tests is required");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the test command is limited to the given files", () => {
+  const src = { "a/x_test.go": "func TestMain(m *testing.M) {}\nfunc TestX(t *testing.T) {}\nfunc FuzzY(f *testing.F) {}\n", "root_test.go": "func TestRoot(t *testing.T) {}\n",
+    "a/suite_test.go": "func TestSuite(t *testing.T) {}\nfunc (s *S) TestOne() {}\n" };
+  const limit = (command, ...tests) => limitToTests(command, tests, (p) => src[p]);
+  assert.equal(limit("npx jest", "a b.test.js"), "npx jest 'a b.test.js'");
+  assert.equal(limit("go test ./...", "a/x_test.go"), "go test -run '^(TestX|FuzzY)$' './a'");
+  assert.equal(limit("go test ./middleware/... .", "root_test.go", "a/x_test.go"), "go test -run '^(TestRoot|TestX|FuzzY)$' '.' './a'");
+  assert.equal(limit("CGO_ENABLED=1 go test -race -tags integration -count=1 ./... -v", "root_test.go"), "CGO_ENABLED=1 go test -race -tags integration -count=1 -v -run '^(TestRoot)$' '.'");
+  assert.equal(limit("cd a && go test ./...", "a/x_test.go"), "cd a && go test -run '^(TestX|FuzzY)$' '.'");
+  assert.equal(limit("go test ./...", "a/suite_test.go"), "go test './a'", "suite methods: the whole package");
+  assert.equal(limit("go test ./...", "a/x_test.go", "a/testdata/in.txt"), "go test -run '^(TestX|FuzzY)$' './a'", "helpers are not packages");
+  // Not understood: the files are appended, the control fails and the result is not_run.
+  for (const c of ["go test ./... | tee out", "go test ./... -args x", "cd b && go test ./...", "make test"]) assert.equal(limit(c, "a/x_test.go"), `${c} 'a/x_test.go'`);
+});
+
+test("a control run in which Go ran no test is inconclusive", () => {
+  const run = (output) => ({ exitCode: 0, timedOut: false, output });
+  assert.equal(redVerdict(run("ok  \tm/a\t0.2s [no tests to run]"), run(""), "abc").status, "not_run");
+  assert.equal(redVerdict(run("?   \tm/a\t[no test files]"), run(""), "abc").status, "not_run");
+  assert.equal(redVerdict(run("ok  \tm/a\t0.2s"), run(""), "abc").status, "failed");
+});
+
+/** A committed base with `files`, then `changes` in the working tree. */
+function plainRepo(files, changes) {
+  const dir = mkdtempSync(join(tmpdir(), "fabwright-red-repo-"));
+  const git = (...a) => execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...a], { cwd: dir, stdio: "pipe", encoding: "utf8" }).trim();
+  const write = (o) => { for (const [p, text] of Object.entries(o)) { mkdirSync(join(dir, p, ".."), { recursive: true }); writeFileSync(join(dir, p), text); } };
+  git("init", "-q");
+  write(files);
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  write(changes);
+  return { dir, baseRef: git("rev-parse", "HEAD") };
+}
+
+test("the runs tell package managers not to install into the linked dependencies", () => {
+  const { dir, baseRef } = plainRepo({ "a.txt": "base" }, { "t.test": "x" });
+  try {
+    const r = redCheck({ root: dir, baseRef, tests: ["t.test"], command: 'echo "$pnpm_config_verify_deps_before_run $npm_config_verify_deps_before_run $UV_NO_SYNC" #', timeoutSeconds: 30, isProtected: () => false });
+    assert.equal(r.control.output.trim(), "false false 1");
+    assert.equal(r.red.output.trim(), "false false 1");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const noGo = spawnSync("go", ["version"]).status !== 0 && "go is not installed";
+test("red-check proves a Go test", { skip: noGo }, () => {
+  const { dir, baseRef } = plainRepo(
+    { "go.mod": "module example.com/m\n\ngo 1.18\n", "sum/sum.go": "package sum\n\nfunc Sum(a, b int) int { return a - b }\n", "other/o.go": "package other\n" },
+    { "sum/sum.go": "package sum\n\nfunc Sum(a, b int) int { return a + b }\n", "sum/sum_test.go": 'package sum\n\nimport "testing"\n\nfunc TestSum(t *testing.T) {\n\tif Sum(1, 2) != 3 {\n\t\tt.Fatal("wrong sum")\n\t}\n}\n' });
+  try {
+    const r = redCheck({ root: dir, baseRef, tests: ["sum/sum_test.go"], command: "go test ./...", timeoutSeconds: 120, isProtected: () => false });
+    assert.equal(r.verdict.status, "passed", r.control.output);
+    assert.match(r.red.output, /wrong sum/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

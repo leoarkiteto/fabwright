@@ -6,6 +6,11 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Fixed
+
+- **`red-check` could damage your `node_modules` in a pnpm project.** Recent pnpm versions install by themselves before running a script. In the scratch copy, that install could follow the link to your real `node_modules` and leave its packages pointing at a folder that is then deleted. `red-check` now turns that install off, and the equivalent sync of `uv run`. If packages went missing after a bug-fix workflow, run `pnpm install` again ([ADR-0027](docs/adr/0027-red-check-proves-regression-tests-in-a-scratch-copy.md), amendment).
+- **`red-check` works with `go test`.** It passed test files to a command that takes packages, so a Go regression test was always reported as not proven. It now runs the packages of the given files, limited to their tests.
+
 ## [0.15.0-beta] - 2026-12-17
 
 ### Security

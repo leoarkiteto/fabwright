@@ -8,9 +8,9 @@
 // from `git archive`, and dependency folders are symlinked, not copied.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { runShell } from "./validation-run.mjs";
 
 const git = (root, args, opts = {}) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1024 * 1024 * 1024, ...opts });
@@ -81,16 +81,75 @@ function useBase(root, dir, baseRef, path) {
 /** Single-quote a word for sh. */
 export const shQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
+// `go test` flags whose value may be the next word, so it is not read as a package.
+const GO_VALUE_FLAGS = new Set(["asmflags", "bench", "benchtime", "blockprofile", "blockprofilerate", "buildmode", "compiler", "count", "covermode",
+  "coverpkg", "coverprofile", "cpu", "cpuprofile", "exec", "fuzz", "fuzzminimizetime", "fuzztime", "gccgoflags", "gcflags", "installsuffix",
+  "ldflags", "list", "memprofile", "memprofilerate", "mod", "modfile", "mutexprofile", "mutexprofilefraction", "o", "outputdir", "overlay", "p",
+  "parallel", "pgo", "pkgdir", "run", "shuffle", "skip", "tags", "timeout", "toolexec", "trace", "vet"]);
+
+/**
+ * `go test` takes packages, not files: replace the command's packages with those
+ * of the test files, and select the files' tests with -run. Only a plain
+ * `[cd DIR &&] [VAR=x] go test …` is understood; null for anything else.
+ */
+function goTestCommand(command, tests, readTest) {
+  const m = /^\s*(?:cd\s+([\w@%+=:,./-]+)\s*&&\s*)?((?:[A-Za-z_]\w*=[\w@%+=:,./-]*\s+)*)go\s+test((?:\s+[\w@%+=:,./^-]+)*)\s*$/.exec(command);
+  const files = tests.filter((p) => p.endsWith("_test.go"));
+  if (!m || files.length === 0) return null;
+  const [, cd, vars, rest] = m;
+  const flags = [];
+  const words = rest.trim().split(/\s+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (!w.startsWith("-")) continue; // a package
+    const name = w.replace(/^--?/, "");
+    if (/^(args|C)(=|$)/.test(name)) return null;
+    flags.push(w);
+    if (GO_VALUE_FLAGS.has(name) && i + 1 < words.length) flags.push(words[++i]);
+  }
+  const packages = new Set();
+  for (const p of files) {
+    const rel = posix.relative(posix.normalize(cd ?? "."), posix.dirname(p));
+    if (rel === ".." || rel.startsWith("../") || posix.isAbsolute(cd ?? ".")) return null;
+    packages.add(rel ? `./${rel}` : ".");
+  }
+  // A file with no top-level test, or with suite methods, runs its whole package.
+  const names = [];
+  let selectable = true;
+  for (const p of files) {
+    const source = readTest(p);
+    const own = [...source.matchAll(/^func\s+((?:Test|Example|Fuzz)\w*)\s*\(/gm)].map((x) => x[1]).filter((n) => n !== "TestMain");
+    if (own.length === 0 || /^func\s*\([^)]*\)\s*Test\w*\s*\(/m.test(source)) selectable = false;
+    names.push(...own);
+  }
+  const run = selectable ? ["-run", shQuote(`^(${[...new Set(names)].join("|")})$`)] : [];
+  return `${cd ? `cd ${cd} && ` : ""}${vars}${["go test", ...flags, ...run, ...[...packages].map(shQuote)].join(" ")}`;
+}
+
+/** The recorded test command limited to `tests`. `readTest(path)` returns a file's source. */
+export function limitToTests(command, tests, readTest) {
+  return goTestCommand(command, tests, readTest) ?? `${command} ${tests.map(shQuote).join(" ")}`;
+}
+
+// The copy's dependency folders are links to the user's. pnpm and `uv run` install
+// by themselves before running a command when the project looks out of date, as a copy
+// does, and would rewrite the real folder to point into the copy.
+const NO_AUTO_INSTALL = { pnpm_config_verify_deps_before_run: "false", npm_config_verify_deps_before_run: "false", UV_NO_SYNC: "1" };
+
+// How `go test` reports a package in which nothing ran. It exits 0.
+const GO_NOTHING_RAN = /^(ok|\?)\s.*\[no test(s to run| files)\]\s*$/m;
+
 /**
  * The verdict from the two runs.
- * - not_run: the control failed or timed out, so the copy cannot run the tests;
+ * - not_run: the control failed, timed out or ran no test, so the copy cannot run the tests;
  * - passed: the tests pass with the change and fail without it;
  * - failed: without the fix they pass (the test does not detect the bug) or hang.
  */
 export function redVerdict(control, red, baseRef) {
   const short = String(baseRef).slice(0, 8);
   if (control.timedOut) return { status: "not_run", summary: `inconclusive: with the change, the tests timed out in the scratch copy` };
-  if (control.exitCode !== 0) return { status: "not_run", summary: `inconclusive: with the change, the tests fail in the scratch copy (exit ${control.exitCode}); it may lack an untracked file the tests need (an env file is never copied)` };
+  if (control.exitCode !== 0) return { status: "not_run", summary: `inconclusive: with the change, the tests fail in the scratch copy (exit ${control.exitCode}); read the log: the copy may lack an untracked file the tests need (an env file is never copied), or the test command may not take these files` };
+  if (GO_NOTHING_RAN.test(control.output ?? "")) return { status: "not_run", summary: "inconclusive: no test ran in a package of the given files (a build tag may exclude them)" };
   if (red.timedOut) return { status: "failed", summary: `without the fix (${short}) the tests hang until the timeout: a regression test must fail with an assertion, in bounded time` };
   if (red.exitCode === 0) return { status: "failed", summary: `without the fix (${short}) the tests pass: they do not detect the bug` };
   return { status: "passed", summary: `pass with the change, fail without the fix (${short}, exit ${red.exitCode}); read the log: only an assertion failure proves the test` };
@@ -110,11 +169,11 @@ export function redCheck({ root, baseRef, tests, command, timeoutSeconds, isProt
     const changed = changedFiles(root, baseRef).filter((p) => !isProtected(p));
     for (const p of new Set([...changed, ...tests])) useCurrent(root, dir, p);
     const linked = linkDependencies(root, dir, baseRef);
-    const full = `${command} ${tests.map(shQuote).join(" ")}`;
-    const control = runShell(full, { root: dir, timeoutSeconds, env: {} });
+    const full = limitToTests(command, tests, (p) => readFileSync(join(root, p), "utf8"));
+    const control = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
     const restored = changed.filter((p) => !tests.includes(p));
     for (const p of restored) useBase(root, dir, baseRef, p);
-    const red = runShell(full, { root: dir, timeoutSeconds, env: {} });
+    const red = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
     return { command: full, control, red, verdict: redVerdict(control, red, baseRef), linked, restored };
   } finally {
     // rm does not follow the dependency symlinks: their targets stay.
