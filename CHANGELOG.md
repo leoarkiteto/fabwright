@@ -6,6 +6,8 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+## [0.17.0-beta] - 2026-12-22
+
 ### Added
 
 - **You are told when a workflow changes a test that was already there.** Rewriting an assertion makes the suite pass without showing that the old behaviour still holds. Fabwright now lists existing tests that were rewritten, removed or turned off, gives the list to the reviewer, and does not complete the workflow until the final report explains each one. Added tests are not listed. It checks that a reason is given, not that it is a good one (ADR-0038).
@@ -270,7 +272,8 @@ First tagged release: the QUICK, STANDARD and FULL-SPEC workflows, delegated wor
 - A workflow can be cancelled, with your approval.
 - Review findings that do not block completion are recorded as open issues.
 
-[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.16.0-beta...HEAD
+[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.17.0-beta...HEAD
+[0.17.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.16.0-beta...v0.17.0-beta
 [0.16.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.15.0-beta...v0.16.0-beta
 [0.15.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.14.0-beta...v0.15.0-beta
 [0.14.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.13.0-beta...v0.14.0-beta
