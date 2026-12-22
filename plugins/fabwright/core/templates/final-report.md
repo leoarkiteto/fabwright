@@ -21,6 +21,10 @@ Workflow: `<id>` · Mode: <QUICK|STANDARD|FULL-SPEC> · Status: <COMPLETED|FAILE
 |---|---|---|
 <QUICK: list the task's acceptance criteria instead. List every `Security (<area>)` criterion as its own row, with the reviewer's status and evidence. A criterion checked by an e2e test is `met` only if the final `e2e` result passed; cite the test and the e2e row below. A criterion checked by the verifier is `met` when the run observed it; cite its evidence and the section below. A criterion checked by a test never takes its status from the verifier.>
 
+## Existing tests changed
+<Only when `run-validation --set final` lists some. Otherwise omit the section. One list item per file, not a table. Completion is refused while one is missing.>
+- `<path>`: <what it asserted before; what changed; why the old expectation is no longer right: the request asks for it, the test checked a detail and not behaviour, or only a call was adapted to a new signature. Files with the same reason may share an item>
+
 ## Validation (actually executed)
 | Kind | Command | Result | Evidence |
 |---|---|---|---|

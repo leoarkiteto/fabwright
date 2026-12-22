@@ -113,6 +113,7 @@ Quando uma mudança abrange vários componentes, ou altera uma interface, uma m�
 `.fabwright/workflows/<id>/final-report.md`, que cobre:
 - o que mudou, arquivo por arquivo;
 - os resultados de validação: cada comando como passou, falhou ou foi pulado, com o motivo. "Não configurado" nunca aparece como passou. Uma verificação que já passou no mesmo código não roda de novo, e uma verificação rodada com os placeholders de `validation.env` diz isso. Numa correção de bug, uma linha `regression` diz se o novo teste falha sem o fix (`red-check`);
+- os testes existentes que o workflow mudou, removeu ou desativou, cada um com o motivo. Leia estes primeiro: depois de uma mudança assim, uma suíte que passa não mostra mais que o comportamento antigo continua valendo;
 - os resultados das revisões, e se cada revisão foi independente;
 - issues em aberto com sua severidade;
 - qualquer coisa que o orquestrador precisou fazer por conta própria;
