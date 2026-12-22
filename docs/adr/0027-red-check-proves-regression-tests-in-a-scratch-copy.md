@@ -20,7 +20,7 @@ A regression test proves something only if it fails without the fix. In a replay
 
 - A bug fix's regression test is checked against the old code by a command, not by a model's reasoning.
 - Each check runs the given tests twice, plus a `git archive` of the base commit. For a large repository (many assets) the archive is the slow part.
-- Appending file paths to the test command works for runners that take paths or patterns (Jest, Vitest, `node --test`, pytest, RSpec). It does not for `go test`, which takes packages: the control fails and the result is `not_run`.
+- Appending file paths to the test command works for runners that take paths or patterns (Jest, Vitest, `node --test`, pytest, RSpec). It does not for `go test`, which takes packages (handled since the 2026-12-22 amendment).
 - Tests that need untracked files (`.env.local`) fail the control in the copy, since Fabwright never copies them: `not_run`.
 - A new helper the test imports must be listed in `--tests`, or the red run fails on a missing module. That still reads as `passed`; the log shows the import error, and the reviewer judges it.
 
@@ -30,3 +30,12 @@ A regression test proves something only if it fails without the fix. In a replay
 - **A `git worktree` at `baseRef`.** Rejected: it writes to `.git` (worktree metadata), and leaves state behind if the process dies.
 - **One run without the fix only.** Rejected: any setup failure in the copy would look like a red test.
 - **A required check.** Rejected for now: too many projects need untracked files or non-path test selection. `failed` blocks; `not_run` is reported.
+
+## Amendment (2026-12-22): Go tests, and no automatic install through the links
+
+In the comparison with plain Claude Code (2026-12-19 to 22), the automatic check was `not_run` 12 out of 12 times on Go and pnpm repositories; it worked only on the Jest one. There were two causes:
+
+- **Go (7 checks).** `go test ./... 'x_test.go'` is an error. A plain `[cd DIR &&] [VAR=x] go test [flags] [packages]` is now rewritten: the packages become those of the given `_test.go` files, and `-run` selects the tests those files declare (the whole package when a file declares none, or has suite methods). Any other form (`make test`, pipes, `-args`, quoted flags) still gets the files appended, and ends as `not_run`. A control in which Go reports that no test ran is `not_run` too, since Go exits 0.
+- **pnpm (5 checks).** Recent pnpm versions check the dependencies before running a script and install when the project looks out of date, as the copy does. The install failed in those runs, but in a small reproduction with pnpm 12 it succeeded, followed the symlink and rewrote the checkout's `node_modules` to point into the copy, which is then deleted. That broke this ADR's rule that the checkout is only read. Both runs now set `pnpm_config_verify_deps_before_run=false` (and the `npm_config_` spelling for older versions), and `UV_NO_SYNC=1`, because `uv run` syncs the linked `.venv` in the same way.
+
+Replayed on clones of the same repositories, with the agents' own test files, all 12 checks gave `passed`. The uv setting was not reproduced. A test command that installs explicitly (`pnpm install && pnpm test`) can still write through the links, and tools may write their caches inside `node_modules` (Vite does).
