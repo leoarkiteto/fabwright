@@ -1,6 +1,6 @@
 {
   "name": "fabwright",
-  "version": "0.15.0-beta",
+  "version": "0.16.0-beta",
   "description": "Fabwright: task classification, QUICK / STANDARD / FULL-SPEC workflows, dependency-aware orchestration and independent review, with deterministic state in .fabwright/.",
   "author": { "name": "Leo Franca" },
   "license": "MIT",

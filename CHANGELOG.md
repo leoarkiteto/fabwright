@@ -6,6 +6,8 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+## [0.16.0-beta] - 2026-12-22
+
 ### Changed
 
 - **A QUICK change to shared code now gets an independent code review.** Before, QUICK was reviewed only when a risk dimension scored 2. The new policy value `on_shared_code`, the default of `review.code.quick`, also asks for a review when `regressionRisk` scored 1. In every mode, the orchestrator now looks for other implementations and wrappers of shared code when it plans, and reviewers check for them. One that would defeat the change goes into the scope, or becomes a question to you in the plan approval, instead of a line under "Out". These QUICK workflows cost more and take longer: on the one task measured, $1.30 to $1.56 instead of about $0.40, and all three runs were correct where earlier ones were not. To keep the old behaviour, set `review.code.quick` to `on_risk`. Versions before this one reject a config that uses `on_shared_code` ([ADR-0037](docs/adr/0037-review-quick-changes-to-shared-code.md)).
@@ -251,7 +253,8 @@ First tagged release: the QUICK, STANDARD and FULL-SPEC workflows, delegated wor
 - A workflow can be cancelled, with your approval.
 - Review findings that do not block completion are recorded as open issues.
 
-[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.15.0-beta...HEAD
+[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.16.0-beta...HEAD
+[0.16.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.15.0-beta...v0.16.0-beta
 [0.15.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.14.0-beta...v0.15.0-beta
 [0.14.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.13.0-beta...v0.14.0-beta
 [0.13.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.12.0-beta...v0.13.0-beta
