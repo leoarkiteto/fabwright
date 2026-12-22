@@ -107,6 +107,7 @@ flowchart TD
 - An approved change can go back once to fix non-required findings, so that you do not need a second workflow for them. `review.fixNonRequired` controls it ([configuration](configuration.md)).
 - An acceptance criterion that is not met blocks completion unless you accept it.
 - **A bug fix's regression test is proven before the review.** `fabwright-state red-check` runs it in a scratch copy of the base commit, with the change (it must pass) and without it (it must fail). Your checkout is not touched. A test that passes without the fix blocks completion.
+- **The code reviewer can test the change.** It writes small tests for cases yours do not cover, and `fabwright-state probe` runs them in a scratch copy with your approved test command. They stay in the workflow's `probes/` folder and never enter your code. The reviewer also checks the result against the decisions in your request, even where the approved plan says something else.
 - **In `integrating`, the order is:** final validation except `build` and `e2e` → the verifier, when the plan has criteria for it → `build` and `e2e` → the final report. A check that already passed on the same code is not run again.
 
 ## 4. FULL-SPEC

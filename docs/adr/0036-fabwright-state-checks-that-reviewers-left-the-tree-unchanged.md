@@ -24,6 +24,8 @@ Reviewers have Bash, so they can run tests, and their prompt forbids changing fi
 - The plan review in FULL-SPEC does not use it: the reviewer reads the plan, and nothing in the tree is under review.
 - No eval or real session has run with it yet. The unit tests cover the snapshot, the refusal and the e2e folders.
 
+> Amended by ADR-0039: the code reviewer has the Write tool, for its probes only; a hook denies its other writes.
+
 ## Considered Options
 
 - **Keep the `git status` comparison in the prompt.** Rejected: weaker, and paid for in turns.

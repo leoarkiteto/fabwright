@@ -36,6 +36,7 @@ Status of enforcement (updated each phase):
 | Validation commands approved by the user in this checkout; claimed approvals confirmed in a prompt | `lib/approvals.mjs`, `lib/hooks.mjs`, an ask rule from `init` | 0.15 |
 | Commands that change state run one at a time per checkout (ADR-0035) | `lib/store.mjs` (`withStateLock`, `updateManifest`), `fabwright-state` | 0.15 |
 | Reviewers leave the working tree unchanged (ADR-0036) | `lib/validation-run.mjs` (`treeSnapshot`), `fabwright-state review-start` / `review` | 0.15 |
+| Reviewers' probes run in a scratch copy; reviewers write nothing else (ADR-0039) | `lib/red-check.mjs` (`probe`), `lib/hooks.mjs` (`guardReviewerWrite`), `fabwright-state probe` | 0.17 |
 | Existing tests that the workflow changed are listed and explained in the final report (ADR-0038) | `lib/test-changes.mjs`, `lib/state.mjs` | 0.17 |
 | A workflow never commits | `lib/hooks.mjs` command guard (ADR-0033, amendment) | 0.15 |
 | Verifier setup: hash-bound plan, secrets file ignored by git and covered by `protectedPaths` | `lib/verifier-setup.mjs`, `bin/fabwright-install` | 0.13 |

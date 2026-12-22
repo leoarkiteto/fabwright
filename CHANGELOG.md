@@ -10,6 +10,12 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 - **You are told when a workflow changes a test that was already there.** Rewriting an assertion makes the suite pass without showing that the old behaviour still holds. Fabwright now lists existing tests that were rewritten, removed or turned off, gives the list to the reviewer, and does not complete the workflow until the final report explains each one. Added tests are not listed. It checks that a reason is given, not that it is a good one (ADR-0038).
 
+- **The code reviewer can test the change instead of only reading it.** It writes small tests for cases yours do not cover, and the new `fabwright-state probe` runs them in a scratch copy with your approved test command, with and without the change. Your files are not touched. Expect reviews to take longer and cost more; by how much is not measured yet ([ADR-0039](docs/adr/0039-reviewers-run-probes-and-hold-the-plan-to-the-request.md)).
+
+### Changed
+
+- **What your request decides stands, even when the plan says otherwise.** If Fabwright wants to depart from an explicit decision in your request, it asks you in the plan approval. The reviewer treats an unasked departure as a required fix (ADR-0039).
+
 ## [0.16.0-beta] - 2026-12-22
 
 ### Changed

@@ -5,7 +5,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findFabwrightRoot, guardCommand, guardFile, guardBrowser, browserTool, guardVerifierBrief, isAgentTool, preToolDeny, preToolAsk, approvalRequest, isApprovalsFile, sessionNotice, compactNotice, relPath, isManifest, isFabwrightConfig, toolPath, formatCommandFor, runFormat, extractReport, reportBlock, contractContext } from "./hooks.mjs";
+import { findFabwrightRoot, guardCommand, guardFile, guardReviewerWrite, guardBrowser, browserTool, guardVerifierBrief, isAgentTool, preToolDeny, preToolAsk, approvalRequest, isApprovalsFile, sessionNotice, compactNotice, relPath, isManifest, isFabwrightConfig, toolPath, formatCommandFor, runFormat, extractReport, reportBlock, contractContext } from "./hooks.mjs";
 import { mayFallBackTo } from "./worktree.mjs";
 
 const SILENT = { exitCode: 0, stdout: "" };
@@ -83,6 +83,7 @@ export async function handle(event, input = {}, env = process.env) {
             pathGuard: Boolean(toggles.commandGuard),
             manifestGuard: Boolean(toggles.manifestValidation),
           });
+          if (!verdict && toggles.commandGuard) verdict = guardReviewerWrite(tool, input.tool_input, config, root, input.agent_type);
         }
         if (verdict) return json(preToolDeny(verdict.reason, { broken: workflowActive ? [] : broken.map((b) => b.id) }));
         return approval ? json(preToolAsk(approval)) : SILENT;

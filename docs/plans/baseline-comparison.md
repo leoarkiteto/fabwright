@@ -193,7 +193,34 @@ Pairs judged in both orders; a win needs both. Counts are over 36 pairs (12 task
 | A vs C | A 2, C 20, same 14 | A 14, C 3, same 19 | A 4, C 32 | A 3, **C 30**, same 3 |
 | B vs C | B 5, C 16, same 15 | B 13, C 6, same 17 | B 14, C 20, same 2 |  B 9, **C 22**, same 5 |
 
-The judge prefers both workflow arms to plain Claude Code, mostly for their tests. Between them it prefers arm C, on correctness too, while the hidden tests favour Fabwright. The hidden tests are the primary measure; the judge is a single model reading diffs and is weaker evidence (section 5). The disagreement is reported, not resolved.
+The judge prefers both workflow arms to plain Claude Code, mostly for their tests. Between them it prefers arm C, on correctness too, while the hidden tests favour Fabwright. The hidden tests are the primary measure; the judge is a single model reading diffs and is weaker evidence (section 5). The disagreement is examined below.
+
+#### Why the judge prefers arm C
+
+Added on 2026-12-22 from the saved verdicts, diffs and transcripts; no new model runs. The grouping by cause is one reader's judgement.
+
+Arm C won 16 pairs on correctness and Fabwright 5:
+
+| Cause of the 16 | Pairs |
+|---|---|
+| A QUICK run with no reviewer (arm C always has one) | 4 |
+| Fabwright saw the problem, or part of it, and left it: out of scope in the plan, a non-required finding or a recommendation | 7 |
+| A reviewer approved the change without seeing it | 5 |
+
+- **Fabwright's reviewers did not experiment.** None of the 27 first-round code reviews wrote a test or script of its own; 17 of arm C's 37 did. Fabwright's reviewer is Opus and arm C's was Sonnet, so the model does not explain it. The reviewer contract allowed only reading and the validation commands.
+- **The plan replaced the request.** In two of three runs of one private task the plan widened a route the request had limited to two roles, and the reviewers followed the plan.
+- **Findings became follow-ups.** Fabwright recorded 57 issues without fixing them, in 19 runs. Arm C edited files after its review in 31 of 36. In one run (react-hook-form B-1) the fix was skipped to stay inside the harness's cost cap.
+
+**Is the judge right?** Three of its claims were reproduced on copies of the runs, and all three hold:
+- **urfave/cli:** with Fabwright's run 1, typing `db:m` and Tab in bash 3.2 corrupts the line; arm C's run 1 completes it. Arm C's runs 1 and 2 fail the hidden test because it simulates a shell that does not split words at `:`, so there the hidden test undervalues arm C.
+- **Echo, run 1:** Fabwright's change recurses when a `Before` hook calls `Flush`, and commits a 200 before it panics on a writer that cannot flush. Arm C's does neither.
+- **lipgloss, runs 1 and 2:** Fabwright's change puts escape codes between a letter and its combining accent; arm C's keeps them together. The original code splits them too.
+
+A fourth, on react-hook-form run 1 (a controller loses its ref when another with the same name unmounts), was not reproduced: the test written for it also fails on the original code.
+
+**Limits.** The judge leans to larger changes: the winner on correctness had more source lines in 16 of 21 pairs. Arm C's extra work also cost it: in Hono `methodOverride` run 1 it changed how the form is parsed, unasked, and failed 4 of 6 hidden tests.
+
+0.16 already reviews QUICK changes to shared code (ADR-0037). ADR-0039 lets reviewers run experiments and holds the plan to the request. Neither has been measured against the judge.
 
 ### Cost, time and attention
 

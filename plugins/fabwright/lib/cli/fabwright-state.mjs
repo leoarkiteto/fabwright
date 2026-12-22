@@ -15,7 +15,7 @@ import { formatErrors } from "../schema.mjs";
 import { checkDesignId, nodeSlug, fetchDesignImage, readSavedDesignImage, writeBytesAtomic } from "../design.mjs";
 import { isProtected, guardCommand } from "../hooks.mjs";
 import * as V from "../validation-run.mjs";
-import { redCheck } from "../red-check.mjs";
+import { redCheck, probe, DEPENDENCY_DIRS } from "../red-check.mjs";
 import { existingTestChanges, testChangesLine } from "../test-changes.mjs";
 import { approveCommands, approvalsPath, describeCommands, unapprovedCommands } from "../approvals.mjs";
 import { scopeWarnings } from "../glob.mjs";
@@ -83,6 +83,10 @@ Review, validation, records
                                          working tree so review can check it is unchanged
   review ID --file F                     validate + store a review report, print the decision; refused when the working tree
                                          changed since review-start
+  probe ID --tests F,F                   for reviewers: run tests that try to break the change, in a scratch
+                                         copy. Write each as .fabwright/workflows/ID/probes/F.probe, where F is
+                                         its path in the repository. A probe that does not pass also runs at
+                                         baseRef, to tell whether the change broke it (ADR-0039)
   plan-review ID --file F                validate + store the FULL-SPEC architecture review of the plan
   verification ID --file F               record a verifier run (evidence/V<n>.md and evidence/V<n>/ must exist);
                                          each not_observed outcome opens an issue
@@ -194,7 +198,7 @@ export function run(argv, io = {}) {
 // git or a download), which take the lock only around each manifest write
 // (store.updateManifest), so a parallel call does not wait for minutes.
 const UNLOCKED = new Set(["help", "guide", "list", "show", "validate", "config", "resume-summary", "issues", "next", "route",
-  "providers", "discovery-evidence", "spec-check", "discovery-check", "run-validation", "red-check", "deliver", "fetch-design-image"]);
+  "providers", "discovery-evidence", "spec-check", "discovery-check", "run-validation", "red-check", "probe", "deliver", "fetch-design-image"]);
 
 /** runCommand under the checkout's state lock, unless the command is in UNLOCKED (ADR-0035). */
 function lockedRun(argv, io = {}) {
@@ -566,15 +570,17 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const routes = kinds.map((k) => ({ role: `${k}-reviewer`, ...routeFor(config, `${k}-reviewer`, m0.mode), kind: k }));
         const testChanges = existingTestChanges(root, m0.baseRef) ?? [];
         const testLine = testChangesLine(testChanges);
+        const probes = Boolean(m0.baseRef && (m0.validationCommands ?? V.snapshotCommands(config)).test);
         const lines = [
           `review round ${round} of ${m0.review.maxIterations}; required: ${kinds.join(", ") || "none"}`,
           `implementedBy for the brief: ${JSON.stringify(implementedBy)}; taskIds: ${JSON.stringify(taskIds)}`,
           ...(snapshot ? [`untracked files for the brief: ${Object.entries(snapshot.files).filter(([, v]) => v.startsWith("??")).map(([p]) => p).join(", ") || "none"}`] : []),
           ...(testLine ? [`${testLine}; list them in the brief`] : []),
+          ...(kinds.includes("code") ? [probes ? `probes: the code reviewer can test the change with fabwright-state probe ${m0.id}` : "probes: not available (no test command, or no baseRef); say so in the brief"] : []),
           ...routes.map((r) => `${r.kind} review: ${routeLine({ ...r, priorAttempts: 0 })}`),
           snapshot ? `working tree recorded (${Object.keys(snapshot.files).length} changed files); fabwright-state review checks that the reviewers changed none of it` : "not a git repository: the read-only check cannot run; say so in the final report",
         ];
-        out(lines.join("\n"), { round, kinds, implementedBy, taskIds, routes, testChanges, snapshot: snapshot ? rel : null });
+        out(lines.join("\n"), { round, kinds, implementedBy, taskIds, routes, testChanges, probes, snapshot: snapshot ? rel : null });
         return 0;
       }
       case "review": {
@@ -733,6 +739,39 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const shown = r.verdict.status === "passed" ? r.red.output : r.verdict.status === "failed" && r.red.exitCode === 0 ? "" : r.verdict.status === "not_run" ? r.control.output : r.red.output;
         const nextC = S.nextAction(m, config);
         out(`regression: ${r.verdict.status}: ${r.verdict.summary}; log ${log}${shown ? `\n  last lines:\n${V.tail(shown).replace(/^/gm, "    ")}` : ""}\nnext: ${nextC.action} — ${nextC.detail}`, { result, restored: r.restored, linked: r.linked, next: nextC });
+        return 0;
+      }
+      case "probe": {
+        const m0 = load(requireId());
+        if (m0.status !== "reviewing") throw new S.StateError(`probe is for reviewers, while the workflow is reviewing (now ${m0.status})`);
+        if (!m0.baseRef) throw new S.StateError("the workflow has no baseRef to copy");
+        const commands = m0.validationCommands ?? V.snapshotCommands(config);
+        if (!commands.test) throw new S.StateError("no test command recorded for this workflow (validation.commands.test); review by reading");
+        const denied = guardCommand(commands.test, config, { root });
+        if (denied) throw new S.StateError(`validation.commands.test is denied by the Fabwright andon (${denied.reason})`);
+        // A reviewer never speaks for the user: --user-approved is not read here.
+        requireApprovedCommands(commands, m0.validationEnv, false);
+        const probesDir = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/probes`;
+        const files = {};
+        for (const raw of String(need(flags, "tests")).split(",").map((p) => p.trim()).filter(Boolean)) {
+          const p = store.repoRelative(root, raw);
+          const parts = p.split("/");
+          if (p.startsWith(`${store.FABWRIGHT_DIR}/`)) throw new UsageError(`--tests ${p}: give the test's path in the repository, without ${probesDir}/ and .probe`);
+          if (parts.some((x) => DEPENDENCY_DIRS.includes(x) || x === ".git")) throw new UsageError(`--tests ${p}: a probe never goes in a dependency folder`);
+          if (isProtected(p, config)) throw new UsageError(`--tests ${p}: matches security.protectedPaths`);
+          if (existsSync(join(root, p))) throw new UsageError(`--tests ${p}: the repository already has this file; give the probe a new name`);
+          const src = join(root, probesDir, `${p}.probe`);
+          if (!existsSync(src)) throw new UsageError(`--tests ${p}: write the test to ${probesDir}/${p}.probe first`);
+          files[p] = readFileSync(src, "utf8");
+        }
+        const r = probe({ root, baseRef: m0.baseRef, files, command: commands.test, timeoutSeconds: config.validation.timeoutSeconds ?? 600, isProtected: (p) => isProtected(p, config) });
+        const abs = join(root, probesDir);
+        const n = readdirSync(abs).filter((f) => /^probe-\d+\.log$/.test(f)).length + 1;
+        const log = `${probesDir}/probe-${n}.log`;
+        const ran = (title, x) => `## ${title}: exit ${x.exitCode}${x.timedOut ? " (timed out)" : ""}\n${x.output}\n`;
+        store.writeTextAtomic(join(root, log), `$ ${r.command}\n${r.verdict.status}: ${r.verdict.summary}\n\n${Object.entries(files).map(([p, s]) => `## ${p}\n${s}\n`).join("\n")}\n${ran("With the change", r.current)}${r.base ? `\n${ran("Without the change", r.base)}` : ""}`);
+        const last = (title, x) => `\n  ${title}, last lines:\n${V.tail(x.output).replace(/^/gm, "    ")}`;
+        out(`probe: ${r.verdict.status}: ${r.verdict.summary}; log ${log}${last("with the change", r.current)}${r.base ? last("without the change", r.base) : ""}`, { ...r.verdict, command: r.command, log });
         return 0;
       }
       case "validation": {

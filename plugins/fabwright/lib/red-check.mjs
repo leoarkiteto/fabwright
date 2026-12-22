@@ -6,11 +6,14 @@
 //      (must fail).
 // The user's working tree, index and .git are never written: the copy comes
 // from `git archive`, and dependency folders are symlinked, not copied.
+//
+// fabwright-state probe (ADR-0039) uses the same copy to run a test a reviewer
+// wrote to try to break the change.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix } from "node:path";
+import { dirname, join, posix, sep } from "node:path";
 import { runShell } from "./validation-run.mjs";
 
 const git = (root, args, opts = {}) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1024 * 1024 * 1024, ...opts });
@@ -35,7 +38,7 @@ function inCommit(root, ref, path) {
 }
 
 // Dependency folders that tests need and git does not hold.
-const DEPENDENCY_DIRS = ["node_modules", ".venv", "venv"];
+export const DEPENDENCY_DIRS = ["node_modules", ".venv", "venv"];
 
 /** Symlink the dependency folders of the root and of each tracked package into `dir`. */
 export function linkDependencies(root, dir, baseRef) {
@@ -156,27 +159,83 @@ export function redVerdict(control, red, baseRef) {
 }
 
 /**
- * Run the red check. `tests`: repository-relative test files (and the helpers
- * they need that the change added), kept at their current version in both runs.
- * Returns { control, red, verdict, linked, restored }.
+ * Call `use(dir, changed)` with a scratch copy of the repository as it is now: baseRef plus
+ * `changed`, every change of the workflow outside protected paths. The copy is removed afterwards.
  */
-export function redCheck({ root, baseRef, tests, command, timeoutSeconds, isProtected }) {
+function inScratchCopy({ root, baseRef, isProtected, extra = [] }, use) {
   const dir = mkdtempSync(join(tmpdir(), "fabwright-red-"));
   try {
     // A pristine copy of baseRef, from git's objects: nothing in the checkout is touched.
     const tar = git(root, ["archive", "--format=tar", baseRef]);
     execFileSync("tar", ["-x", "-f", "-", "-C", dir], { input: tar, stdio: ["pipe", "ignore", "pipe"], maxBuffer: 1024 * 1024 * 1024 });
     const changed = changedFiles(root, baseRef).filter((p) => !isProtected(p));
-    for (const p of new Set([...changed, ...tests])) useCurrent(root, dir, p);
-    const linked = linkDependencies(root, dir, baseRef);
+    for (const p of new Set([...changed, ...extra])) useCurrent(root, dir, p);
+    return use(dir, changed, linkDependencies(root, dir, baseRef));
+  } finally {
+    // rm does not follow the dependency symlinks: their targets stay.
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Run the red check. `tests`: repository-relative test files (and the helpers
+ * they need that the change added), kept at their current version in both runs.
+ * Returns { control, red, verdict, linked, restored }.
+ */
+export function redCheck({ root, baseRef, tests, command, timeoutSeconds, isProtected }) {
+  return inScratchCopy({ root, baseRef, isProtected, extra: tests }, (dir, changed, linked) => {
     const full = limitToTests(command, tests, (p) => readFileSync(join(root, p), "utf8"));
     const control = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
     const restored = changed.filter((p) => !tests.includes(p));
     for (const p of restored) useBase(root, dir, baseRef, p);
     const red = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
     return { command: full, control, red, verdict: redVerdict(control, red, baseRef), linked, restored };
-  } finally {
-    // rm does not follow the dependency symlinks: their targets stay.
-    rmSync(dir, { recursive: true, force: true });
+  });
+}
+
+/** What a probe showed. `base` is null when the probe passed, since it then runs once. */
+export function probeVerdict(current, base, baseRef) {
+  const short = String(baseRef).slice(0, 8);
+  if (current.exitCode === 0 && !current.timedOut) {
+    if (GO_NOTHING_RAN.test(current.output ?? "")) return { status: "not_run", summary: "no test ran in the probe's package: check its name, its package and its build tags" };
+    return { status: "passed", summary: "the change behaves as the probe expects" };
   }
+  const how = current.timedOut ? "times out" : `fails (exit ${current.exitCode})`;
+  if (base.exitCode === 0 && !base.timedOut && !GO_NOTHING_RAN.test(base.output ?? "")) return { status: "failed", introduced: true, summary: `${how} with the change and passes without it (${short}): the change broke this` };
+  return { status: "failed", introduced: false, summary: `${how} with the change, and does not pass without it (${short}) either: the behaviour is older, the probe uses code the change adds, or the probe itself is wrong; read both outputs` };
+}
+
+/**
+ * Run a reviewer's probe: test files that exist only in the scratch copy.
+ * `files`: repository-relative path -> source. Runs them with the change and,
+ * when they do not pass, once more with every changed file back at baseRef.
+ */
+export function probe({ root, baseRef, files, command, timeoutSeconds, isProtected }) {
+  return inScratchCopy({ root, baseRef, isProtected }, (dir, changed) => {
+    const tests = Object.keys(files);
+    const top = realpathSync(dir);
+    const place = () => {
+      for (const [path, source] of Object.entries(files)) {
+        const dst = join(dir, path);
+        // A folder of the copy may be a link out of it: never create or write through one.
+        let parent = dirname(dst);
+        while (!existsSync(parent)) parent = dirname(parent);
+        const real = realpathSync(parent);
+        if (real !== top && !real.startsWith(top + sep)) throw new Error(`${path} is reached through a link that leaves the scratch copy`);
+        mkdirSync(dirname(dst), { recursive: true });
+        rmSync(dst, { force: true }); // a link is replaced, not followed
+        writeFileSync(dst, source);
+      }
+    };
+    place();
+    const full = limitToTests(command, tests, (p) => files[p]);
+    const current = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
+    let base = null;
+    if (current.exitCode !== 0 || current.timedOut) {
+      for (const p of changed) useBase(root, dir, baseRef, p);
+      place();
+      base = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
+    }
+    return { command: full, current, base, verdict: probeVerdict(current, base, baseRef) };
+  });
 }
