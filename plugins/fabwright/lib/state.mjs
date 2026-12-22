@@ -1078,8 +1078,11 @@ export function finalReportFailures(m, reportText, testChanges = []) {
     if (missing.length) failures.push(`the final report does not mention unresolved issue(s) ${missing.join(", ")}; list them under Open issues and record the report again`);
     const unnamed = (m.followsUp ?? []).filter((f) => !reportText.includes(f.workflow) || f.issues.some((i) => !new RegExp(`\\b${i}\\b`).test(reportText)));
     if (unnamed.length) failures.push(`the final report does not name the follow-up issues this workflow fixes (${unnamed.map((f) => `${f.workflow} ${f.issues.join(", ")}`).join("; ")}); name them, or take back one it did not fix with fabwright-state follows ${m.id} --drop <workflow>:<issue>`);
-    const unnamedCases = unchangedCases(m.tasks).filter((u) => !namesCase(reportText, u.name)).map((u) => `"${u.name}"`);
+    const cases = unchangedCases(m.tasks);
+    const unnamedCases = cases.filter((u) => !namesCase(reportText, u.name)).map((u) => `"${u.name}"`);
     if (unnamedCases.length) failures.push(`the final report does not say whether the case(s) left out stayed as they were: ${unnamedCases.join(", ")}. Give each its row under Requirements and acceptance, with the name as the criterion writes it, and record the report again`);
+    const claimed = cases.filter((u) => u.byReading && namesCase(reportText, u.name) && !reportText.split("\n").some((l) => namesCase(l, u.name) && /\b(not_verifiable|not_met|partial)\b/.test(l))).map((u) => `"${u.name}"`);
+    if (claimed.length) failures.push(`the final report does not say that nobody ran the case(s) ${claimed.join(", ")}: their criterion is verified by reading, so the row that names each one has the status not_verifiable. Correct it and record the report again`);
     const unexplained = unexplainedTestChanges(testChanges, reportText);
     if (unexplained.length) failures.push(`the final report does not explain why existing tests changed: ${unexplained.map((c) => `${c.path} (${c.change})`).join(", ")}. Under "Existing tests changed", add a list item for each, with the path in backticks, what it asserted before and why that is no longer right; or restore the test. Then record the report again`);
   }

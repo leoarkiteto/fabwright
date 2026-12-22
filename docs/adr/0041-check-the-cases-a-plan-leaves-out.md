@@ -12,6 +12,8 @@ The user had approved leaving out a case that stays as it is, and got one that b
 - **A case the plan leaves out, and that runs through changed code, gets an acceptance criterion:** `Unchanged (<case>): <what it does today>, verified by <test or check>`. The plan approval says what the case does today and whether that was run or only read. It does not state what the case will do.
 - **The case is checked the way a user reaches it:** typed in the shell, sent as a request, clicked. The reviewer contract asks the same of every probe.
 - **`fabwright-state` enforces the rest.** A code review is rejected without a coverage item, with evidence, for each such criterion. It is also rejected when the case is `not_met` and no finding is required. `transition completed` is refused until the final report names each case. A criterion that starts with `Unchanged:` or `Unchanged (` but does not have the full form is refused with the plan.
+- **A case that was run before the change is run again after it,** with the same steps, before each review whose code it runs through. The steps are in the criterion.
+- **`verified by reading` is for a case that cannot be run here, and is never `met`.** `fabwright-state` rejects a code review that says so, and a final report whose row for the case does not say `not_verifiable` (or `not_met` or `partial`).
 - **`not_verifiable` is allowed, and is reported.** Some cases cannot be run where the workflow runs. The user then reads that nobody checked it.
 
 This reuses the form of `Security (<area>): …` (ADR-0020), so there is no new config key, schema or command.
@@ -23,7 +25,8 @@ This reuses the form of `Security (<area>): …` (ADR-0020), so there is no new 
 - A reviewer that forgets the item is sent back once, which costs a second report (ADR-0040). The match ignores quotes, case and spacing, and accepts the criterion's ID, to keep that rare.
 - QUICK runs without a review get only the check on the final report.
 - To fit the reviewer contract's size limit, some of its explanations were shortened.
-- **Not measured.** The rule was tested offline, and replayed on the saved state of one of the two runs with the criterion added by hand. No model has worked with it yet.
+- The CLI recognises the words "verified by reading" and nothing else. It cannot tell a real run from a direct call to an inner function when the criterion names a test.
+- **Little evidence.** See the first runs below. The two rules about reading and repeating came out of them and have only been tested offline.
 
 ## Considered Options
 
@@ -31,3 +34,12 @@ This reuses the form of `Security (<area>): …` (ADR-0020), so there is no new 
 - **Read the "Out" list from `plan.md` and demand a criterion.** Rejected: plans are written in the user's language and in free text, so the CLI would guess.
 - **Only add an instruction.** Rejected: the final report already had to separate what was verified from what was assumed, and both runs had that instruction.
 - **Fix the case instead of leaving it out.** It is the user's choice. With the case checked, they can make it on what really happens.
+
+## First runs (2026-12-22)
+
+Two runs of the same urfave/cli task on the first version of this decision, which did not have the rules about reading and repeating ($1.93 and $1.75). Both plans wrote the criterion, and both ran the case in an interactive bash before the approval and told the user what it did.
+
+- **Run 2** repeated the case after the change, found that `db:m` and Tab typed `db:db:migrate`, and fixed it before the review.
+- **Run 1** wrote "verified by reading", though it had run the case. Its reviewer called the completion function with split words, which bash 3.2 does not pass, noted that this was not an interactive Tab, and marked the case `met`. The final report repeated that, and the defect shipped.
+
+Run 1 is why reading no longer counts as `met`. Replayed on the saved files of both runs, the new checks reject both reviews and the final report of run 1, and accept those of run 2. Details in `docs/plans/baseline-comparison.md`, section 13.

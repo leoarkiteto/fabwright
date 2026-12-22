@@ -163,13 +163,14 @@ export const namesCase = (text, name) => flat(text).includes(flat(name));
 
 /**
  * The cases the plan leaves out and says stay as they are: the acceptance criteria
- * `Unchanged (<case>): <what it does today>, verified by …` (ADR-0041), as { name, id }.
+ * `Unchanged (<case>): <what it does today>, verified by …` (ADR-0041), as { name, id, byReading }.
+ * `byReading`: the criterion says nobody runs the case, so nothing can show it is met.
  */
 export function unchangedCases(tasks) {
   const cases = new Map();
   for (const t of tasks ?? []) for (const c of t.acceptanceCriteria ?? []) {
     const hit = String(c).match(UNCHANGED);
-    if (hit && !cases.has(flat(hit[2]))) cases.set(flat(hit[2]), { name: hit[2], id: hit[1] ?? null });
+    if (hit && !cases.has(flat(hit[2]))) cases.set(flat(hit[2]), { name: hit[2], id: hit[1] ?? null, byReading: /verified by reading/i.test(c) });
   }
   return [...cases.values()];
 }
@@ -243,6 +244,8 @@ export function checkReviewReport(report, { criterionIds: ids = new Set(), taskI
       const items = (report.requirementsCoverage ?? []).filter((c) => (u.id && namedIds(c.ref, new Set([u.id])).length) || (/unchanged/i.test(c.ref) && namesCase(c.ref, u.name)));
       if (!items.some((c) => c.evidence?.trim())) {
         errors.push({ path: "$.requirementsCoverage", message: `no item with evidence for "Unchanged (${u.name})": the user was told this case stays as it is. Run it with the change, or mark it not_verifiable and say why` });
+      } else if (u.byReading && items.some((c) => c.status === "met")) {
+        errors.push({ path: "$.requirementsCoverage", message: `"Unchanged (${u.name})" is verified by reading, so it cannot be met: mark it not_verifiable, with what you read or ran as evidence` });
       } else if (items.some((c) => c.status === "not_met") && !required.length) {
         errors.push({ path: "$.findings", message: `"Unchanged (${u.name})" is not_met and no finding is required: the change alters a case the user was told stays as it is` });
       }
