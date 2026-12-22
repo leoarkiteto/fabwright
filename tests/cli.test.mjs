@@ -509,6 +509,11 @@ test("guide serves core procedures and refuses traversal", () => {
   assert.match(fs(["guide"]).out, /workflows\/quick/);
   assert.match(fs(["guide", "workflows/quick"]).out, /^# QUICK Workflow/);
   assert.equal(fs(["guide", "../lib/state"]).code, 1);
+  for (const name of ["probe", "agents/probes"]) {
+    const r = fs(["guide", name]);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /it is a command:\n {2}probe ID --tests F,F [\s\S]*\(ADR-0039\)$/, "a command's name answers with its usage only");
+  }
   assert.equal(fs(["guide", "schemas/task.schema.json"]).code, 1);
 });
 

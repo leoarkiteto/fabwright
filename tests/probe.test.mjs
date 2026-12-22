@@ -94,6 +94,11 @@ test("probe refuses files it should not write, and any other moment of the workf
     assert.match(w.run("probe", w.id, "--tests", "../out.test.mjs").err, /outside the repository/);
     assert.match(w.run("probe", w.id, "--tests", "tests/none.test.mjs").err, /write the test to .*none\.test\.mjs\.probe first/);
     assert.equal(w.run("probe", w.id).code, 2, "--tests is required");
+    for (const command of ["probe", "red-check"]) {
+      const r = w.run(command, w.id, "--tests", "tests/a.test.mjs", "tests/b.test.mjs");
+      assert.equal(r.code, 2);
+      assert.match(r.err, /unexpected tests\/b\.test\.mjs: separate the --tests paths with commas/);
+    }
     w.setStatus("executing");
     assert.match(w.run("probe", w.id, "--tests", "tests/none.test.mjs").err, /while the workflow is reviewing/);
   } finally {

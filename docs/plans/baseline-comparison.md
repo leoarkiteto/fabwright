@@ -220,7 +220,7 @@ A fourth, on react-hook-form run 1 (a controller loses its ref when another with
 
 **Limits.** The judge leans to larger changes: the winner on correctness had more source lines in 16 of 21 pairs. Arm C's extra work also cost it: in Hono `methodOverride` run 1 it changed how the form is parsed, unasked, and failed 4 of 6 hidden tests.
 
-0.16 already reviews QUICK changes to shared code (ADR-0037). ADR-0039 lets reviewers run experiments and holds the plan to the request. Neither has been measured against the judge.
+0.16 already reviews QUICK changes to shared code (ADR-0037). ADR-0039 lets reviewers run experiments and holds the plan to the request. Neither has been measured against the judge; ADR-0039 records two Echo runs with it.
 
 ### Cost, time and attention
 
