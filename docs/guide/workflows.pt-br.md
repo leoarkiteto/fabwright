@@ -108,6 +108,7 @@ flowchart TD
 - Um critério de aceite não atendido bloqueia a conclusão, a menos que você o aceite.
 - **O teste de regressão de uma correção de bug é provado antes da revisão.** O `fabwright-state red-check` o roda numa cópia temporária do commit base, com a mudança (precisa passar) e sem ela (precisa falhar). O seu checkout não é tocado. Um teste que passa sem o fix bloqueia a conclusão.
 - **O revisor de código pode testar a mudança.** Ele escreve pequenos testes para casos que os seus não cobrem, e o `fabwright-state probe` os roda numa cópia temporária com o seu comando de teste aprovado. Eles ficam na pasta `probes/` do workflow e nunca entram no seu código. O revisor também confere o resultado com as decisões do seu pedido, mesmo quando o plano aprovado diz outra coisa.
+- **Um caso que o plano deixa de fora é verificado, não previsto.** Quando o plano deixa de fora um caso que passa pelo código alterado, a aprovação diz o que ele faz hoje, e o plano ganha um critério `Unchanged (<caso>): …`. O revisor de código precisa rodar o caso ou dizer por que não conseguiu, e o relatório final cita o caso. Se a mudança o alterou, a revisão devolve o trabalho.
 - **Em `integrating`, a ordem é:** validação final menos `build` e `e2e` → o verifier, quando o plano tem critérios para ele → `build` e `e2e` → o relatório final. Uma verificação que já passou no mesmo código não roda de novo.
 
 ## 4. FULL-SPEC

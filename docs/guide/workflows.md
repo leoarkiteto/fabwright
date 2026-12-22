@@ -108,6 +108,7 @@ flowchart TD
 - An acceptance criterion that is not met blocks completion unless you accept it.
 - **A bug fix's regression test is proven before the review.** `fabwright-state red-check` runs it in a scratch copy of the base commit, with the change (it must pass) and without it (it must fail). Your checkout is not touched. A test that passes without the fix blocks completion.
 - **The code reviewer can test the change.** It writes small tests for cases yours do not cover, and `fabwright-state probe` runs them in a scratch copy with your approved test command. They stay in the workflow's `probes/` folder and never enter your code. The reviewer also checks the result against the decisions in your request, even where the approved plan says something else.
+- **A case the plan leaves out is checked, not predicted.** When the plan leaves out a case that runs through the changed code, the approval tells you what it does today, and the plan gets a criterion `Unchanged (<case>): …`. The code reviewer must run the case or say why it could not, and the final report names it. If the change altered it, the review sends the work back.
 - **In `integrating`, the order is:** final validation except `build` and `e2e` → the verifier, when the plan has criteria for it → `build` and `e2e` → the final report. A check that already passed on the same code is not run again.
 
 ## 4. FULL-SPEC

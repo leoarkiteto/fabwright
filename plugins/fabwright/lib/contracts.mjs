@@ -155,6 +155,32 @@ export function criterionIds(tasks) {
   return ids;
 }
 
+const UNCHANGED = /^(?:([A-Z]+-[0-9]+)[:.]?\s+)?Unchanged \((.+?)\):\s*\S/;
+const flat = (s) => String(s ?? "").toLowerCase().replace(/[`*"'“”]/g, "").replace(/\s+/g, " ").trim();
+
+/** Whether `text` names the case of an `Unchanged (<case>)` criterion, whatever its quotes and spacing. */
+export const namesCase = (text, name) => flat(text).includes(flat(name));
+
+/**
+ * The cases the plan leaves out and says stay as they are: the acceptance criteria
+ * `Unchanged (<case>): <what it does today>, verified by …` (ADR-0041), as { name, id }.
+ */
+export function unchangedCases(tasks) {
+  const cases = new Map();
+  for (const t of tasks ?? []) for (const c of t.acceptanceCriteria ?? []) {
+    const hit = String(c).match(UNCHANGED);
+    if (hit && !cases.has(flat(hit[2]))) cases.set(flat(hit[2]), { name: hit[2], id: hit[1] ?? null });
+  }
+  return [...cases.values()];
+}
+
+/** Criteria that start like an `Unchanged` one and would not be recognised, so nothing would check them. */
+export function unchangedCriteriaErrors(tasks) {
+  return (tasks ?? []).flatMap((t, i) => (t.acceptanceCriteria ?? [])
+    .filter((c) => /^(?:[A-Z]+-[0-9]+[:.]?\s+)?Unchanged\s*[:(]/.test(c) && !UNCHANGED.test(c))
+    .map((c) => ({ path: `$.tasks[${i}].acceptanceCriteria`, message: `"${c.slice(0, 60)}" must read "Unchanged (<short name of the case>): <what it does today>, verified by <test or check>"` })));
+}
+
 /** The workflow's criterion IDs that `text` names. */
 const namedIds = (text, ids) => (String(text ?? "").match(CRITERION_ID) ?? []).filter((id) => ids.has(id));
 
@@ -176,9 +202,10 @@ export function normalizeReport(report) {
  * Rules tying the review outcome to its findings. `criterionIds` (from
  * `criterionIds(m.tasks)`) enables the rules for test findings about a
  * named criterion (ADR-0028); without it they do not run. `taskIds`, when
- * given, is the set such a finding's `taskId` must belong to.
+ * given, is the set such a finding's `taskId` must belong to. `unchanged` (from
+ * `unchangedCases(m.tasks)`) lists the cases a code review must check (ADR-0041).
  */
-export function checkReviewReport(report, { criterionIds: ids = new Set(), taskIds = null } = {}) {
+export function checkReviewReport(report, { criterionIds: ids = new Set(), taskIds = null, unchanged = [] } = {}) {
   const errors = schemas().validate(schemaId("review-report"), report);
   if (errors.length) return errors;
   const testedIds = new Map(); // criterion ID -> finding IDs of test findings that name it
@@ -211,6 +238,16 @@ export function checkReviewReport(report, { criterionIds: ids = new Set(), taskI
     }
   });
   const required = report.findings.filter((f) => f.required);
+  if (report.kind === "code" && report.outcome !== "BLOCKED") {
+    for (const u of unchanged) {
+      const items = (report.requirementsCoverage ?? []).filter((c) => (u.id && namedIds(c.ref, new Set([u.id])).length) || (/unchanged/i.test(c.ref) && namesCase(c.ref, u.name)));
+      if (!items.some((c) => c.evidence?.trim())) {
+        errors.push({ path: "$.requirementsCoverage", message: `no item with evidence for "Unchanged (${u.name})": the user was told this case stays as it is. Run it with the change, or mark it not_verifiable and say why` });
+      } else if (items.some((c) => c.status === "not_met") && !required.length) {
+        errors.push({ path: "$.findings", message: `"Unchanged (${u.name})" is not_met and no finding is required: the change alters a case the user was told stays as it is` });
+      }
+    }
+  }
   const severe = report.findings.filter((f) => f.severity === "critical" || f.severity === "high");
   switch (report.outcome) {
     case "APPROVED":

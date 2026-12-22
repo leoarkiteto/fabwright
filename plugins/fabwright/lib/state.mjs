@@ -2,7 +2,7 @@
 // (docs/contracts/workflow-state.md). Pure functions: every operation takes a
 // manifest and returns a new one, or throws StateError. No I/O here.
 
-import { schemas, schemaId } from "./contracts.mjs";
+import { schemas, schemaId, namesCase, unchangedCases, unchangedCriteriaErrors } from "./contracts.mjs";
 import { globsMayOverlap } from "./glob.mjs";
 import { reviewRequired } from "./classify.mjs";
 import { unexplainedTestChanges } from "./test-changes.mjs";
@@ -170,7 +170,7 @@ export function validatePlan(m, config, { requirementIds = [] } = {}) {
       errors.push({ path: `$.tasks[${i}].isolation`, message: "worktree isolation is disabled by config" });
     }
   }
-  errors.push(...securityCriteriaErrors(m));
+  errors.push(...securityCriteriaErrors(m), ...unchangedCriteriaErrors(m.tasks));
   const referenced = new Set(m.tasks.flatMap((t) => t.requirementRefs ?? []));
   for (const r of requirementIds.filter((r) => r.startsWith("FR-"))) {
     if (!referenced.has(r)) errors.push({ path: "$.tasks", message: `${r} is not referenced by any task` });
@@ -1064,7 +1064,8 @@ export function reportStaleness(m) {
 /**
  * Why the recorded final report cannot close the workflow: it predates later
  * issues, validation results or verifier runs, or it leaves out an unresolved
- * issue or an existing test that changed (ADR-0038). `reportText` is the
+ * issue, an existing test that changed (ADR-0038) or a case the plan said stays
+ * as it is (ADR-0041). `reportText` is the
  * file's content (undefined: not checked here; null: the file is missing).
  */
 export function finalReportFailures(m, reportText, testChanges = []) {
@@ -1077,6 +1078,8 @@ export function finalReportFailures(m, reportText, testChanges = []) {
     if (missing.length) failures.push(`the final report does not mention unresolved issue(s) ${missing.join(", ")}; list them under Open issues and record the report again`);
     const unnamed = (m.followsUp ?? []).filter((f) => !reportText.includes(f.workflow) || f.issues.some((i) => !new RegExp(`\\b${i}\\b`).test(reportText)));
     if (unnamed.length) failures.push(`the final report does not name the follow-up issues this workflow fixes (${unnamed.map((f) => `${f.workflow} ${f.issues.join(", ")}`).join("; ")}); name them, or take back one it did not fix with fabwright-state follows ${m.id} --drop <workflow>:<issue>`);
+    const unnamedCases = unchangedCases(m.tasks).filter((u) => !namesCase(reportText, u.name)).map((u) => `"${u.name}"`);
+    if (unnamedCases.length) failures.push(`the final report does not say whether the case(s) left out stayed as they were: ${unnamedCases.join(", ")}. Give each its row under Requirements and acceptance, with the name as the criterion writes it, and record the report again`);
     const unexplained = unexplainedTestChanges(testChanges, reportText);
     if (unexplained.length) failures.push(`the final report does not explain why existing tests changed: ${unexplained.map((c) => `${c.path} (${c.change})`).join(", ")}. Under "Existing tests changed", add a list item for each, with the path in backticks, what it asserted before and why that is no longer right; or restore the test. Then record the report again`);
   }

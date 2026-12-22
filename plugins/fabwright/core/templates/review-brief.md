@@ -10,7 +10,7 @@
 Read `.fabwright/workflows/<workflowId>/request.md`: the request exactly as the user gave it. (Give this path; do not paste the request here.)
 
 ## Requirements and acceptance criteria
-<Spec path plus the FR/NFR/AC/SC list; or the plan's inline requirements; or the QUICK task's acceptance criteria>
+<Spec path plus the FR/NFR/AC/SC list; or the plan's inline requirements; or the QUICK task's acceptance criteria. Copy each `Unchanged (<case>): …` criterion in full: the reviewer must run that case>
 
 ## Plan
 <path to plan.md, plus a 3–5 line summary of the approach. Name what the user decided to leave out, or to do differently from the request, when you asked, or "nothing"; an approved plan that only says so is not that decision>
