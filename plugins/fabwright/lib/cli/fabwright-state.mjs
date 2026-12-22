@@ -6,7 +6,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as S from "../state.mjs";
 import * as store from "../store.mjs";
-import { loadConfig, checkReviewReport, checkWorkerReport, normalizeReport, criterionIds, resolveModel, resolveEffort, schemas, schemaId } from "../contracts.mjs";
+import { loadConfig, checkReviewReport, checkWorkerReport, normalizeReport, criterionIds, unchangedCases, resolveModel, resolveEffort, schemas, schemaId } from "../contracts.mjs";
 import { execFileSync } from "node:child_process";
 import { classify, needsConfirmation, ClassificationError } from "../classify.mjs";
 import { detectGrillWithDocs, detectSpecKit, selectSpecProvider, discoveryEvidence } from "../providers.mjs";
@@ -659,7 +659,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
             throw new S.StateError(`the working tree changed after review-start, so this review is discarded: ${changed.slice(0, 20).join(", ")}${changed.length > 20 ? ` and ${changed.length - 20} more` : ""}. Record a high issue (source "orchestrator: reviewer modified files"), tell the user what changed without reverting it, then run review-start again and re-run that reviewer once with a reminder that it is read-only`);
           }
         }
-        const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks), taskIds: m0.tasks.map((t) => t.id) });
+        const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks), taskIds: m0.tasks.map((t) => t.id), unchanged: unchangedCases(m0.tasks) });
         if (!errors.length) errors.push(...S.reviewIndependenceErrors(m0, report));
         if (errors.length) throw new S.StateError("review report rejected", errors);
         const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/reviews/${report.attempt}-${report.kind}.json`;

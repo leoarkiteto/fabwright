@@ -6,6 +6,10 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Changed
+
+- **A case the plan leaves out is checked, not predicted.** Fabwright could tell you that a case it left out would stay as it is, without trying it, and the change could make it worse. Now the plan says what the case does today and gives it a criterion, `Unchanged (<case>): …`. The code reviewer must run it or say why it could not, and the final report must name it. Reviewers are also told to test the way a user would, not only through an inner function. Not yet measured in real runs ([ADR-0041](docs/adr/0041-check-the-cases-a-plan-leaves-out.md)).
+
 ## [0.17.0-beta] - 2026-12-22
 
 ### Added

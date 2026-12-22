@@ -881,6 +881,7 @@ How the logical components above map onto Claude Code mechanisms, as verified in
 | Reviewer probes | The code reviewer writes tests that try to break the change; `fabwright-state probe` runs them in a scratch copy, with and without the change | ADR-0039 |
 | Cheaper review rounds | A hook saves the reviewer's report; a polish that only adds proven tests needs no review; a lint or typecheck failure the base already had is an issue, not a question | ADR-0040 |
 | Changed tests | `fabwright-state` lists existing tests the workflow rewrote, removed or turned off; completion needs a reason for each | ADR-0038 |
+| Cases left out | A case the plan leaves out but the change runs through gets an `Unchanged (<case>)` criterion; the code review must cover it and the final report must name it | ADR-0041 |
 | Rules / project instructions | Plugins cannot ship rules: optional `.claude/rules/fabwright-workflow.md` written by `init` | ADR-0001 |
 | Hooks | Plugin `hooks/hooks.json` → `hooks/fabwright-hook.mjs`; inert unless a Fabwright workflow is active (docs/contracts/hooks.md) | ADR-0011 |
 | Installer | `fabwright:init` skill + `fabwright-install` CLI (`lib/installer.mjs`), receipt `.fabwright/install.json`, hash-bound approval | ADR-0001, ADR-0010 |

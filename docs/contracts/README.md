@@ -38,6 +38,7 @@ Status of enforcement (updated each phase):
 | Reviewers leave the working tree unchanged (ADR-0036) | `lib/validation-run.mjs` (`treeSnapshot`), `fabwright-state review-start` / `review` | 0.15 |
 | Reviewers' probes run in a scratch copy; reviewers write nothing else (ADR-0039) | `lib/red-check.mjs` (`probe`), `lib/hooks.mjs` (`guardReviewerWrite`), `fabwright-state probe` | 0.17 |
 | Existing tests that the workflow changed are listed and explained in the final report (ADR-0038) | `lib/test-changes.mjs`, `lib/state.mjs` | 0.17 |
+| A case the plan leaves out is covered by the code review and named in the final report (ADR-0041) | `lib/contracts.mjs` (`unchangedCases`, `checkReviewReport`), `lib/state.mjs` (`finalReportFailures`) | 0.18 |
 | A polish skips its review only when it adds tests that pass, and fail without the change (ADR-0040) | `lib/polish.mjs`, `lib/state.mjs` (`setPolishChecked`), `fabwright-state review-start` | 0.17 |
 | A static check's failure is waived only when `baseRef` fails with the same output (ADR-0040) | `lib/red-check.mjs` (`failedBefore`), `fabwright-state run-validation` | 0.17 |
 | A workflow never commits | `lib/hooks.mjs` command guard (ADR-0033, amendment) | 0.15 |

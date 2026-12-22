@@ -60,6 +60,7 @@ Skip `info` findings, and findings that a later round shows as already fixed. Th
 1. `fabwright-state transition <id> executing --reason "review round <n> NEEDS_CHANGES: <required finding IDs>"`
 2. For each task with required findings: `fabwright-state task <id> <T> --status pending`. Its next brief carries those findings verbatim in "Previous attempt feedback". Add the same task's non-required findings of severity `medium` that have a `suggestedChange`, marked as not required: the task runs again anyway. Do not reopen a task only for those.
    - The CLI also reopens the task's completed transitive dependants (for example the integration task that tested it) and prints `reopened dependants: …`. They run again after it, with `reopenedBy` set; brief them as in `execution.md` ("Reopened dependants"). Do not set them back to `completed` without running them.
+   - **An `Unchanged (…)` criterion that is `not_met`:** the user left that case out because you said it stayed as it was. If the fix fits the task, it is ordinary rework. If it needs work the user left out, tell them what the case does now, and ask whether to fix it or accept it.
 3. Required findings that have no `taskId`: if a fix fits inside an existing task's scope, attach the finding to that task. Otherwise, go to replanning and add a fix task.
 4. Continue with `execution.md`. When the tasks complete, a new review round starts. The CLI enforces the limit of `review.maxIterations` rounds (default 3).
 

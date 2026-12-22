@@ -19,7 +19,7 @@ Workflow: `<id>` · Mode: <QUICK|STANDARD|FULL-SPEC> · Status: <COMPLETED|FAILE
 ## Requirements and acceptance
 | Ref | Status (met / partial / not_met / not_verifiable) | Evidence |
 |---|---|---|
-<QUICK: list the task's acceptance criteria instead. List every `Security (<area>)` criterion as its own row, with the reviewer's status and evidence. A criterion checked by an e2e test is `met` only if the final `e2e` result passed; cite the test and the e2e row below. A criterion checked by the verifier is `met` when the run observed it; cite its evidence and the section below. A criterion checked by a test never takes its status from the verifier.>
+<QUICK: list the task's acceptance criteria instead. List every `Security (<area>)` and `Unchanged (<case>)` criterion as its own row, with the reviewer's status and evidence. Keep the name of the case as the criterion writes it. An `Unchanged` case nobody could run is `not_verifiable`: name it under "Not verified" too, and do not write that it is unaffected. A criterion checked by an e2e test is `met` only if the final `e2e` result passed; cite the test and the e2e row below. A criterion checked by the verifier is `met` when the run observed it; cite its evidence and the section below. A criterion checked by a test never takes its status from the verifier.>
 
 ## Existing tests changed
 <Only when `run-validation --set final` lists some. Otherwise omit the section. One list item per file, not a table. Completion is refused while one is missing.>

@@ -109,6 +109,7 @@ Recording the `finalReport` artifact also records `reportBasis`: each issue's st
 - anything in that basis changed since (an issue added or its status changed, a new validation result, a new verifier run): the report was written before the last decision, so it is rewritten and recorded again. `next` says so too;
 - the report file is missing;
 - the report does not mention an unresolved issue (`open`, `accepted_risk` or `escalated`) by its ID;
+- the report does not name the case of an `Unchanged (<case>): …` acceptance criterion (ADR-0041; quotes, case and spacing are ignored);
 - the report does not explain an existing test the workflow changed (below).
 
 **Existing tests changed (ADR-0038).** `review-start`, `run-validation --set final` and `transition completed` compare test files with `baseRef` (`lib/test-changes.mjs`). A file is listed when it existed there and lines of it were changed or removed, it was deleted, or a skip or `only` marker was added. Moved lines, imports, comments, punctuation and whitespace do not count, and neither do added tests. Test files are recognised by path: `test/`, `tests/`, `spec/`, `__tests__/`, `testdata/`, `e2e/` and the like, and names such as `x_test.go`, `x.spec.ts`, `test_x.py`, `XTest.java`, `x.snap`; Markdown is left out. The report explains each one in a list item with the path in backticks and a reason; a table row does not count. The CLI checks that a reason is there, not that it is right. Without a `baseRef` there is no check.
