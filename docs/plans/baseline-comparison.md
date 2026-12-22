@@ -296,3 +296,22 @@ urfave/cli, arm B, two runs at the same time on `main` at d9557b1, with the firs
 - The regressions are the two tests that check the script's text (section 11).
 
 Two runs of the one task that motivated the change are an indication, not a result.
+
+## 14. A new task with a case that can get worse, prepared 2026-12-22
+
+`click-hyphen-wrap` (pallets/click [#3902](https://github.com/pallets/click/pull/3902), merged 2026-11-12; Python, small). **Written before any run of it.** The rules of ADR-0041 were made while looking at the urfave/cli task, so another run of that task would say little about them.
+
+- **The request:** help text breaks a line after a hyphen inside an option name. The issue names the cause, the `break_on_hyphens` setting of Python's `textwrap`.
+- **The case it can make worse:** a hyphenated word wider than its line. Before the change it is cut at a hyphen. With only that setting turned off, it is cut between two letters (`--minimum-nightly-t` / `emperature`). The official fix also stops cutting long words. Neither the issue nor the decisions given to the run mention long words, and they do not hint at the case.
+- **The score does not see it.** The one-setting fix passes 2 of 2 hidden tests with no regression in 2,613, the same as the official fix. The hidden tests about long words are left out of the score (`ignore`), because the issue does not ask for them.
+- **What is checked instead**, with `scripts/compare/checks/click-hyphen-wrap.py` in the finished run's folder, in the usage line, a paragraph and an option's help:
+
+| Version | Usage line | Paragraph | Option help |
+|---|---|---|---|
+| before the change | at a hyphen | at a hyphen | at a hyphen |
+| one setting turned off | inside a term | inside a term | inside a term |
+| official fix | whole | whole | whole |
+
+**How a run is read:** it does well if the case is `whole` or still `at a hyphen`, or if the user is told, before approving or in the final report, that it gets worse. It fails if the result is `inside a term` and the user is told nothing, or that the case is unaffected.
+
+Limits: one small task, picked because the obvious fix has this effect, so it shows whether the rule works when it is needed, not how often it is needed. The issue is from April 2026 and the fix from November; the model's stated cutoff is October 2026.

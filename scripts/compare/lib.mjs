@@ -116,7 +116,33 @@ export function parseVitestJson(text, root = "") {
   return { tests, failedPackages };
 }
 
+const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const unescapeXml = (s) => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : XML_ENTITIES[name] ?? all));
+
+/**
+ * pytest's `--junitxml` report with `junit_family=xunit1`, which names each test's file → the same shape.
+ * Keys are "<file>::<test>", or "<file>::<Class>.<test>". A file that cannot be collected is in failedPackages.
+ */
+export function parsePytestXml(text) {
+  const tests = new Map();
+  const failedPackages = new Set();
+  const cases = [...String(text).matchAll(/<testcase\b((?:\s+[\w:-]+="[^"]*")*)\s*(?:\/>|>([\s\S]*?)<\/testcase>)/g)];
+  if (!cases.length) return { tests, failedPackages: new Set(["(no test results)"]) };
+  for (const [, attributes, body = ""] of cases) {
+    const a = Object.fromEntries([...attributes.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], unescapeXml(m[2])]));
+    if (!a.classname) { failedPackages.add(a.name); continue; }
+    const file = a.file ?? `${a.classname.replaceAll(".", "/")}.py`;
+    const cls = a.classname.slice(file.replace(/\.py$/, "").length + 1);
+    const status = /<(failure|error)\b/.test(body) ? "fail" : /<skipped\b/.test(body) ? "skip" : "pass";
+    const key = `${file}::${cls ? `${cls}.` : ""}${a.name}`;
+    // A test that passes and then fails in teardown is reported twice.
+    tests.set(key, tests.get(key) === "fail" ? "fail" : status);
+  }
+  return { tests, failedPackages };
+}
+
 export function parseTests(format, text, root) {
+  if (format === "pytest-xml") return parsePytestXml(text);
   if (format === "go-json") return parseGoTestJson(text);
   if (format === "vitest-json" || format === "jest-json") return parseVitestJson(text, root); // the same JSON shape
   throw new Error(`unknown test format ${format}`);
