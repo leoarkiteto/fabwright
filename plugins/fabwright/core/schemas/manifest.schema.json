@@ -194,6 +194,16 @@
           "type": "integer",
           "minimum": 1
         },
+        "polishChecked": {
+          "description": "The polish only added these tests, and they passed the checks that stand in for a review (ADR-0040). Removed when the workflow goes back to executing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["at", "tests"],
+          "properties": {
+            "at": { "$ref": "fabwright/common.schema.json#/$defs/timestamp" },
+            "tests": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          }
+        },
         "history": {
           "type": "array",
           "items": {

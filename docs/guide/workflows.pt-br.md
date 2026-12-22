@@ -186,6 +186,7 @@ flowchart TD
 - O rework reabre também as dependentes já concluídas da tarefa (por exemplo, a tarefa de QA que a testou). Elas rodam de novo depois dela, e o brief diz o que mudou (ADR-0019).
 - Um worker que recebe uma negação do "Fabwright andon" para e reporta `blocked`. Ele nunca contorna a negação.
 - Um relatório de revisão é rejeitado e devolvido uma vez quando quebra uma regra que o `fabwright-state` confere. Uma delas: um teste faltando para um critério do workflow é no mínimo `medium` e precisa indicar a tarefa e o teste a adicionar, para que a rodada extra possa corrigi-lo (ADR-0028).
+- Quando a rodada extra só acrescentou testes, o próprio `review-start` os confere: eles precisam passar, e falhar sem a mudança. Se for assim, não há segunda revisão. Se um teste foi reescrito ou qualquer outra coisa mudou, a revisão de código acontece (ADR-0040).
 
 ## 6. Modelo de status
 

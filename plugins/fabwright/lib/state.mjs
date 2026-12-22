@@ -211,17 +211,26 @@ function latestRound(m) {
 
 /** The workflow went back to fix an approved round's findings, and no round has reviewed the fix yet (ADR-0024). */
 export function polishUnreviewed(m) {
-  return m.review.polishedRound != null && m.review.polishedRound === m.review.attempts;
+  return m.review.polishedRound != null && m.review.polishedRound === m.review.attempts && !m.review.polishChecked;
+}
+
+/** The polish only added tests, and they passed the checks that stand in for its review (ADR-0040). */
+export function setPolishChecked(m, tests, now = nowIso()) {
+  if (m.status !== "reviewing" || !polishUnreviewed(m)) throw new StateError("no polish is waiting for a review");
+  const next = clone(m);
+  next.review.polishChecked = { at: now, tests };
+  next.updatedAt = now;
+  return assertValid(next);
 }
 
 /**
- * Review kinds the current round must have. The round after a polish reviews
+ * Review kinds a round must have: the current one, or the one about to start. The round after a polish reviews
  * only the polished findings, so it needs the code review alone, unless the
  * policy requires no code review (ADR-0024, amendment).
  */
-export function requiredReviewKinds(m, config) {
+export function requiredReviewKinds(m, config, round = m.review.attempts) {
   const needed = ["code", "architecture"].filter((k) => reviewRequired(k, m.mode, m.classification, config));
-  const afterPolish = m.review.polishedRound != null && m.review.attempts === m.review.polishedRound + 1;
+  const afterPolish = m.review.polishedRound != null && round === m.review.polishedRound + 1;
   return afterPolish && needed.includes("code") ? ["code"] : needed;
 }
 
@@ -282,7 +291,8 @@ function guardFailures(m, to, config, { userApproved = false, reportText, testCh
     if (!m.artifacts.finalReport) failures.push("no final report recorded");
     else failures.push(...finalReportFailures(m, reportText, testChanges));
     failures.push(...verificationFailures(m, config, { userApproved }));
-    const failed = latestValidation(m).filter((v) => v.status === "failed");
+    // One that failed the same way before the change is an open issue instead (ADR-0040).
+    const failed = latestValidation(m).filter((v) => v.status === "failed" && !v.predates);
     // A failure that predates the workflow may be accepted by the user, but
     // only explicitly: with --user-approved and an issue recorded as accepted_risk.
     if (failed.length && !userApproved) {
@@ -327,6 +337,8 @@ export function transition(m, to, opts = {}, config) {
   if (from === "reviewing" && to === "executing" && !latestRound(m).some((h) => h.outcome === "NEEDS_CHANGES")) {
     next.review.polishedRound = m.review.attempts;
   }
+  // More work after the check: what it covered is no longer the whole polish.
+  if (to === "executing") delete next.review.polishChecked;
   next.status = to;
   next.blockedOn = opts.blockedOn ?? null;
   next.updatedAt = now;
@@ -610,6 +622,7 @@ export function reviewDecision(m, config) {
   if (polish.length && !m.review.polishedRound && m.review.attempts < m.review.maxIterations) {
     return { action: "polish", findings: polish, detail: `approved; fix ${polish.map((p) => `${p.finding} (${p.taskId})`).join(", ")} in one more round before integrating` };
   }
+  if (m.review.polishChecked) return { action: "integrate", detail: "all required reviews approved; the polish only added tests, which passed and fail without the change, so it needs no review" };
   return { action: "integrate", detail: "all required reviews approved" };
 }
 
@@ -637,6 +650,17 @@ export function latestValidation(m) {
   const latest = new Map();
   for (const v of m.validation) latest.set(v.command, v);
   return [...latest.values()];
+}
+
+/**
+ * Record a failure that baseRef has too: the result, and an open issue the final
+ * report must name (one per kind, while it is unresolved). See ADR-0040.
+ */
+export function addOldFailure(m, result, now = nowIso()) {
+  const next = addValidation(m, { ...result, predates: true }, now);
+  const source = `run-validation ${result.kind}`;
+  if (next.issues.some((i) => i.source === source && i.status !== "resolved")) return next;
+  return addIssue(next, { severity: "low", source, description: `${result.command} already failed before this workflow, with the same output (${result.log})` }, now);
 }
 
 // ------------------------------------------------------------ verification

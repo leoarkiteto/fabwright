@@ -39,7 +39,7 @@ Run `V<n>` · Status: <completed | partial | blocked> · Note: `evidence/V<n>.md
 - <blocked: the reason, and the user's decision to go on without verification>
 
 ## Review
-<Rounds, reviewers, outcomes. State explicitly whether the review was independent. If no review ran, say so and why. If a round was sent back to polish non-required findings, name them.>
+<Rounds, reviewers, outcomes. State explicitly whether the review was independent. If no review ran, say so and why. If a round was sent back to polish non-required findings, name them. If that polish only added tests and got no review, say that a command checked them.>
 
 ## Providers
 - Discovery: <provider used / not applicable / unavailable, with fallback>

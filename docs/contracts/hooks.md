@@ -98,6 +98,8 @@ Runtime check (2026-12-01, Claude Code 2.1.333, headless, Haiku): a `fabwright:q
 
   A report with problems gets `{"decision": "block", "reason": …}`. Claude Code then keeps the subagent running and delivers the reason as its next instruction: the errors, a request not to redo the work or change files, and the guide that has the report format. The subagent fixes its JSON in its own context, which is much cheaper than failing the attempt and briefing a new worker.
 - **One round only.** When the payload has `stop_hook_active: true`, the subagent has already been sent back once, and the hook stays silent. A report that is still invalid reaches the orchestrator, which handles it as before (execution.md step 3, review.md step 5). So the hook cannot loop.
+- **It saves the reviewer's report (ADR-0040).** When a routed reviewer stops and its report is not sent back, the hook writes it to the workflow's `inbox/review-<kind>.json` (`inbox/plan-review.json` while `planning`), where `fabwright-state review` / `plan-review` reads it. It does so also with `hooks.reportValidation` off, and also for a report still invalid after the correction round, which the command then refuses. `review-start` removes what an earlier round left there.
+- **Labels are not errors.** A command in `validationStatus` whose `kind` is not a known one (`vet`, `race`) is read as `custom`, here and in the CLI.
 - **Never stricter than the CLI.** The hook rejects only what `fabwright-state report` / `review` would reject. The CLI stays the authority: it still checks every report it receives.
 
 Runtime check (2026-12-01, Claude Code 2.1.333, headless): a `fabwright:qa-worker` that ended without a JSON block was sent back with the reason, and its second stop went through.

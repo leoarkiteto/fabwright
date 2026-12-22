@@ -15,9 +15,12 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 ### Changed
 
 - **What your request decides stands, even when the plan says otherwise.** If Fabwright wants to depart from an explicit decision in your request, it asks you in the plan approval. The reviewer treats an unasked departure as a required fix (ADR-0039).
+- **STANDARD workflows waste a little less.** Reviewers' reports are saved by a hook instead of being written out again by the orchestrator, and are no longer sent back over the label of a command. When the extra round only added tests, Fabwright checks that they pass and fail without the change instead of paying for a second review. Expect a few percent, not a big drop: most of the cost is the reviews themselves ([ADR-0040](docs/adr/0040-spend-a-review-only-where-one-is-needed.md)).
+- **A lint or typecheck failure you already had no longer stops the workflow.** If the check fails with the same output on the commit the workflow started from, Fabwright records an issue, names it in the final report and goes on. Failing tests still stop and ask (ADR-0040).
 
 ### Fixed
 
+- **The review after the extra round asked for the architecture review again.** Only the code review is needed there, as ADR-0024 says.
 - **`red-check` refuses test files separated by a space.** It took the first and ignored the rest without saying so. Separate them with commas.
 
 ## [0.16.0-beta] - 2026-12-22

@@ -159,6 +159,20 @@ export function criterionIds(tasks) {
 const namedIds = (text, ids) => (String(text ?? "").match(CRITERION_ID) ?? []).filter((id) => ids.has(id));
 
 /**
+ * A report whose `validationStatus.commands[].kind` is a name of the agent's own
+ * ("vet", "race") gets "custom" there: the command itself says what ran, and
+ * sending the report back for the label costs a whole reply (ADR-0040).
+ */
+export function normalizeReport(report) {
+  const commands = report?.validationStatus?.commands;
+  if (!Array.isArray(commands)) return report;
+  const known = schemas().schemas.get(schemaId("common")).$defs.commandResult.properties.kind.enum;
+  const named = (c) => typeof c?.kind === "string" && !known.includes(c.kind);
+  if (!commands.some(named)) return report;
+  return { ...report, validationStatus: { ...report.validationStatus, commands: commands.map((c) => (named(c) ? { ...c, kind: "custom" } : c)) } };
+}
+
+/**
  * Rules tying the review outcome to its findings. `criterionIds` (from
  * `criterionIds(m.tasks)`) enables the rules for test findings about a
  * named criterion (ADR-0028); without it they do not run. `taskIds`, when
