@@ -16,6 +16,7 @@ import { checkDesignId, nodeSlug, fetchDesignImage, readSavedDesignImage, writeB
 import { isProtected, guardCommand } from "../hooks.mjs";
 import * as V from "../validation-run.mjs";
 import { redCheck } from "../red-check.mjs";
+import { existingTestChanges, testChangesLine } from "../test-changes.mjs";
 import { approveCommands, approvalsPath, describeCommands, unapprovedCommands } from "../approvals.mjs";
 import { scopeWarnings } from "../glob.mjs";
 import { gitStatus } from "../git.mjs";
@@ -78,7 +79,8 @@ Tasks
 Review, validation, records
   review-start ID                        begin a review round: prints the round, the required review kinds with
                                          each reviewer's agent, model and effort, and the implementers for the
-                                         brief; records the working tree so review can check it is unchanged
+                                         brief; lists existing tests the change rewrote (ADR-0038); records the
+                                         working tree so review can check it is unchanged
   review ID --file F                     validate + store a review report, print the decision; refused when the working tree
                                          changed since review-start
   plan-review ID --file F                validate + store the FULL-SPEC architecture review of the plan
@@ -468,7 +470,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         // The report's content is checked on completion (it must name every unresolved issue).
         const reportPath = to === "completed" && m0.artifacts.finalReport ? join(root, m0.artifacts.finalReport) : null;
         const reportText = reportPath ? (existsSync(reportPath) ? readFileSync(reportPath, "utf8") : null) : undefined;
-        const m = S.transition(m0, to, { reason: need(flags, "reason"), mode: flags.mode, userApproved: flags["user-approved"] === true, reportText }, config);
+        const m = S.transition(m0, to, { reason: need(flags, "reason"), mode: flags.mode, userApproved: flags["user-approved"] === true, reportText, testChanges: reportText ? existingTestChanges(root, m0.baseRef) ?? [] : [] }, config);
         save(m);
         // The workflow's own state is saved; updating the origins of its follow-ups never undoes that.
         const followNotes = to === "completed" || to === "cancelled" ? settleFollowUps(root, m, to, stderr) : [];
@@ -562,14 +564,17 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const taskIds = m0.tasks.map((t) => t.id);
         const implementedBy = [...new Set(m0.tasks.flatMap(S.taskImplementers))];
         const routes = kinds.map((k) => ({ role: `${k}-reviewer`, ...routeFor(config, `${k}-reviewer`, m0.mode), kind: k }));
+        const testChanges = existingTestChanges(root, m0.baseRef) ?? [];
+        const testLine = testChangesLine(testChanges);
         const lines = [
           `review round ${round} of ${m0.review.maxIterations}; required: ${kinds.join(", ") || "none"}`,
           `implementedBy for the brief: ${JSON.stringify(implementedBy)}; taskIds: ${JSON.stringify(taskIds)}`,
           ...(snapshot ? [`untracked files for the brief: ${Object.entries(snapshot.files).filter(([, v]) => v.startsWith("??")).map(([p]) => p).join(", ") || "none"}`] : []),
+          ...(testLine ? [`${testLine}; list them in the brief`] : []),
           ...routes.map((r) => `${r.kind} review: ${routeLine({ ...r, priorAttempts: 0 })}`),
           snapshot ? `working tree recorded (${Object.keys(snapshot.files).length} changed files); fabwright-state review checks that the reviewers changed none of it` : "not a git repository: the read-only check cannot run; say so in the final report",
         ];
-        out(lines.join("\n"), { round, kinds, implementedBy, taskIds, routes, snapshot: snapshot ? rel : null });
+        out(lines.join("\n"), { round, kinds, implementedBy, taskIds, routes, testChanges, snapshot: snapshot ? rel : null });
         return 0;
       }
       case "review": {
@@ -698,8 +703,11 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           results.push({ kind: step.kind, status, exitCode: r.exitCode, log, changedTree: before !== after });
         }
         if (waiting.length) lines.push(`${waiting.join(", ")}: not run yet; they run after the verifier`);
+        const testChanges = flags.set === "final" ? existingTestChanges(root, m.baseRef) ?? [] : [];
+        const testLine = testChangesLine(testChanges);
+        if (testLine) lines.push(`${testLine}; the final report must explain each one`);
         const nextV = S.nextAction(m, config);
-        out(`${lines.join("\n")}\nnext: ${nextV.action} — ${nextV.detail}`, { results, waiting, next: nextV });
+        out(`${lines.join("\n")}\nnext: ${nextV.action} — ${nextV.detail}`, { results, waiting, testChanges, next: nextV });
         return 0;
       }
       case "red-check": {

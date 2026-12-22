@@ -6,6 +6,10 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Added
+
+- **You are told when a workflow changes a test that was already there.** Rewriting an assertion makes the suite pass without showing that the old behaviour still holds. Fabwright now lists existing tests that were rewritten, removed or turned off, gives the list to the reviewer, and does not complete the workflow until the final report explains each one. Added tests are not listed. It checks that a reason is given, not that it is a good one (ADR-0038).
+
 ## [0.16.0-beta] - 2026-12-22
 
 ### Changed

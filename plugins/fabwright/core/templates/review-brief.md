@@ -27,6 +27,7 @@ Read `.fabwright/workflows/<workflowId>/request.md`: the request exactly as the 
 ## Change
 - Files changed per worker reports: <list>
 - New (untracked) files: <the list review-start printed>; read these, since they are not in `git diff`
+- Existing tests changed: <the list review-start printed, each with the reason the worker or you give for it; or "none">
 - Scopes: <task scope globs>
 
 ## Worker reports (claims to verify, not trust)

@@ -5,6 +5,7 @@
 import { schemas, schemaId } from "./contracts.mjs";
 import { globsMayOverlap } from "./glob.mjs";
 import { reviewRequired } from "./classify.mjs";
+import { unexplainedTestChanges } from "./test-changes.mjs";
 import { verifierCriteria, refMatchesCriterion, DESIGN_REF } from "./verification.mjs";
 
 export class StateError extends Error {
@@ -228,7 +229,7 @@ export function requiredReviewKinds(m, config) {
 const specGatePassed = (m) => m.history.some((h) => h.from === "specifying" && h.to === "planning");
 
 /** Guards beyond the transition table. Returns a list of reasons it is not allowed. */
-function guardFailures(m, to, config, { userApproved = false, reportText } = {}) {
+function guardFailures(m, to, config, { userApproved = false, reportText, testChanges } = {}) {
   const failures = [];
   const tasks = m.tasks;
   const allDone = tasks.length > 0 && tasks.every((t) => t.status === "completed");
@@ -279,7 +280,7 @@ function guardFailures(m, to, config, { userApproved = false, reportText } = {})
   }
   if (to === "completed") {
     if (!m.artifacts.finalReport) failures.push("no final report recorded");
-    else failures.push(...finalReportFailures(m, reportText));
+    else failures.push(...finalReportFailures(m, reportText, testChanges));
     failures.push(...verificationFailures(m, config, { userApproved }));
     const failed = latestValidation(m).filter((v) => v.status === "failed");
     // A failure that predates the workflow may be accepted by the user, but
@@ -296,7 +297,8 @@ function guardFailures(m, to, config, { userApproved = false, reportText } = {})
 /**
  * Move the workflow to `to`.
  * opts: { reason (required), now, mode (mode change), userApproved, blockedOn,
- *         reportText (the final report's content, checked on completion) }
+ *         reportText (the final report's content, checked on completion),
+ *         testChanges (existing tests the workflow changed, which that report must explain) }
  */
 export function transition(m, to, opts = {}, config) {
   const { reason, now = nowIso(), mode, userApproved = false } = opts;
@@ -318,7 +320,7 @@ export function transition(m, to, opts = {}, config) {
 
   const next = clone(m);
   next.mode = targetMode;
-  const failures = guardFailures(next, to, config, { userApproved, reportText: opts.reportText });
+  const failures = guardFailures(next, to, config, { userApproved, reportText: opts.reportText, testChanges: opts.testChanges });
   if (failures.length) throw new StateError(`cannot move ${from} -> ${to}: ${failures.join("; ")}`, failures.map((message) => ({ path: "$", message })));
 
   // An approved round sent back to fix non-required findings: allowed once (ADR-0024).
@@ -1038,10 +1040,10 @@ export function reportStaleness(m) {
 /**
  * Why the recorded final report cannot close the workflow: it predates later
  * issues, validation results or verifier runs, or it leaves out an unresolved
- * issue. `reportText` is the file's content (undefined: not checked here;
- * null: the file is missing).
+ * issue or an existing test that changed (ADR-0038). `reportText` is the
+ * file's content (undefined: not checked here; null: the file is missing).
  */
-export function finalReportFailures(m, reportText) {
+export function finalReportFailures(m, reportText, testChanges = []) {
   const failures = [];
   const stale = reportStaleness(m);
   if (stale.length) failures.push(`the final report predates later changes: ${stale.join("; ")}. Rewrite it from fabwright-state show and record it again (fabwright-state artifact ${m.id} finalReport <path>)`);
@@ -1051,6 +1053,8 @@ export function finalReportFailures(m, reportText) {
     if (missing.length) failures.push(`the final report does not mention unresolved issue(s) ${missing.join(", ")}; list them under Open issues and record the report again`);
     const unnamed = (m.followsUp ?? []).filter((f) => !reportText.includes(f.workflow) || f.issues.some((i) => !new RegExp(`\\b${i}\\b`).test(reportText)));
     if (unnamed.length) failures.push(`the final report does not name the follow-up issues this workflow fixes (${unnamed.map((f) => `${f.workflow} ${f.issues.join(", ")}`).join("; ")}); name them, or take back one it did not fix with fabwright-state follows ${m.id} --drop <workflow>:<issue>`);
+    const unexplained = unexplainedTestChanges(testChanges, reportText);
+    if (unexplained.length) failures.push(`the final report does not explain why existing tests changed: ${unexplained.map((c) => `${c.path} (${c.change})`).join(", ")}. Under "Existing tests changed", add a list item for each, with the path in backticks, what it asserted before and why that is no longer right; or restore the test. Then record the report again`);
   }
   return failures;
 }

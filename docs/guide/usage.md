@@ -113,6 +113,7 @@ When a change spans several components, or changes an interface, a state machine
 `.fabwright/workflows/<id>/final-report.md`, which covers:
 - what changed, file by file;
 - the validation results: each command as passed, failed, or skipped with its reason. "Not configured" is never shown as passed. A check that already passed on the same code is not run again, and a check run with `validation.env` placeholders says so. For a bug fix, a `regression` row says whether the new test fails without the fix (`red-check`);
+- existing tests the workflow changed, removed or turned off, each with the reason. Read these first: after such a change, a passing suite no longer shows that the old behaviour holds;
 - the review outcomes, and whether each review was independent;
 - open issues with their severity;
 - anything the orchestrator had to do itself;
