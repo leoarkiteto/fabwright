@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
-  armPrompt, canStart, combineVerdicts, deriveTestSets, goTestNames, hookDenials, isUsageLimit, renameCollidingTests, judgeOrders, nextBudget, outsideReads,
+  armPrompt, canStart, combineVerdicts, deriveTestSets, goHelperNames, goPackage, goTestNames, hookDenials, MODELS, modelEnv, unpinnedModels, isUsageLimit, renameCollidingTests, judgeOrders, nextBudget, outsideReads,
   isolatedSuites, mergeResults, parseGoTestJson, parseStop, parseVerdict, parseVitestJson, regressionSuite, scoreTests, toolCalls,
 } from "../scripts/compare/lib.mjs";
 
@@ -156,4 +156,28 @@ test("colliding tests: an agent's Go test named like a hidden one is renamed, ot
   assert.match(r.src, /^func TestB_Agent\(/m);
   assert.match(r.src, /^func TestC\(/m);
   assert.match(r.src, /^func helperTestB\(\)/m);
+});
+
+test("a helper the agent's test file shares with a hidden test is found, whatever kind it is", () => {
+  const src = [
+    "package sse", "", "import \"net\"", "",
+    "type stallingConn struct {", "\tnet.Conn", "\tclosed bool", "}", "",
+    "var a, b = 1, 2", "", "const (", "\ttestWait = 1", "\tlong, short = 2, 3", ")", "",
+    "type (", "\tpair[T any] struct {", "\t\tleft T", "\t}", ")", "",
+    "func init() {}", "func TestMain(m *testing.M) {}", "func Test_SSE(t *testing.T) {}", "func serve[T any](v T) {}",
+    "func (c *stallingConn) Write(p []byte) (int, error) { return 0, nil }", "",
+  ].join("\n");
+  assert.deepEqual(goHelperNames(src).sort(), ["TestMain", "a", "b", "long", "pair", "serve", "short", "stallingConn", "testWait"]);
+  assert.equal(goPackage(src), "sse");
+  assert.equal(goPackage("// Package x\npackage sse_test\n"), "sse_test");
+});
+
+test("every model name the plugin and the harness use is pinned to an exact id", () => {
+  const tiers = JSON.parse(readFileSync(new URL("../plugins/fabwright/core/defaults.json", import.meta.url), "utf8")).models?.tiers;
+  assert.ok(tiers, "defaults.json has model tiers");
+  for (const name of Object.values(tiers)) assert.ok(MODELS[name], `${name} is not pinned`);
+  assert.equal(modelEnv({ opus: "claude-opus-5-6" }).ANTHROPIC_DEFAULT_OPUS_MODEL, "claude-opus-5-6");
+  for (const id of Object.values(MODELS)) assert.match(id, /^claude-[a-z]+-\d/);
+  const pins = { opus: "claude-opus-5-5" };
+  assert.deepEqual(unpinnedModels(["claude-opus-5-5", "claude-opus-5-5-20261001", "claude-opus-5-6"], pins), ["claude-opus-5-6"]);
 });

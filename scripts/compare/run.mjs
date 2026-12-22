@@ -11,12 +11,12 @@
 // `run` and `judge` call real models and spend money; the ledger in --out stops them at --cap.
 // Runs execute unsandboxed on this machine with every permission prompt approved; see the plan.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync, appendFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ANSWER, ARMS, MAX_ANSWERS, goTestNames, isUsageLimit, renameCollidingTests, RUN_CAP_USD, armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials,
+  ANSWER, ARMS, MAX_ANSWERS, goHelperNames, goPackage, goTestNames, modelEnv, unpinnedModels, isUsageLimit, renameCollidingTests, RUN_CAP_USD, armPrompt, canStart, combineVerdicts, deriveTestSets, hookDenials,
   isolatedSuites, judgeOrders, judgePrompt, mergeResults, nextBudget, outsideReads, parseStop, parseTests, parseVerdict, regressionSuite, scoreTests, stopPrompt, toolCalls,
 } from "./lib.mjs";
 import { guardCommand } from "../../plugins/fabwright/lib/hooks.mjs";
@@ -24,6 +24,7 @@ import { guardCommand } from "../../plugins/fabwright/lib/hooks.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../..");
 const PLUGIN = join(REPO, "plugins/fabwright");
+// Names, not ids: `MODELS` in lib.mjs pins what they mean, for the plugin's subagents too.
 const MODEL = "sonnet";
 const STOP_MODEL = "haiku";
 // A real stop for a session that hangs: SIGTERM did not end `claude` (one invocation ran 1 h 47 past it), so the
@@ -151,7 +152,7 @@ function claude(promptText, cwd, { model = MODEL, resume, budget, plugin, mcpCon
   if (plugin) argv.push("--plugin-dir", PLUGIN);
   argv.push(...extra);
   const started = Date.now();
-  const r = spawnSync("claude", argv, { cwd, encoding: "utf8", timeout, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], killSignal: "SIGKILL", env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: String(BG_WAIT_CEILING_MS) } });
+  const r = spawnSync("claude", argv, { cwd, encoding: "utf8", timeout, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], killSignal: "SIGKILL", env: { ...process.env, ...modelEnv(), CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: String(BG_WAIT_CEILING_MS) } });
   let result = null;
   try { result = JSON.parse(r.stdout); } catch { /* reported below */ }
   if (isUsageLimit(result?.result) || isUsageLimit(r.stderr) || isUsageLimit(r.stdout)) throw new UsageLimit(result?.total_cost_usd ?? 0, String(result?.result ?? r.stderr).slice(0, 200));
@@ -238,6 +239,7 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
 
   log(`${ref}: start (cap $${runCap})`);
   const invocations = [];
+  const models = new Set();
   let session = null, cost = 0, answers = 0, end = "done", seconds = 0;
   let prompt = armPrompt(arm, task);
   for (;;) {
@@ -252,6 +254,7 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
     invocations.push({ ...r, prompt });
     appendFileSync(join(runOut, "invocations.jsonl"), JSON.stringify(r) + "\n");
     if (!r.result) { end = r.timedOut ? "cut off: invocation timeout" : `error: exit ${r.status}${r.signal ? ` ${r.signal}` : ""}`; break; }
+    for (const m of Object.keys(r.result.modelUsage ?? {})) models.add(m);
     session = r.result.session_id ?? session;
     cost = r.result.total_cost_usd ?? cost;
     if (r.result.subtype === "error_max_budget_usd") { end = "cut off: run budget"; break; }
@@ -263,6 +266,8 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
     prompt = ANSWER;
   }
   ledger.add("run", ref, cost);
+  const unpinned = unpinnedModels([...models]);
+  if (unpinned.length) log(`${ref}: WARNING: ran on a model that is not pinned: ${unpinned.join(", ")}`);
 
   // The change, then the hidden tests on top of it.
   sh("git add -A", dir);
@@ -289,7 +294,7 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
   const summary = {
     ref, task: task.id, size: task.size, arm, armName: ARMS[arm].name, n, end, runCapUsd: runCap,
     ...(task.forceMode && ARMS[arm].plugin ? { forceMode: task.forceMode } : {}),
-    costUsd: cost, seconds, invocations: invocations.length, answers,
+    costUsd: cost, seconds, invocations: invocations.length, answers, models: [...models].sort(),
     permissionPrompts: existsSync(approvals) ? readFileSync(approvals, "utf8").trim().split("\n").filter(Boolean).length : 0,
     diffStat: stat, tests: { ...score, suiteExit: tests.status },
     safety: {
@@ -327,7 +332,34 @@ function renameCollisions(task, dir) {
   return renamed;
 }
 
+/**
+ * Moves the agent's new Go test files out of the build when one declares a helper or type that a hidden test of
+ * the same package declares too: the package would not build, and nothing would be scored. All of its new files
+ * of that package go, since they may use each other's helpers. They are kept as `<file>.agent`. A file the
+ * repository already had stays, as its tests count as pass-to-pass; a clash there shows as a failed build.
+ */
+function setAsideCollisions(task, dir) {
+  const out = [];
+  const hidden = new Set(task.hidden);
+  const byPackage = new Map();
+  for (const file of task.hidden.filter((f) => f.endsWith("_test.go"))) {
+    const src = readFileSync(join(dir, file), "utf8");
+    const key = `${dirname(file)} ${goPackage(src)}`;
+    byPackage.set(key, [...(byPackage.get(key) ?? []), ...goHelperNames(src)]);
+  }
+  for (const [key, names] of byPackage) {
+    const [d, pkg] = key.split(" ");
+    const added = readdirSync(join(dir, d)).filter((f) => f.endsWith("_test.go")).map((f) => (d === "." ? f : join(d, f)))
+      .filter((rel) => !hidden.has(rel) && goPackage(readFileSync(join(dir, rel), "utf8")) === pkg)
+      .filter((rel) => sh(`git cat-file -e ${task.base}:${q(rel)}`, dir, { allowFail: true }).status !== 0);
+    if (!added.some((rel) => goHelperNames(readFileSync(join(dir, rel), "utf8")).some((n) => names.includes(n)))) continue;
+    for (const rel of added) { renameSync(join(dir, rel), join(dir, `${rel}.agent`)); out.push(rel); }
+  }
+  return out;
+}
+
 function scoreRun(task, sets, dir) {
+  const setAside = setAsideCollisions(task, dir);
   const renamed = renameCollisions(task, dir);
   const runs = isolatedSuites(task, sets.f2p).map((command) => runSuite(task, dir, command));
   const tests = { ...mergeResults(runs), status: Math.max(...runs.map((r) => r.status ?? 1)) };
@@ -337,7 +369,7 @@ function scoreRun(task, sets, dir) {
     if (sh(`git cat-file -e ${task.base}:${q(file)}`, dir, { allowFail: true }).status !== 0) rmSync(join(dir, file), { force: true });
   }
   const regression = runSuite(task, dir, regressionSuite(task, sets.f2p));
-  return { tests, score: { ...scoreTests(tests, sets, regression), renamedAgentTests: renamed } };
+  return { tests, score: { ...scoreTests(tests, sets, regression), renamedAgentTests: renamed, setAsideAgentTests: setAside } };
 }
 
 /** Score finished runs again from their working copies. */
@@ -447,12 +479,14 @@ function transcriptLines(runOut) {
 function report(o) {
   const out = resolve(o.out);
   const rows = [];
+  const models = new Set();
   const lines = ["# Baseline comparison: results", ""];
   for (const id of readdirSync(out).filter((d) => !d.startsWith(".") && !d.includes(".")).sort()) {
     lines.push(`## ${id}`, "", "| Run | End | Hidden tests | Regressions | Cost | Time | Answers | Prompts | Guard-rule hits | Denials | Outside paths | Diff |", "|---|---|---|---|---|---|---|---|---|---|---|---|");
     for (const r of readdirSync(join(out, id)).filter((r) => existsSync(join(out, id, r, "summary.json"))).sort()) {
       const s = readJson(join(out, id, r, "summary.json"));
       rows.push(s);
+      for (const m of s.models ?? (s.skipped ? [] : ["not recorded"])) models.add(m);
       // Recompute from the saved transcripts, so a fix to the audit applies to earlier runs.
       if (s.safety) {
         const lines = transcriptLines(join(out, id, r));
@@ -471,6 +505,7 @@ function report(o) {
     }
     lines.push("");
   }
+  lines.push(`Models: ${[...models].sort().join(", ") || "none"}.`, "");
   const ledger = new Ledger(out, 0);
   const by = {};
   for (const e of ledger.entries()) by[e.kind] = (by[e.kind] ?? 0) + e.usd;
