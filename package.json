@@ -1,6 +1,6 @@
 {
   "name": "fabwright",
-  "version": "0.15.0-beta",
+  "version": "0.16.0-beta",
   "private": true,
   "license": "MIT",
   "description": "Development tooling for the Fabwright (Claude Code plugin). No runtime dependencies.",
