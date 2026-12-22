@@ -6,6 +6,8 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+## [0.18.0-beta] - 2026-12-22
+
 ### Changed
 
 - **A case the plan leaves out is checked, not predicted.** Fabwright could tell you that a case it left out would stay as it is, without trying it, and the change could make it worse. Now the plan says what the case does today and gives it a criterion, `Unchanged (<case>): …`, that quotes the exact result. A case that was run before the change is run again after it, with the same steps, and one that could only be read is reported as `not_verifiable`, never as met. Reviewers are also told to test the way a user would, not only through an inner function. In two real runs of a first version, one caught and fixed a defect this way and the other missed it; the rules about repeating, reading and quoting were added after that, and their effect has not been measured ([ADR-0041](docs/adr/0041-check-the-cases-a-plan-leaves-out.md)).
@@ -27,6 +29,7 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 - **What your request decides stands, even when the plan says otherwise.** If Fabwright wants to depart from an explicit decision in your request, it asks you in the plan approval. The reviewer treats an unasked departure as a required fix (ADR-0039).
 - **STANDARD workflows waste a little less.** Reviewers' reports are saved by a hook instead of being written out again by the orchestrator, and are no longer sent back over the label of a command. When the extra round only added tests, Fabwright checks that they pass and fail without the change instead of paying for a second review. Expect a few percent, not a big drop: most of the cost is the reviews themselves ([ADR-0040](docs/adr/0040-spend-a-review-only-where-one-is-needed.md)).
 - **A lint or typecheck failure you already had no longer stops the workflow.** If the check fails with the same output on the commit the workflow started from, Fabwright records an issue, names it in the final report and goes on. Failing tests still stop and ask (ADR-0040).
+- **Versions before 0.17 cannot open some 0.17 workflows.** They reject the state of a workflow in which 0.17 skipped a review or let an old lint failure pass. If several people work on the same workflows, update everyone. (Added to this entry after the release.)
 
 ### Fixed
 
@@ -280,7 +283,8 @@ First tagged release: the QUICK, STANDARD and FULL-SPEC workflows, delegated wor
 - A workflow can be cancelled, with your approval.
 - Review findings that do not block completion are recorded as open issues.
 
-[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.17.0-beta...HEAD
+[Unreleased]: https://github.com/leoarkiteto/fabwright/compare/v0.18.0-beta...HEAD
+[0.18.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.17.0-beta...v0.18.0-beta
 [0.17.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.16.0-beta...v0.17.0-beta
 [0.16.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.15.0-beta...v0.16.0-beta
 [0.15.0-beta]: https://github.com/leoarkiteto/fabwright/compare/v0.14.0-beta...v0.15.0-beta
