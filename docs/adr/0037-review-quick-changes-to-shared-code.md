@@ -16,7 +16,7 @@ QUICK was reviewed only when `risk`, `regressionRisk` or `architecturalImpact` s
 ## Consequences
 
 - Of the comparison's 10 QUICK runs, 3 would now be reviewed: the Echo run and two that were already correct. The other 7 scored `regressionRisk` 0.
-- A reviewed QUICK costs a reviewer run (Opus by default, at `medium` effort), and possibly a round of fixes. On the Echo task with QUICK forced (2026-12-22, three runs), all three passed 7 of 7 for $1.30 to $1.56, against 4 of 7 for about $0.40 before. They scored `regressionRisk` 2, so they show the search and the review working, not the new trigger. The planning rule for STANDARD has not been measured.
+- A reviewed QUICK costs a reviewer run (Opus by default, at `medium` effort), and possibly a round of fixes. On the Echo task with QUICK forced (2026-12-22, three runs), all three passed 7 of 7 for $1.30 to $1.56, against 4 of 7 for about $0.40 before. They scored `regressionRisk` 2, so they show the search and the review working, not the new trigger. The `shared-code-wrapper-quick` eval, added the same day, exercised it: both runs scored 1, were reviewed and fixed the wrapper. The planning rule for STANDARD has not been measured.
 - The trigger depends on the model's own score. Shared code scored 0 is still not reviewed; the search step asks for a new classification when it finds that.
 - The search is an instruction, not something code checks.
 - The evidence is one task. The rule was not tuned further on the comparison's tasks.

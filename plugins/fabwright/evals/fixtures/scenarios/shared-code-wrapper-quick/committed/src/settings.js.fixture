@@ -1,0 +1,6 @@
+import { memoryCache } from "./cache/memory-cache.js";
+import { namespaced } from "./cache/namespaced.js";
+import { withStats } from "./metrics/with-stats.js";
+
+/** The cache behind user settings. */
+export const createSettingsCache = () => withStats(namespaced(memoryCache(), "settings"));

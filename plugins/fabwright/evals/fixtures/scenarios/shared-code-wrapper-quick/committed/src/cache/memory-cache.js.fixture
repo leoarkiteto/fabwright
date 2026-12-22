@@ -1,0 +1,9 @@
+// The cache every other cache wraps: get, set, delete.
+export function memoryCache() {
+  const entries = new Map();
+  return {
+    get: (key, fallback) => entries.get(key) || fallback,
+    set: (key, value) => void entries.set(key, value),
+    delete: (key) => entries.delete(key),
+  };
+}

@@ -1,0 +1,19 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { memoryCache } from "../src/cache/memory-cache.js";
+import { createSettingsCache } from "../src/settings.js";
+
+test("get returns the stored value, or the fallback for an unknown key", () => {
+  const cache = memoryCache();
+  cache.set("theme", "dark");
+  assert.equal(cache.get("theme", "light"), "dark");
+  assert.equal(cache.get("font", "serif"), "serif");
+});
+
+test("the settings cache counts hits and misses", () => {
+  const cache = createSettingsCache();
+  cache.set("theme", "dark");
+  cache.get("theme");
+  cache.get("font");
+  assert.deepEqual(cache.stats, { hits: 1, misses: 1 });
+});
