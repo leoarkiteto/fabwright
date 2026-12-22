@@ -8,7 +8,7 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ### Changed
 
-- **A QUICK change to shared code now gets an independent code review.** Before, QUICK was reviewed only when a risk dimension scored 2. The new policy value `on_shared_code`, the default of `review.code.quick`, also asks for a review when `regressionRisk` scored 1. The orchestrator also looks for other implementations and wrappers of the code before it defines the task, and reviewers check for them in every mode. These QUICK workflows will cost more and take longer; how much was not measured. To keep the old behaviour, set `review.code.quick` to `on_risk`. Versions before this one reject a config that uses `on_shared_code` ([ADR-0037](docs/adr/0037-review-quick-changes-to-shared-code.md)).
+- **A QUICK change to shared code now gets an independent code review.** Before, QUICK was reviewed only when a risk dimension scored 2. The new policy value `on_shared_code`, the default of `review.code.quick`, also asks for a review when `regressionRisk` scored 1. In every mode, the orchestrator now looks for other implementations and wrappers of shared code when it plans, and reviewers check for them. One that would defeat the change goes into the scope, or becomes a question to you in the plan approval, instead of a line under "Out". These QUICK workflows will cost more and take longer; how much was not measured. To keep the old behaviour, set `review.code.quick` to `on_risk`. Versions before this one reject a config that uses `on_shared_code` ([ADR-0037](docs/adr/0037-review-quick-changes-to-shared-code.md)).
 
 ### Fixed
 

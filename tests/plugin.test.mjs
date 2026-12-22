@@ -148,3 +148,11 @@ test("whoever writes the code reads the project skills: the orchestrator does in
     assert.doesNotMatch(read(p), /never Read a skill's body(?! for a task you give to a worker)/i, `${p}: an absolute ban would leave QUICK without the skills`);
   }
 });
+
+test("a wrapper that defeats the change is in scope or a question, in every mode (ADR-0037)", () => {
+  const read = (p) => readFileSync(join(PLUGIN, "core", p), "utf8");
+  assert.match(read("workflows/quick.md"), /same behaviour elsewhere[^\n]*to leave one out, ask the user first/);
+  assert.match(read("workflows/decomposition.md"), /same behaviour elsewhere[^\n]*Do not settle it by listing it under \*Out\*/);
+  for (const p of ["workflows/standard.md", "workflows/full-spec.md", "templates/plan.md"]) assert.match(read(p), /"The same behaviour elsewhere"/, p);
+  assert.match(read("agents/reviewer-contract.md"), /same behaviour elsewhere[^\n]*unless the brief says the user decided that/);
+});
