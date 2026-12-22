@@ -19,7 +19,7 @@ In the comparison with plain Claude Code (2026-12-19 to 22), the blind judge pre
 ## Consequences
 
 - Run by hand on the comparison's saved changes, a probe of Echo B-1, which two reviewers had approved, failed with the change and passed without it: a `Before` hook that calls `Flush` recurses. One on lipgloss B-2 failed both with and without the change. Both took under ten seconds. These probes were written knowing the defect; they show that the command works, not that a reviewer would find it.
-- No eval or real session has used it. A review will cost more and take longer, by an amount not measured, and a reviewer may report more findings outside the request. Arm C's extra work also made it fail hidden tests in some runs.
+- Two runs of the Echo task on 2026-12-22, before release, used it (section below). What it adds to a review's cost is not established. A reviewer may report more findings outside the request. Arm C's extra work also made it fail hidden tests in some runs.
 - The probe is code a model wrote, run without a prompt through a command the user approved, as the workers' tests already are. The copy does not confine it: it has the user's permissions.
 - It covers what the test command can run. A project without one, or whose command takes no file, is reviewed by reading.
 - Whether a plan departs from the request is judged by a model; no code checks it.
@@ -31,3 +31,21 @@ In the comparison with plain Claude Code (2026-12-19 to 22), the blind judge pre
 - **Pass the probe on stdin.** Rejected: Claude Code's permission checker refuses heredocs with JSON-like text, which most tests contain.
 - **Have a worker write the reviewer's tests.** Rejected: another round trip, and the reviewer would have to say what it suspects before it can check.
 - **Require a probe in every review report.** Not done: some changes have nothing to run, and a forced probe would be a token one.
+
+## First measurement (2026-12-22)
+
+Two runs of the comparison's Echo task, both classified STANDARD, on the first version of this change. A third did not fit the $8 cap.
+
+| Echo, STANDARD | Hidden tests | Cost | Time |
+|---|---|---|---|
+| First version of ADR-0037, 2 runs | 6/7, 7/7 | $3.23, $2.43 | 9, 6 min |
+| With probes, 2 runs | 7/7, 7/7 | $2.50, $3.79 | 7, 11 min |
+
+- **Reviewers used it.** All five code reviews wrote and ran probes, against none of 27 in the comparison. No write was denied.
+- **It caught what the suite did not.** In run 2, a fix the review had asked for made an auto-HEAD request answer an empty 200 instead of a 500. The suite passed; the probe failed with the change and passed without it, and the bug was fixed before completion. Another probe confirmed a regression that the architecture reviewer had also found by reading. Three more findings, all fixed, rested on probes that showed narrower defects.
+- **It did not find everything.** In both runs a `Before` hook that calls `Flush` still recurses, and no reviewer tried it. Run 1 still commits a 200 before it panics on a writer that cannot flush; its plan said so and was approved, automatically in this harness.
+- **More findings mean more rounds.** Run 2 used all three review rounds and needed a decision from the user to finish.
+
+Two runs of one task show that reviewers use probes and that these can find real bugs. They do not show a better result or a higher cost.
+
+The runs also showed two rough edges, since fixed: four of the five reviews asked for a guide to `probe` that does not exist (the answer is now the command's usage), and paths separated by a space were dropped silently (now refused, also in `red-check`).

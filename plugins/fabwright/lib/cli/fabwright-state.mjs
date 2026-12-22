@@ -145,6 +145,22 @@ function parseArgs(argv) {
   return { positional, flags };
 }
 
+/** The usage text of one command, also for its plural ("probes"); null when there is no such command. */
+function commandUsage(name) {
+  const lines = USAGE.split("\n");
+  const at = lines.findIndex((l) => /^ {2}[a-z]/.test(l) && [name, name.replace(/s$/, "")].includes(l.trim().split(" ")[0]));
+  if (at < 0) return null;
+  let end = at + 1;
+  while (/^ {10}/.test(lines[end] ?? "")) end++;
+  return lines.slice(at, end).join("\n");
+}
+
+/** The paths of --tests. A path after a space would be dropped without a word, so it is refused. */
+function testPaths(flags, extra) {
+  if (extra.length) throw new UsageError(`unexpected ${extra.join(" ")}: separate the --tests paths with commas, without spaces`);
+  return String(need(flags, "tests")).split(",").map((p) => p.trim()).filter(Boolean);
+}
+
 function need(flags, name) {
   if (flags[name] === undefined || flags[name] === true) throw new UsageError(`missing --${name}`);
   return flags[name];
@@ -373,7 +389,10 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         }
         const targets = args.map((n) => {
           const target = resolve(coreDir, `${n.replace(/\.md$/, "")}.md`);
-          if (!target.startsWith(coreDir + sep) || !existsSync(target)) throw new S.StateError(`no guide "${n}"; run fabwright-state guide to list them`);
+          if (!target.startsWith(coreDir + sep) || !existsSync(target)) {
+            const usage = commandUsage(n.split("/").pop());
+            throw new S.StateError(`no guide "${n}"; ${usage ? `it is a command:\n${usage}` : "run fabwright-state guide to list them"}`);
+          }
           return [n, target];
         });
         // One guide prints as is; several are separated by a header naming each.
@@ -724,7 +743,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const verdict0 = guardCommand(command, config, { root });
         if (verdict0) throw new S.StateError(`validation.commands.test is denied by the Fabwright andon (${verdict0.reason})`);
         requireApprovedCommands(m0.validationCommands ?? V.snapshotCommands(config), m0.validationEnv, flags["user-approved"] === true);
-        const tests = String(need(flags, "tests")).split(",").map((p) => p.trim()).filter(Boolean).map((p) => store.repoRelative(root, p));
+        const tests = testPaths(flags, args.slice(1)).map((p) => store.repoRelative(root, p));
         for (const p of tests) {
           if (isProtected(p, config)) throw new UsageError(`--tests ${p}: matches security.protectedPaths`);
           if (!existsSync(join(root, p))) throw new UsageError(`--tests ${p}: no such file`);
@@ -753,7 +772,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         requireApprovedCommands(commands, m0.validationEnv, false);
         const probesDir = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/probes`;
         const files = {};
-        for (const raw of String(need(flags, "tests")).split(",").map((p) => p.trim()).filter(Boolean)) {
+        for (const raw of testPaths(flags, args.slice(1))) {
           const p = store.repoRelative(root, raw);
           const parts = p.split("/");
           if (p.startsWith(`${store.FABWRIGHT_DIR}/`)) throw new UsageError(`--tests ${p}: give the test's path in the repository, without ${probesDir}/ and .probe`);
