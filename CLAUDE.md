@@ -11,7 +11,7 @@ claude plugin validate .                       # manifest and marketplace
 node scripts/sync-eval-fixtures.mjs --check    # eval scaffolds in step with evals/fixtures/
 ```
 
-Run all three checks before calling a change done. CI (`.github/workflows/ci.yml`) runs the first and the last on Node 18 and 24 on Linux, and on Node 24 on macOS; the plugin validation runs only locally.
+Run all three checks before calling a change done. CI (`.github/workflows/ci.yml`) runs the first and the last on Node 18 and 24 on Linux; the plugin validation runs only locally.
 
 Behavioural evals (`claude plugin eval`, see `docs/guide/testing.md`) call real models and cost money. Ask before running them.
 
