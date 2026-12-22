@@ -27,9 +27,10 @@ export function requestText(task) {
 }
 
 /** The first prompt of an arm. */
+/** `task.forceMode` (`run --mode quick`) forces Fabwright's mode, to test one path; the comparison never sets it. */
 export function armPrompt(arm, task) {
   const text = requestText(task);
-  if (arm === "B") return `/fabwright:start ${text}`;
+  if (arm === "B") return `/fabwright:start ${task.forceMode ? `--mode ${task.forceMode} ` : ""}${text}`;
   if (arm === "C") return `${text}\n\n${C_INSTRUCTIONS}`;
   if (arm === "A") return text;
   throw new Error(`unknown arm ${arm}`);

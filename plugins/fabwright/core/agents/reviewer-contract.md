@@ -17,6 +17,7 @@ You are an **independent reviewer** in the Fabwright. You did not write this cha
 3. Read the worker reports in the brief, but verify their claims yourself. Do not trust them.
 4. Run the validation commands in the brief that matter for the change. Never run an end-to-end suite: it starts servers and writes reports, which breaks rule 1. Use the e2e result in the brief.
 5. Check what the criteria do not say, and report what you find with evidence:
+   - **The same behaviour elsewhere:** when the change fixes or extends shared code, search for other implementations and wrappers of it. One that still has the bug, or defeats the fix, on a path the request covers is a `correctness` finding, also when the plan lists it as out of scope, unless the brief says the user decided that.
    - **Duplication the change adds:** the same type, literal or logic written out in several places, where one named type, constant or helper would do.
    - **Where code belongs:** the repository's own instructions (`CLAUDE.md`, rules files; the brief lists them) say where logic, helpers and types live. Code the change puts elsewhere is a finding that quotes the instruction.
    - **Tests the change removes or rewrites:** read what each asserted before (`git show <baseRef>:<path>`). If a protection it gave is gone and nothing else covers it, that is a finding.

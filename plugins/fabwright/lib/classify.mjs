@@ -76,7 +76,8 @@ export function needsConfirmation(classification, config) {
 
 /**
  * Whether a review of `kind` ("code" | "architecture") is required for a
- * workflow, per config.review.<kind>.<mode> (never | on_risk | always).
+ * workflow, per config.review.<kind>.<mode> (never | on_risk | on_shared_code | always).
+ * on_shared_code is on_risk plus any change to shared code: regressionRisk 1 or more (ADR-0037).
  */
 export function reviewRequired(kind, mode, classification, config) {
   const policy = config.review?.[kind]?.[mode] ?? "always";
@@ -85,5 +86,6 @@ export function reviewRequired(kind, mode, classification, config) {
   const s = classification?.scores;
   // Without a classification we cannot judge risk: be conservative.
   if (!s) return true;
+  if (policy === "on_shared_code" && s.regressionRisk >= 1) return true;
   return RISK_DIMENSIONS.some((d) => s[d] === 2);
 }

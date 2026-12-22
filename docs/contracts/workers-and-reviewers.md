@@ -58,14 +58,14 @@ The worker ends its reply with a single fenced `json` block containing a `worker
 
 ## 4. Reviewer contract
 
-**When** (config `review.code` / `review.architecture`, per mode `never | on_risk | always`):
+**When** (config `review.code` / `review.architecture`, per mode `never | on_risk | on_shared_code | always`):
 
 | | QUICK | STANDARD | FULL-SPEC |
 |---|---|---|---|
-| Code review | `on_risk` | `always` | `always` |
+| Code review | `on_shared_code` | `always` | `always` |
 | Architecture review | `never` | `on_risk` | `always` (plan **and** changes) |
 
-`on_risk` means classification scored 2 on `risk`, `regressionRisk` or `architecturalImpact`.
+`on_risk` means classification scored 2 on `risk`, `regressionRisk` or `architecturalImpact`. `on_shared_code` means the same, or `regressionRisk` 1 (ADR-0037).
 
 **Input:**
 

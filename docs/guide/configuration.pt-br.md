@@ -90,12 +90,12 @@ O próprio orquestrador roda no effort da sua sessão (`/effort`). A variável d
 - `when_not_quick`;
 - `when_low_confidence`.
 
-**Política de revisão.** Por modo, cada valor é `never`, `on_risk` (uma dimensão de risco teve nota 2) ou `always`.
+**Política de revisão.** Por modo, cada valor é `never`, `on_risk` (`risk`, `regressionRisk` ou `architecturalImpact` teve nota 2), `on_shared_code` (o mesmo, ou `regressionRisk` teve nota 1: a mudança toca código compartilhado) ou `always`. Para revisar menos as mudanças QUICK, como na 0.15 e anteriores, defina `code.quick` como `on_risk`.
 
 ```json
 "review": {
   "maxIterations": 3,
-  "code": { "quick": "on_risk", "standard": "always", "full_spec": "always" },
+  "code": { "quick": "on_shared_code", "standard": "always", "full_spec": "always" },
   "architecture": { "quick": "never", "standard": "on_risk", "full_spec": "always" },
   "requireIndependentReviewer": true,
   "fixNonRequired": "with_suggested_change"

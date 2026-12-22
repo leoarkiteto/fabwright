@@ -28,7 +28,7 @@ Step-by-step diagrams of each mode are in [workflow diagrams](workflows.md).
 
 | Mode | Flow | Reviews (default) |
 |---|---|---|
-| QUICK | implement → validate → report | code review only if a risk dimension scored 2 |
+| QUICK | implement → validate → report | code review only if the change touches shared code or a risk dimension scored 2 |
 | STANDARD | plan (`plan.md`, task DAG) → workers in parallel where their file scopes do not overlap → validate → review → rework (at most 3 rounds) → integrate → final validation → report | code review always; architecture review on risk |
 | FULL-SPEC | discovery → specification → plan → architecture review of the plan → STANDARD execution against the spec's requirement IDs | code and architecture reviews always |
 

@@ -469,10 +469,11 @@
       }
     },
     "policy": {
-      "description": "on_risk: run when classification risk, regressionRisk or architecturalImpact scored 2.",
+      "description": "on_risk: run when classification risk, regressionRisk or architecturalImpact scored 2. on_shared_code: the same, or when regressionRisk scored 1 (shared code paths).",
       "enum": [
         "never",
         "on_risk",
+        "on_shared_code",
         "always"
       ]
     },

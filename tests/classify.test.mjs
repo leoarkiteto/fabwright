@@ -78,6 +78,13 @@ test("review policy per mode and risk", () => {
   const risky = { scores: scores({ risk: 2 }) };
   assert.equal(reviewRequired("code", "quick", calm, config), false);
   assert.equal(reviewRequired("code", "quick", risky, config), true);
+  // Shared code is reviewed in QUICK too (ADR-0037); on_risk keeps the older rule.
+  const shared = { scores: scores({ regressionRisk: 1 }) };
+  assert.equal(reviewRequired("code", "quick", shared, config), true);
+  assert.equal(reviewRequired("code", "quick", { scores: scores({ risk: 1 }) }, config), false);
+  assert.equal(reviewRequired("architecture", "standard", shared, config), false);
+  const { config: older } = resolveConfig({ schemaVersion: 1, review: { code: { quick: "on_risk" } } });
+  assert.equal(reviewRequired("code", "quick", shared, older), false);
   assert.equal(reviewRequired("code", "standard", calm, config), true);
   assert.equal(reviewRequired("architecture", "quick", risky, config), false);
   assert.equal(reviewRequired("architecture", "standard", calm, config), false);

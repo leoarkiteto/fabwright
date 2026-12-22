@@ -48,7 +48,7 @@ Você pode interromper ou retomar qualquer modo a qualquer momento com `/fabwrig
 1. O orquestrador lê `date.ts`, seus chamadores e seus testes, e registra uma única tarefa T1 com seus arquivos.
 2. Ele corrige o helper **por conta própria**, sem delegar, e adiciona ou ajusta o teste.
 3. Ele roda `make test` e `make lint` e registra os resultados.
-4. Não há revisão: nenhuma dimensão de risco teve nota 2 (`review.code.quick: on_risk`).
+4. Não há revisão: `regressionRisk` é 0 e nenhuma dimensão de risco teve nota 2 (`review.code.quick: on_shared_code`).
 5. Ele escreve um `final-report.md` curto e mostra um resumo de 3 a 6 linhas.
 
 **O que você digita:**

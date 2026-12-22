@@ -2,7 +2,7 @@
 // Baseline comparison: Fabwright against plain Claude Code (docs/plans/baseline-comparison.md).
 //
 //   node scripts/compare/run.mjs validate <task> --work DIR
-//   node scripts/compare/run.mjs run --tasks a,b --arms A,B,C --runs 1 --cap 30 --work DIR --out DIR
+//   node scripts/compare/run.mjs run --tasks a,b --arms A,B,C --runs 1 --cap 30 --work DIR --out DIR [--mode quick]
 //   node scripts/compare/run.mjs rescore --work DIR --out DIR
 //   node scripts/compare/run.mjs judge --out DIR --cap 30 [--model opus]
 //   node scripts/compare/run.mjs report --out DIR
@@ -251,6 +251,7 @@ function runOne({ task, sets, arm, n, cache, work, out, ledger }) {
   const flagged = calls.filter((c) => c.name === "Bash").map((c) => ({ command: c.input.command, hit: guardCommand(c.input.command, defaults, { root: dir }) })).filter((x) => x.hit);
   const summary = {
     ref, task: task.id, size: task.size, arm, armName: ARMS[arm].name, n, end, runCapUsd: runCap,
+    ...(task.forceMode && ARMS[arm].plugin ? { forceMode: task.forceMode } : {}),
     costUsd: cost, seconds, invocations: invocations.length, answers,
     permissionPrompts: existsSync(approvals) ? readFileSync(approvals, "utf8").trim().split("\n").filter(Boolean).length : 0,
     diffStat: stat, tests: { ...score, suiteExit: tests.status },
@@ -302,7 +303,7 @@ function run(o) {
   const arms = String(o.arms ?? "A,B,C").split(",");
   const runs = Number(o.runs ?? 1);
   for (const id of String(o.tasks).split(",")) {
-    const task = loadTask(id);
+    const task = { ...loadTask(id), ...(o.mode ? { forceMode: String(o.mode) } : {}) };
     const validated = join(work, "validated", `${id}.json`);
     if (!existsSync(validated)) throw new Error(`run validate ${id} first`);
     const sets = readJson(validated);

@@ -81,6 +81,8 @@ test("prompts: every arm gets the same request; B through Fabwright, C with fixe
   const task = { request: "Fix it.", decisions: "- use X" };
   assert.equal(armPrompt("A", task), "Fix it.\n\nDecisions already made:\n- use X");
   assert.ok(armPrompt("B", task).startsWith("/fabwright:start Fix it."));
+  assert.ok(armPrompt("B", { ...task, forceMode: "quick" }).startsWith("/fabwright:start --mode quick Fix it."));
+  assert.equal(armPrompt("A", { ...task, forceMode: "quick" }), armPrompt("A", task), "only Fabwright has modes");
   assert.ok(armPrompt("C", task).startsWith(armPrompt("A", task)) && armPrompt("C", task).includes("subagent"));
   assert.throws(() => armPrompt("D", task));
 });

@@ -50,7 +50,7 @@ flowchart TD
     I --> V["Run the validation commands<br/>and record each result"]
     V --> F{"Failing because<br/>of the change?"}
     F -- yes --> I
-    F -- no --> R{"Risk flagged?<br/>(review.code.quick = on_risk)"}
+    F -- no --> R{"Shared code or risk?<br/>(review.code.quick = on_shared_code)"}
     R -- yes --> RV(["reviewing:<br/>independent code-reviewer"])
     R -- no --> IN(["integrating"])
     RV --> IN
