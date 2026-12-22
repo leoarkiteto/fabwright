@@ -6,7 +6,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as S from "../state.mjs";
 import * as store from "../store.mjs";
-import { loadConfig, checkReviewReport, checkWorkerReport, criterionIds, resolveModel, resolveEffort, schemas, schemaId } from "../contracts.mjs";
+import { loadConfig, checkReviewReport, checkWorkerReport, normalizeReport, criterionIds, resolveModel, resolveEffort, schemas, schemaId } from "../contracts.mjs";
 import { execFileSync } from "node:child_process";
 import { classify, needsConfirmation, ClassificationError } from "../classify.mjs";
 import { detectGrillWithDocs, detectSpecKit, selectSpecProvider, discoveryEvidence } from "../providers.mjs";
@@ -15,7 +15,8 @@ import { formatErrors } from "../schema.mjs";
 import { checkDesignId, nodeSlug, fetchDesignImage, readSavedDesignImage, writeBytesAtomic } from "../design.mjs";
 import { isProtected, guardCommand } from "../hooks.mjs";
 import * as V from "../validation-run.mjs";
-import { redCheck, probe, DEPENDENCY_DIRS } from "../red-check.mjs";
+import { redCheck, probe, failedBefore, STATIC_KINDS, DEPENDENCY_DIRS } from "../red-check.mjs";
+import { onlyAddsTests, recordTests } from "../polish.mjs";
 import { existingTestChanges, testChangesLine } from "../test-changes.mjs";
 import { approveCommands, approvalsPath, describeCommands, unapprovedCommands } from "../approvals.mjs";
 import { scopeWarnings } from "../glob.mjs";
@@ -80,9 +81,11 @@ Review, validation, records
   review-start ID                        begin a review round: prints the round, the required review kinds with
                                          each reviewer's agent, model and effort, and the implementers for the
                                          brief; lists existing tests the change rewrote (ADR-0038); records the
-                                         working tree so review can check it is unchanged
+                                         working tree so review can check it is unchanged. After a polish that
+                                         only added tests, it checks them itself and may need no round (ADR-0040)
   review ID --file F                     validate + store a review report, print the decision; refused when the working tree
-                                         changed since review-start
+                                         changed since review-start. The reviewer's report is already in
+                                         inbox/review-<kind>.json (plan-review: inbox/plan-review.json)
   probe ID --tests F,F                   for reviewers: run tests that try to break the change, in a scratch
                                          copy. Write each as .fabwright/workflows/ID/probes/F.probe, where F is
                                          its path in the repository. A probe that does not pass also runs at
@@ -99,7 +102,9 @@ Discovery and specification
   run-validation ID (--set preReview|final | --kinds K,K) [--artifact PATH]... [--user-approved]
                                          run the workflow's validation commands and record each result; a kind
                                          that passed on the same working tree is reused, not run again; full
-                                         output goes to validation/<kind>-<n>.log (ADR-0026)
+                                         output goes to validation/<kind>-<n>.log (ADR-0026). A lint or
+                                         typecheck failure that baseRef has too opens an issue and does not
+                                         block completion (ADR-0040)
   approve-commands [--user-approved]     list the configured validation commands this checkout has not approved;
                                          with --user-approved, record the user's approval (ADR-0034)
   red-check ID --tests F,F [--task T]    does a regression test fail without the fix? Runs the recorded
@@ -214,7 +219,7 @@ export function run(argv, io = {}) {
 // git or a download), which take the lock only around each manifest write
 // (store.updateManifest), so a parallel call does not wait for minutes.
 const UNLOCKED = new Set(["help", "guide", "list", "show", "validate", "config", "resume-summary", "issues", "next", "route",
-  "providers", "discovery-evidence", "spec-check", "discovery-check", "run-validation", "red-check", "probe", "deliver", "fetch-design-image"]);
+  "providers", "discovery-evidence", "spec-check", "discovery-check", "run-validation", "red-check", "review-start", "probe", "deliver", "fetch-design-image"]);
 
 /** runCommand under the checkout's state lock, unless the command is in UNLOCKED (ADR-0035). */
 function lockedRun(argv, io = {}) {
@@ -262,6 +267,38 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         throw new S.StateError(`the user has not approved these validation commands in this checkout:\n${list}\nShow them to the user. If they agree, repeat with --user-approved; Claude Code then asks them to confirm. Do not run the commands another way`);
       }
       approveCommands(root, commands, env);
+    };
+
+    const runRedCheck = (m0, tests, testCommand, taskId = null) => {
+      const r = redCheck({ root, baseRef: m0.baseRef, tests, command: testCommand, timeoutSeconds: config.validation.timeoutSeconds ?? 600, isProtected: (p) => isProtected(p, config) });
+      const log = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/validation/regression-${m0.validation.length + 1}.log`;
+      store.writeTextAtomic(join(root, log), `$ ${r.command}\n\n## With the change (must pass): exit ${r.control.exitCode}${r.control.timedOut ? " (timed out)" : ""}\n${r.control.output}\n\n## Without the fix (must fail): exit ${r.red.exitCode}${r.red.timedOut ? " (timed out)" : ""}\nRestored to baseRef: ${r.restored.join(", ") || "none"}\n${r.red.output}\n`);
+      const result = { kind: "regression", command: `red-check${taskId ? ` ${taskId}` : ""}: ${r.command}`, status: r.verdict.status, exitCode: r.red.exitCode, summary: r.verdict.summary, durationMs: r.control.durationMs + r.red.durationMs, log };
+      return { r, log, result };
+    };
+
+    // A polish that only added tests needs no review when the configured checks pass on this
+    // tree and the tests fail without the change (ADR-0040). { m, tests } or { reason }.
+    const checkPolish = (m0, current) => {
+      const path = join(root, store.FABWRIGHT_DIR, "workflows", m0.id, "reviews", `snapshot-${m0.review.polishedRound}.json`);
+      const added = onlyAddsTests(root, existsSync(path) ? store.readJson(path) : null, current);
+      if (added.reason) return added;
+      if (added.tests.some((p) => isProtected(p, config))) return { reason: "a changed test is a protected file" };
+      const commands = m0.validationCommands ?? {};
+      if (!commands.test || !m0.baseRef) return { reason: "there is no test command or baseRef to check the tests with" };
+      const tree = V.treeFingerprint(root);
+      const latest = V.latestByKind(m0.validation);
+      for (const kind of new Set([...(config.validation.preReview ?? []), "test"])) {
+        if (!commands[kind]) continue;
+        const v = latest[kind];
+        const here = v && v.command === commands[kind] && v.treeHash && v.treeHash === V.kindHash(tree, m0.validationEnv?.[kind]);
+        if (!here || (v.status !== "passed" && !v.predates)) return { reason: `${kind} has not passed on this working tree` };
+      }
+      if (unapprovedCommands(root, commands, m0.validationEnv).length || guardCommand(commands.test, config, { root })) return { reason: "the test command is not approved in this checkout" };
+      const { log, result } = runRedCheck(m0, added.tests, commands.test);
+      // Not recorded as a failure: a test of behaviour that was already right passes without the change, and is no defect.
+      if (result.status !== "passed") return { reason: `the added tests are not proven (${result.summary}; log ${log})` };
+      return { tests: added.tests, m: update(m0.id, (f) => S.setPolishChecked(S.addValidation(f, result), added.tests)) };
     };
 
     switch (command) {
@@ -437,7 +474,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
       case "plan-review": {
         const m0 = load(requireId());
         if (m0.status !== "planning") throw new S.StateError(`plan reviews happen while planning (current: ${m0.status})`);
-        const report = readInput(need(flags, "file"));
+        const report = normalizeReport(readInput(need(flags, "file")));
         const errors = checkReviewReport(report, { criterionIds: criterionIds(m0.tasks), taskIds: m0.tasks.map((t) => t.id) });
         if (report.kind !== "architecture") errors.push({ path: "$.kind", message: "plan review must be kind architecture" });
         if (errors.length) throw new S.StateError("plan review rejected", errors);
@@ -580,10 +617,18 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const m0 = load(requireId());
         if (m0.status !== "reviewing") throw new S.StateError(`review-start needs status reviewing (now ${m0.status})`);
         const round = m0.review.attempts + 1;
-        const kinds = S.requiredReviewKinds(m0, config);
+        const kinds = S.requiredReviewKinds(m0, config, round);
         const snapshot = V.treeSnapshot(root);
+        const polish = S.polishUnreviewed(m0) ? checkPolish(m0, snapshot) : null;
+        if (polish?.m) {
+          const decision = S.reviewDecision(polish.m, config);
+          out(`no review round needed: the polish only added tests (${polish.tests.join(", ")}); they pass, and fail without the change\ndecision: ${decision.action} — ${decision.detail}`, { round: null, kinds: [], tests: polish.tests, decision });
+          return 0;
+        }
+        // A report left from a discarded review must not pass for this round's.
+        for (const kind of ["code", "architecture"]) rmSync(join(root, store.FABWRIGHT_DIR, "workflows", m0.id, "inbox", `review-${kind}.json`), { force: true });
         const rel = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/reviews/snapshot-${round}.json`;
-        if (snapshot) store.writeJsonAtomic(join(root, rel), { round, takenAt: new Date().toISOString(), ...snapshot });
+        if (snapshot) store.writeJsonAtomic(join(root, rel), { round, takenAt: new Date().toISOString(), ...snapshot, tests: recordTests(root, snapshot) });
         const taskIds = m0.tasks.map((t) => t.id);
         const implementedBy = [...new Set(m0.tasks.flatMap(S.taskImplementers))];
         const routes = kinds.map((k) => ({ role: `${k}-reviewer`, ...routeFor(config, `${k}-reviewer`, m0.mode), kind: k }));
@@ -592,6 +637,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const probes = Boolean(m0.baseRef && (m0.validationCommands ?? V.snapshotCommands(config)).test);
         const lines = [
           `review round ${round} of ${m0.review.maxIterations}; required: ${kinds.join(", ") || "none"}`,
+          ...(polish ? [`the polish needs this review: ${polish.reason}`] : []),
           `implementedBy for the brief: ${JSON.stringify(implementedBy)}; taskIds: ${JSON.stringify(taskIds)}`,
           ...(snapshot ? [`untracked files for the brief: ${Object.entries(snapshot.files).filter(([, v]) => v.startsWith("??")).map(([p]) => p).join(", ") || "none"}`] : []),
           ...(testLine ? [`${testLine}; list them in the brief`] : []),
@@ -604,7 +650,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
       }
       case "review": {
         const m0 = load(requireId());
-        const report = readInput(need(flags, "file"));
+        const report = normalizeReport(readInput(need(flags, "file")));
         // The reviewers must leave the working tree as review-start recorded it (ADR-0036).
         const snapPath = join(root, store.FABWRIGHT_DIR, "workflows", m0.id, "reviews", `snapshot-${report?.attempt}.json`);
         if (Number.isInteger(report?.attempt) && existsSync(snapPath)) {
@@ -721,11 +767,15 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
             const all = [...new Set([...given, ...found])];
             if (all.length) result.artifacts = all;
           }
-          m = update(m.id, (f) => S.addValidation(f, result));
+          // Does it only repeat what baseRef already had? Then it is an open issue, not a question to the user (ADR-0040).
+          const old = status === "failed" && STATIC_KINDS.has(step.kind) && m.baseRef && before === after
+            && failedBefore({ root, baseRef: m.baseRef, command: step.command, current: r, timeoutSeconds: config.validation.timeoutSeconds ?? 600, env });
+          m = update(m.id, (f) => (old ? S.addOldFailure(f, result) : S.addValidation(f, result)));
+          const issue = old ? m.issues.find((i) => i.source === `run-validation ${step.kind}` && i.status !== "resolved") : null;
           const changed = before !== after ? "; it changed files in the working tree" : "";
           const evidence = result.artifacts ? `; evidence to cite: ${result.artifacts.join(", ")}` : "";
-          lines.push(`${step.kind}: ${status} (${summary})${changed}${evidence}; log ${log}${status === "failed" ? `\n  last lines:\n${V.tail(r.output).replace(/^/gm, "    ")}` : ""}`);
-          results.push({ kind: step.kind, status, exitCode: r.exitCode, log, changedTree: before !== after });
+          lines.push(`${step.kind}: ${status} (${summary})${old ? `; it failed the same way before this workflow, so it does not block completion: ${issue.id}, name it in the final report` : ""}${changed}${evidence}; log ${log}${status === "failed" ? `\n  last lines:\n${V.tail(r.output).replace(/^/gm, "    ")}` : ""}`);
+          results.push({ kind: step.kind, status, exitCode: r.exitCode, log, changedTree: before !== after, ...(old ? { predates: true, issue: issue.id } : {}) });
         }
         if (waiting.length) lines.push(`${waiting.join(", ")}: not run yet; they run after the verifier`);
         const testChanges = flags.set === "final" ? existingTestChanges(root, m.baseRef) ?? [] : [];
@@ -750,10 +800,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         }
         const taskId = typeof flags.task === "string" ? flags.task : null;
         if (taskId && !m0.tasks.some((t) => t.id === taskId)) throw new S.StateError(`unknown task ${taskId}`);
-        const r = redCheck({ root, baseRef: m0.baseRef, tests, command, timeoutSeconds: config.validation.timeoutSeconds ?? 600, isProtected: (p) => isProtected(p, config) });
-        const log = `${store.FABWRIGHT_DIR}/workflows/${m0.id}/validation/regression-${m0.validation.length + 1}.log`;
-        store.writeTextAtomic(join(root, log), `$ ${r.command}\n\n## With the change (must pass): exit ${r.control.exitCode}${r.control.timedOut ? " (timed out)" : ""}\n${r.control.output}\n\n## Without the fix (must fail): exit ${r.red.exitCode}${r.red.timedOut ? " (timed out)" : ""}\nRestored to baseRef: ${r.restored.join(", ") || "none"}\n${r.red.output}\n`);
-        const result = { kind: "regression", command: `red-check${taskId ? ` ${taskId}` : ""}: ${r.command}`, status: r.verdict.status, exitCode: r.red.exitCode, summary: r.verdict.summary, durationMs: r.control.durationMs + r.red.durationMs, log };
+        const { r, log, result } = runRedCheck(m0, tests, command, taskId);
         const m = update(m0.id, (f) => S.addValidation(f, result));
         const shown = r.verdict.status === "passed" ? r.red.output : r.verdict.status === "failed" && r.red.exitCode === 0 ? "" : r.verdict.status === "not_run" ? r.control.output : r.red.output;
         const nextC = S.nextAction(m, config);

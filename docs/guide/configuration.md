@@ -102,7 +102,7 @@ The orchestrator itself runs at your session's effort (`/effort`). The `CLAUDE_C
 }
 ```
 
-`fixNonRequired` decides what happens when a review approves the change but still lists findings. The selected ones go back to their workers and are fixed in one extra round, followed by a code review of the fix, at most once per workflow and within `maxIterations`; the rest become follow-up issues ([ADR-0024](../adr/0024-fix-non-required-findings-in-one-extra-round.md)).
+`fixNonRequired` decides what happens when a review approves the change but still lists findings. The selected ones go back to their workers and are fixed in one extra round, followed by a code review of the fix (or, when the fix only added tests, by a check that they pass and fail without the change, [ADR-0040](../adr/0040-spend-a-review-only-where-one-is-needed.md)), at most once per workflow and within `maxIterations`; the rest become follow-up issues ([ADR-0024](../adr/0024-fix-non-required-findings-in-one-extra-round.md)).
 
 - `with_suggested_change` (default): findings of severity `medium` or worse for which the reviewer wrote a concrete change.
 - `always`: findings of severity `low` or worse.

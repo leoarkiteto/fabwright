@@ -16,6 +16,11 @@ const TEST_PATH = [
 /** Whether a repository-relative path looks like a test, a snapshot or test data. */
 export const isTestPath = (path) => !/\.(md|mdx)$/i.test(path) && TEST_PATH.some((re) => re.test(path));
 
+const TEST_FILE = [/[._-](test|spec|e2e|cy)\.[^/.]+$/i, /(^|\/)test_[^/]+\.py$/, /(^|\/)[^/]+Tests?\.(java|kt|kts|cs|swift|scala|php)$/];
+
+/** Whether a path is a file of tests a runner takes: not a helper, a snapshot or test data. */
+export const isTestFile = (path) => !/\.(mdx?|snap|golden|json|ya?ml|txt)$/i.test(path) && TEST_FILE.some((re) => re.test(path));
+
 // Lines that say nothing about what a test asserts: punctuation, comments, imports.
 const NEUTRAL = /^(?:[^\p{L}\p{N}]*$|\/\/|\/?\*|#(?!\[)|import\b|from\s+\S+\s+import\b|export\s.*\sfrom\s|(?:const|let|var)\s.*=\s*require\()/u;
 
@@ -25,6 +30,12 @@ const ONLY = /\b(?:it|test|describe|context|suite)\.only\b/;
 // ("fish is not installed"), so it counts only where no test is declared.
 const SKIP = /\b(?:describe|context|suite)\.skip\b|\bxdescribe\s*\(|\b[tb]\.Skip(?:f|Now)?\(|@pytest\.mark\.(?:skip|xfail)|@unittest\.(?:skip|expectedFailure)|@(?:Disabled|Ignore)\b|#\[ignore\b/;
 const DECLARES = /^(?:func\s+(?:\([^)]*\)\s*)?Test\w*\s*\(|(?:async\s+)?def\s+test|x?(?:it|test)(?:\.\w+)*\s*\(|@Test\b|#\[(?:\w+::)?test\b)/;
+
+/** The lines of a test file that say what it tests, trimmed: no imports, comments or punctuation. */
+export const testLines = (text) => text.split("\n").map((l) => l.trim()).filter((l) => !NEUTRAL.test(l));
+
+/** Whether a line turns off its test, or every other one. */
+export const turnsTestsOff = (line) => ONLY.test(line) || SKIP.test(line) || /\b(?:it|test)\.(?:skip|todo)\b|\bx(?:it|test)\s*\(/.test(line);
 
 /**
  * What a `git diff -U0` of one test file did to the tests that were there:

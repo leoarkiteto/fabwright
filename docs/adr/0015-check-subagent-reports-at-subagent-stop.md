@@ -17,3 +17,5 @@ Claude Code's `SubagentStop` hook receives the subagent's `last_assistant_messag
 - Keep the CLI-only check. Rejected: it costs a full attempt, and counts against `execution.maxTaskAttempts`, for a mistake the subagent can fix in seconds with its context intact.
 - Block until the report is valid. Rejected: an endless loop is possible, and Claude Code's continuation cap would end it anyway, with less clarity than the orchestrator's existing path.
 - A `prompt` or `agent` hook that judges the report. Rejected: the check is deterministic, and ADR-0002 keeps deterministic logic in zero-dependency Node.
+
+> Amended by ADR-0040: the hook also saves the reviewer's report, and an unknown command label is no longer an error.

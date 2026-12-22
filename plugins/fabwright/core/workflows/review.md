@@ -4,11 +4,11 @@ Runs an independent review round while the workflow is `reviewing`. It also cove
 
 ## Change review (each round)
 
-1. **Pre-review validation.** `fabwright-state run-validation <id> --set preReview` runs and records the configured `validation.preReview` commands in one call, and does not run again a kind that already passed on the same working tree. Failures do not cancel the review: the reviewer receives them as evidence, with the log path.
+1. **Pre-review validation.** `fabwright-state run-validation <id> --set preReview` runs and records the configured `validation.preReview` commands in one call, and does not run again a kind that already passed on the same working tree. Failures do not cancel the review: the reviewer receives them as evidence, with the log path. When a lint or typecheck failure is marked as failing the same way before this workflow, say so in the brief: it is not a finding.
    For every criterion `… verified by red-check`, run `fabwright-state red-check <id> --tests <test file>[,<helper the change added>]` once the tests exist. It never touches the working tree. Its result goes in the brief: `passed` (the tests fail without the fix), `failed` (they pass without it, or hang: send the task back with that output), or `not_run` (the scratch copy could not run them, for example without an untracked env file: the test stays unproven, and the final report says so).
 
 2. **Start the round.** Run `fabwright-state review-start <id>`, as its own call, right before you launch the reviewers. It prints:
-   - the round number (the manifest's `review.attempts + 1`; both review kinds in a round use it) and the review kinds this round requires. Code review is required by the policy for this mode; architecture review in FULL-SPEC and when the classification flagged risk; the round after a polish needs the code review only (see "Polish");
+   - the round number (the manifest's `review.attempts + 1`; both review kinds in a round use it) and the review kinds this round requires. Code review is required by the policy for this mode; architecture review in FULL-SPEC and when the classification flagged risk; the round after a polish needs the code review only, or none when it prints `no review round needed` (see "Polish");
    - for each required kind, the reviewer's `subagent_type`, `model` and `effort`;
    - whether the code reviewer can test the change with probes (`fabwright-state probe`): tests it writes under `probes/` in the workflow's folder, which run only in a scratch copy. Copy the line into the brief. When a finding rests on a probe, give the worker its path: the probe is the start of the missing test;
    - the implementers to put in the brief's `implementedBy`: every agent in the reviewed tasks' `implementedBy`. `fabwright-state review` rejects a report whose `independence.implementedBy` leaves one out, or whose reviewer ran a reviewed task. **Never send the work to an agent that implemented any of it.** If you (`orchestrator`) implemented a task, the reviewer is still a fresh `fabwright:code-reviewer` context, which counts as independent.
@@ -23,7 +23,7 @@ Runs an independent review round while the workflow is `reviewing`. It also cove
    - run `review-start` again and re-run that reviewer once with a reminder of the read-only rule. If it happens again, escalate.
    If `review-start` said the repository is not under git, the check cannot run: say so in the final report.
 
-5. **Submit each report.** Write the last fenced `json` block, unchanged, to `.fabwright/workflows/<id>/inbox/review-<kind>.json`. Then run `fabwright-state review <id> --file .fabwright/workflows/<id>/inbox/review-<kind>.json`.
+5. **Submit each report.** Run `fabwright-state review <id> --file .fabwright/workflows/<id>/inbox/review-<kind>.json`. A hook has already saved the reviewer's report there: do not write or copy it. Only if the command answers `file not found`, write the reviewer's last fenced `json` block there, unchanged, and run it again.
    - The command validates the report and prints the **decision**.
    - It rejects a report that does not match the schema (for example a missing or unknown key), whose outcome contradicts its findings, or that claims independence while the reviewer is also an implementer. With `hooks.reportValidation` on, a hook has already sent the reviewer back once with the same errors. Send that reviewer the errors as printed and ask for a corrected report. Do not edit the report yourself, not even to drop a stray key, and do not correct its judgement. If the corrected report is rejected again, escalate to the user.
 
@@ -53,7 +53,7 @@ Skip `info` findings, and findings that a later round shows as already fixed. Th
 2. Record the round's other non-required findings as issues now ("Follow-ups" above): the next round may not repeat them.
 3. `fabwright-state transition <id> executing --reason "polish after review round <n>: <finding IDs>"`
 4. Follow "Rework" from step 2, with the polished findings in place of the required ones. Send each task to its worker and tell it to make only those changes. Do not make the fix yourself: once a review round has run, `fabwright-state start --orchestrator` refuses a task a worker implemented.
-5. When the tasks complete, run the next round with the **code review only** (`next` says `await_reviews` until it is recorded, and `integrating` is refused before it). Brief it as usual, with two differences: under "Change", list only the files in the polish attempts' worker reports; under "Previous review rounds", list the polished findings and say that round <n> approved the rest of the change, so this round checks that the fix resolves those findings and breaks nothing in those files. Whatever that round leaves non-required becomes a follow-up. If it returns `NEEDS_CHANGES`, it is ordinary rework.
+5. When the tasks complete, go to `reviewing`, run the pre-review validation and `review-start` as usual. If the polish only added tests, `review-start` checks that they pass and that they fail without the change, and prints `no review round needed`: go to `integrating`, and say in the final report that the added tests were checked by command, not by a reviewer. Otherwise it says why a review is needed: run the next round with the **code review only** (`next` says `await_reviews` until it is recorded, and `integrating` is refused before it). Brief it as usual, with two differences: under "Change", list only the files in the polish attempts' worker reports; under "Previous review rounds", list the polished findings and say that round <n> approved the rest of the change, so this round checks that the fix resolves those findings and breaks nothing in those files. Whatever that round leaves non-required becomes a follow-up. If it returns `NEEDS_CHANGES`, it is ordinary rework.
 
 ## Rework
 
@@ -82,6 +82,6 @@ This happens when a reviewer returns `BLOCKED`, when the review is not independe
    - the planned task IDs as `subject.taskIds`;
    - `attempt: 1` (or `n` on a re-review);
    - `implementedBy: ["orchestrator"]`, because you wrote the plan.
-2. Write its report to the inbox, then run `fabwright-state plan-review <id> --file .fabwright/workflows/<id>/inbox/plan-review.json`. If it rejects the report, handle that as in step 5 of the review round.
+2. Run `fabwright-state plan-review <id> --file .fabwright/workflows/<id>/inbox/plan-review.json`; a hook has saved the report there, as in step 5 of the review round. If it rejects the report, handle that as in step 5 of the review round.
 3. Address the required findings by revising the plan, and re-run the plan review. Do this at most `review.maxIterations` times. After that, escalate to the user.
 4. Only then ask the user to approve the plan.

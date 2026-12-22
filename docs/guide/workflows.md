@@ -186,6 +186,7 @@ flowchart TD
 - Rework reopens a task's completed dependants too (for example the QA task that tested it). They run again after it, and their brief says what changed (ADR-0019).
 - A worker that hits a "Fabwright andon" denial stops and reports `blocked`. It never works around the denial.
 - A review report is rejected and sent back once when it breaks a rule `fabwright-state` checks. One such rule: a missing test for a criterion of the workflow is at least `medium` and must name the task and the test to add, so the extra round can fix it (ADR-0028).
+- When the extra round only added tests, `review-start` checks them itself: they must pass, and fail without the change. If they do, no second review runs. If a test was rewritten or anything else changed, the code review runs (ADR-0040).
 
 ## 6. Status model
 

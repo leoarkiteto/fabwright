@@ -879,6 +879,7 @@ How the logical components above map onto Claude Code mechanisms, as verified in
 | State lock | `.fabwright/state.lock` serialises the commands that change state; long commands lock only around each write | ADR-0035 |
 | Read-only reviews | `fabwright-state review-start` records the working tree per file; `review` refuses a report when it changed | ADR-0036 |
 | Reviewer probes | The code reviewer writes tests that try to break the change; `fabwright-state probe` runs them in a scratch copy, with and without the change | ADR-0039 |
+| Cheaper review rounds | A hook saves the reviewer's report; a polish that only adds proven tests needs no review; a lint or typecheck failure the base already had is an issue, not a question | ADR-0040 |
 | Changed tests | `fabwright-state` lists existing tests the workflow rewrote, removed or turned off; completion needs a reason for each | ADR-0038 |
 | Rules / project instructions | Plugins cannot ship rules: optional `.claude/rules/fabwright-workflow.md` written by `init` | ADR-0001 |
 | Hooks | Plugin `hooks/hooks.json` → `hooks/fabwright-hook.mjs`; inert unless a Fabwright workflow is active (docs/contracts/hooks.md) | ADR-0011 |

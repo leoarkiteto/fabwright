@@ -78,7 +78,7 @@ The worker ends its reply with a single fenced `json` block containing a `worker
 
 Reviewers judge against **the request and acceptance criteria**, not only code quality. They also check what the criteria rarely say: duplication the change adds, whether code sits where the repository's own instructions (`CLAUDE.md`, rules; quoted in the brief) put it, and what a removed or rewritten test used to protect.
 
-**Pre-review validation:** before a review round, the orchestrator runs `validation.preReview` commands (`run-validation`), and `red-check` for each criterion `… verified by red-check` (ADR-0027). Failures are given to the reviewer as evidence. They do not skip the review. A `regression` result of `failed` (the test passes, or hangs, without the fix) is a finding; with `not_run` or no result, the regression test is reported as not proven.
+**Pre-review validation:** before a review round, the orchestrator runs `validation.preReview` commands (`run-validation`), and `red-check` for each criterion `… verified by red-check` (ADR-0027). Failures are given to the reviewer as evidence. They do not skip the review. A lint or typecheck failure that `baseRef` has too (ADR-0040) is not a finding. A `regression` result of `failed` (the test passes, or hangs, without the fix) is a finding; with `not_run` or no result, the regression test is reported as not proven.
 
 **Probes (ADR-0039):** the code reviewer tries to break the change with one to three tests of its own. It writes each to `.fabwright/workflows/<id>/probes/<path>.probe`, the only files a reviewer may write (hooks.md §3), and runs them with `fabwright-state probe` (workflow-state.md). A failure on a path the request covers is a finding, with the test in `suggestedChange`.
 
@@ -112,7 +112,7 @@ Every finding has a severity, a category, evidence (`file:line`, command output 
 
 1. `NEEDS_CHANGES`: the required findings are grouped by `taskId` and re-sent to the responsible worker as a new attempt. Findings without a task go to the orchestrator, which decides between a fix task and `replanning`.
 2. The fixed tasks are re-validated, then a new review round starts (`review.attempts += 1`).
-3. Approved with findings selected by `review.fixNonRequired`: the tasks they name go back once to fix them, and a new round follows (ADR-0024). Other non-required findings become follow-up issues.
+3. Approved with findings selected by `review.fixNonRequired`: the tasks they name go back once to fix them, and a new round follows (ADR-0024), unless the fix only added tests that `review-start` could check itself (ADR-0040). Other non-required findings become follow-up issues.
 4. `BLOCKED`: set `blockedOn.kind = "escalation"` and ask the user. No automatic retry.
 5. After `review.maxIterations` rounds (default 3) still at `NEEDS_CHANGES`, the workflow escalates to the user with the open findings and remaining risks (workflow-state.md §4). It never loops further on its own.
 

@@ -158,6 +158,12 @@ export function redVerdict(control, red, baseRef) {
   return { status: "passed", summary: `pass with the change, fail without the fix (${short}, exit ${red.exitCode}); read the log: only an assertion failure proves the test` };
 }
 
+/** A pristine copy of baseRef in `dir`, from git's objects: nothing in the checkout is touched. */
+function extractBase(root, dir, baseRef) {
+  const tar = git(root, ["archive", "--format=tar", baseRef]);
+  execFileSync("tar", ["-x", "-f", "-", "-C", dir], { input: tar, stdio: ["pipe", "ignore", "pipe"], maxBuffer: 1024 * 1024 * 1024 });
+}
+
 /**
  * Call `use(dir, changed)` with a scratch copy of the repository as it is now: baseRef plus
  * `changed`, every change of the workflow outside protected paths. The copy is removed afterwards.
@@ -165,9 +171,7 @@ export function redVerdict(control, red, baseRef) {
 function inScratchCopy({ root, baseRef, isProtected, extra = [] }, use) {
   const dir = mkdtempSync(join(tmpdir(), "fabwright-red-"));
   try {
-    // A pristine copy of baseRef, from git's objects: nothing in the checkout is touched.
-    const tar = git(root, ["archive", "--format=tar", baseRef]);
-    execFileSync("tar", ["-x", "-f", "-", "-C", dir], { input: tar, stdio: ["pipe", "ignore", "pipe"], maxBuffer: 1024 * 1024 * 1024 });
+    extractBase(root, dir, baseRef);
     const changed = changedFiles(root, baseRef).filter((p) => !isProtected(p));
     for (const p of new Set([...changed, ...extra])) useCurrent(root, dir, p);
     return use(dir, changed, linkDependencies(root, dir, baseRef));
@@ -191,6 +195,55 @@ export function redCheck({ root, baseRef, tests, command, timeoutSeconds, isProt
     const red = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
     return { command: full, control, red, verdict: redVerdict(control, red, baseRef), linked, restored };
   });
+}
+
+// Checks that read every file and list what they find, so that equal output means equal
+// findings. A test, build or e2e run that fails the same way twice may have tested nothing
+// (no database, a missing variable), and an audit may have failed to reach its server.
+export const STATIC_KINDS = new Set(["lint", "typecheck"]);
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A check's output as sorted lines, without colours, durations and the folder it ran in. */
+function findings(output, dir) {
+  const roots = [...new Set([realpathSync(dir), dir])].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
+  return String(output ?? "").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(new RegExp(`(?:${roots})(?:/|\\b)`, "g"), "")
+    .replace(/\b\d+(?:\.\d+)?\s?(?:ms|s)\b/g, "<time>").split("\n").map((l) => l.trim()).filter(Boolean).sort();
+}
+
+/**
+ * Whether a static check fails for what baseRef already had. Both runs must report the same
+ * lines, and at least one must point into a file of baseRef: a tool that crashed or was not
+ * found fails the same way twice without having checked anything.
+ */
+export function sameOldFailure(current, base, files) {
+  if ([current, base].some((r) => r.timedOut || !r.exitCode || r.exitCode === 126 || r.exitCode === 127)) return false;
+  if (current.exitCode !== base.exitCode) return false;
+  const a = findings(current.output, current.dir);
+  const b = findings(base.output, base.dir);
+  if (a.length !== b.length || a.some((l, i) => l !== b[i])) return false;
+  if (a.some((l) => /^at .+:\d+:\d+\)?$/.test(l))) return false; // a stack trace
+  const known = (p) => { const rel = p.replace(/^\.\//, ""); return files.some((f) => f === rel || f.endsWith(`/${rel}`)); };
+  // `src/a.ts:12:3 …`, `src/a.ts(12,3): …`, or a line with the path and the positions under it.
+  const listed = a.some((l) => /^\d+:\d+\s/.test(l));
+  return a.some((l) => {
+    const at = /^(?:\w+: )?([^\s:()]+)[:(]\d+/.exec(l);
+    return (at && known(at[1])) || (listed && known(l));
+  });
+}
+
+/** Whether `current`, a failed run of a static check, only repeats what baseRef has. Runs the command there. */
+export function failedBefore({ root, baseRef, command, current, timeoutSeconds, env = {} }) {
+  const dir = mkdtempSync(join(tmpdir(), "fabwright-base-"));
+  try {
+    extractBase(root, dir, baseRef);
+    linkDependencies(root, dir, baseRef);
+    const base = runShell(command, { root: dir, timeoutSeconds, env: { ...env, ...NO_AUTO_INSTALL } });
+    const files = git(root, ["ls-tree", "-r", "--name-only", "-z", baseRef]).toString("utf8").split("\0").filter(Boolean);
+    return sameOldFailure({ ...current, dir: root }, { ...base, dir }, files);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** What a probe showed. `base` is null when the probe passed, since it then runs once. */

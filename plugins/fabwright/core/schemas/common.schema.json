@@ -89,6 +89,7 @@
         },
         "treeHash": { "description": "Hash of the working tree the command ran on (run-validation); a later run on the same tree may reuse a pass.", "type": "string", "minLength": 1 },
         "durationMs": { "type": "integer", "minimum": 0 },
+        "predates": { "description": "The command fails the same way at baseRef (run-validation, lint and typecheck): it does not block completion, and an issue records it (ADR-0040).", "type": "boolean" },
         "log": { "description": "Repository-relative file with the command's full output (run-validation).", "type": "string", "minLength": 1 },
         "at": { "$ref": "#/$defs/timestamp" }
       }

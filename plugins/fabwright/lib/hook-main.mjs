@@ -26,7 +26,7 @@ async function context(input, env) {
   const { config, errors: configErrors } = contracts.loadConfig(root);
   const { workflows, broken } = store.loadAll(root);
   const active = workflows.filter((m) => !S.TERMINAL.has(m.status)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return { root, config, configErrors, active, broken, S, contracts };
+  return { root, config, configErrors, active, broken, S, contracts, store };
 }
 
 // A repository still on the pre-0.8 layout (.factory/) gets one hint per
@@ -148,9 +148,11 @@ export async function handle(event, input = {}, env = process.env) {
       case "subagent-stop": {
         // One correction round only: a second stop goes through, and the
         // orchestrator handles a still-invalid report as before.
-        if (!workflowActive || !toggles.reportValidation || input.stop_hook_active) return SILENT;
-        const problems = subagentReportProblems(ctx, input);
-        return problems ? json(reportBlock(problems.kind, problems.list)) : SILENT;
+        if (!workflowActive) return SILENT;
+        const problems = toggles.reportValidation && !input.stop_hook_active ? subagentReportProblems(ctx, input) : null;
+        if (problems) return json(reportBlock(problems.kind, problems.list));
+        saveReviewReport(ctx, input);
+        return SILENT;
       }
 
       default:
@@ -180,8 +182,9 @@ function subagentReportProblems(ctx, input) {
   const { config, active, S, contracts } = ctx;
   const kind = reportingKind(config, input.agent_type);
   if (!kind) return null;
-  const { report, error } = extractReport(input.last_assistant_message);
+  const { report: raw, error } = extractReport(input.last_assistant_message);
   if (error) return { kind, list: [error] };
+  const report = contracts.normalizeReport(raw);
   const m = active.find((w) => w.id === report?.workflowId) ?? null;
   let errors;
   if (kind === "worker") {
@@ -195,6 +198,20 @@ function subagentReportProblems(ctx, input) {
     if (!errors.length && m && m.status !== "planning") errors.push(...S.reviewIndependenceErrors(m, report));
   }
   return errors.length ? { kind, list: errors.map((e) => `${e.path} ${e.message}`) } : null;
+}
+
+/**
+ * Put a reviewer's final report in the workflow's inbox, where the orchestrator's
+ * `fabwright-state review` (or `plan-review`) reads it, so the orchestrator does not
+ * have to write it out again (ADR-0040). The command still checks it.
+ */
+function saveReviewReport({ root, config, active, contracts, store }, input) {
+  if (reportingKind(config, input.agent_type) !== "reviewer") return;
+  const { report } = extractReport(input.last_assistant_message);
+  if (report?.kind !== "code" && report?.kind !== "architecture") return;
+  const m = active.find((w) => w.id === report.workflowId);
+  const name = m?.status === "reviewing" ? `review-${report.kind}` : m?.status === "planning" ? "plan-review" : null;
+  if (name) store.writeJsonAtomic(join(store.workflowsDir(root), m.id, "inbox", `${name}.json`), contracts.normalizeReport(report));
 }
 
 export async function readStdin(stream = process.stdin) {
