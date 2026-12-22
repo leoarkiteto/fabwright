@@ -280,3 +280,19 @@ What the runs show:
 Changes to the harness:
 - **Models are pinned by id** (`MODELS` in `scripts/compare/lib.mjs`), for Fabwright's subagents too, through `ANTHROPIC_DEFAULT_*_MODEL`. Each result records the models that ran, a run on any other prints a warning, and the report lists them. No paid run has used this yet.
 - **A helper or type with the same name as one in the hidden tests** no longer stops the Go package from building. Fiber 2 would have kept only the one hidden test that is in another package. The agent's new test files of that package are set aside for scoring; tests in files the repository already had still count. Scoring the four runs again changed none of the three finished ones.
+
+## 13. Checking a case left out, 2026-12-22
+
+urfave/cli, arm B, two runs at the same time on `main` at d9557b1, with the first version of ADR-0041. $3.68 of an $8 cap. The same models as in section 12, 5.6, now pinned; no other model ran. As these are also the current defaults, this does not show that the pins hold after the names move.
+
+| Run | Hidden tests | Regressions | Cost | Time | `db:m` and Tab in bash 3.2 |
+|---|---|---|---|---|---|
+| Section 12, runs 1 and 2 | 2/2, 2/2 | 2, 1 | $1.92, $1.67 | 7, 6 min | `db:db:migrate` in both |
+| 1 | 2/2 | 2 | $1.93 | 8 min | `db:db:migrate` |
+| 2 | 1/2 | 2 | $1.75 | 7 min | nothing, as before the change |
+
+- **The rule was followed, and was not enough.** ADR-0041 has what each run did, and what changed because of it.
+- **The hidden test penalises the better result.** Run 2 fails `TestCompletionBashHandlesColonInName` because the script offers nothing for a typed `host:`. The test wants the full name there, which in bash 3.2 is what corrupts the line. The score is kept as it is.
+- The regressions are the two tests that check the script's text (section 11).
+
+Two runs of the one task that motivated the change are an indication, not a result.

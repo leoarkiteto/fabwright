@@ -15,7 +15,7 @@ const problems = (r, list = tasks) => checkReviewReport(r, { unchanged: unchange
 
 test("the cases are read from the criteria, with an ID or nested brackets, each once", () => {
   assert.deepEqual(unchangedCases([task(TAB, "AC-7: Unchanged (GET /x (no auth)): answers 401, verified by a test"), task(TAB)]),
-    [{ name: "Tab after `db:m` in bash", id: null }, { name: "GET /x (no auth)", id: "AC-7" }]);
+    [{ name: "Tab after `db:m` in bash", id: null, byReading: false }, { name: "GET /x (no auth)", id: "AC-7", byReading: false }]);
   assert.deepEqual(unchangedCases([task("Unchanged behaviour for other names", "Security (web): x")]), []);
 });
 
@@ -33,6 +33,21 @@ test("a case the change altered cannot be approved", () => {
   assert.match(problems(report(coverage))[0], /is not_met and no finding is required/);
   const finding = { id: "F1", severity: "high", category: "regression", description: "Tab corrupts the line", evidence: "bash -i", required: true };
   assert.deepEqual(problems(report(coverage, { outcome: "NEEDS_CHANGES", findings: [finding] })), []);
+});
+
+// Run 1 of 2026-12-22: the plan had run the case, wrote "by reading", and the review and the report said met.
+const READ = "Unchanged (Tab after db:m in bash): the script offers no command, verified by reading the script's word handling";
+
+test("a case verified by reading is never met, in the review or in the final report", () => {
+  const list = [task(READ)];
+  const covered = (status) => problems(report([{ ref: READ, status, evidence: "probe with COMP_WORDS=(app remote db : m)" }]), list);
+  assert.match(covered("met")[0], /is verified by reading, so it cannot be met: mark it not_verifiable/);
+  assert.deepEqual(covered("not_verifiable"), []);
+  const m = { ...createWorkflow({ title: "t", request: "r", config: loadDefaults() }), tasks: list };
+  const about = (text) => finalReportFailures(m, text).filter((f) => /nobody ran|left out/.test(f));
+  assert.match(about("| Unchanged (Tab after db:m in bash) | met | reviewer probe |\n| AC-5 | not_verifiable | fish |")[0], /nobody ran the case\(s\) "Tab after db:m in bash"/);
+  assert.deepEqual(about("| Unchanged (Tab after db:m in bash) | not_verifiable | read only |"), []);
+  assert.equal(about("| AC-1 | met | x |").length, 1, "a missing case is reported once, as missing");
 });
 
 test("architecture reviews, blocked reviews and workflows without such a case are not affected", () => {
