@@ -38,3 +38,7 @@ STANDARD costs several times what QUICK does. We read the 26 STANDARD runs of th
 - **Lower the reviewer's effort.** Open: it is the only larger saving in sight and may let bugs through. It needs a paid comparison.
 - **Compare failing tests with `baseRef` too.** Rejected: a suite that cannot reach its database fails the same way twice and has checked nothing.
 - **Skip the review when a polish rewrites tests.** Rejected: a test the reviewer approved could be weakened unseen.
+
+## First runs (2026-12-22)
+
+Three finished runs (urfave/cli twice, Fiber once). The hook saved all six reports, none was copied out or sent back, one polish of added tests skipped its review, and one that touched code was reviewed. An old lint failure and an architecture review after a polish did not occur. The saving was not measured: these runs used models 5.6 and the ones above 5.5. Details in `docs/plans/baseline-comparison.md`, section 12.

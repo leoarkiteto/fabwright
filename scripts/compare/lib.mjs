@@ -19,6 +19,19 @@ export const ANSWER = "Approved. For anything you asked, go on with your recomme
 export const MAX_ANSWERS = 3;
 export const RUN_CAP_USD = { small: 3, medium: 6, large: 12 };
 
+/**
+ * The exact models behind the names the harness and Fabwright's agents ask for. Without this, `sonnet` and `opus`
+ * mean whatever is newest: the full comparison ran on 5.5 and the runs three days later on 5.6. Change them only
+ * between rounds, and never compare rounds that used different ones.
+ */
+export const MODELS = { sonnet: "claude-sonnet-5-6", opus: "claude-opus-5-6", haiku: "claude-haiku-5-5" };
+
+/** The environment that makes Claude Code, subagents included, resolve each name to its pinned model. */
+export const modelEnv = (models = MODELS) => Object.fromEntries(Object.entries(models).map(([name, id]) => [`ANTHROPIC_DEFAULT_${name.toUpperCase()}_MODEL`, id]));
+
+/** Models a session used that are not pinned; a pinned id may come back with its date. */
+export const unpinnedModels = (used, models = MODELS) => used.filter((m) => !Object.values(models).some((id) => m === id || m.startsWith(`${id}-`)));
+
 /** Claude Code's answer when the account's usage limit is reached: the run measured nothing and is redone later. */
 export const isUsageLimit = (text) => /You've hit your [\w-]+ limit/i.test(String(text ?? ""));
 
@@ -315,6 +328,23 @@ export function combineVerdicts(a, b, first, second) {
 
 /** Names of the top-level Go test functions a file declares. */
 export const goTestNames = (src) => [...String(src).matchAll(/^func (Test\w*)\(/gm)].map((m) => m[1]);
+
+/**
+ * Names a Go test file declares at package level, other than its tests: helpers, types, variables, constants.
+ * `TestMain` is here too, because Go does not accept it under another name. Methods do not count.
+ */
+export function goHelperNames(src) {
+  const text = String(src);
+  const names = [...text.matchAll(/^(?:func|type|var|const) (\w+(?:, *\w+)*)/gm)].flatMap((m) => m[1].split(/, */));
+  for (const [, block] of text.matchAll(/^(?:type|var|const) \(\n([\s\S]*?)^\)/gm)) {
+    names.push(...[...block.matchAll(/^\t(\w+(?:, *\w+)*)/gm)].flatMap((m) => m[1].split(/, */)));
+  }
+  const tests = new Set(goTestNames(text).filter((n) => n !== "TestMain"));
+  return [...new Set(names)].filter((n) => n !== "_" && n !== "init" && !tests.has(n));
+}
+
+/** The package a Go file declares; `p` and `p_test` share a folder but not their names. */
+export const goPackage = (src) => /^package (\w+)/m.exec(String(src))?.[1] ?? "";
 
 /**
  * An agent's test with the same name as a hidden test in the same package stops the package from building, so

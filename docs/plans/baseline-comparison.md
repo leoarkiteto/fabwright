@@ -87,7 +87,7 @@ About $400 for the three arms, plus the judge. Subscription limits stretch it ov
 - Public code may be in the training data: it helps both arms equally, and post-cutoff pull requests reduce it.
 - Twelve tasks and three runs show large effects only.
 - Headless runs remove the conversation where Fabwright asks its questions; the decision sheets stand in for it and favour the plain arm on cost.
-- Model and Claude Code versions are pinned for the whole round and recorded.
+- Model and Claude Code versions are pinned for the whole round and recorded. (Until section 12 the harness asked for models by name, `sonnet` and `opus`, not by id. Section 11 ran on 5.5 throughout.)
 
 ## 9. Work before the pilot
 
@@ -220,7 +220,7 @@ A fourth, on react-hook-form run 1 (a controller loses its ref when another with
 
 **Limits.** The judge leans to larger changes: the winner on correctness had more source lines in 16 of 21 pairs. Arm C's extra work also cost it: in Hono `methodOverride` run 1 it changed how the form is parsed, unasked, and failed 4 of 6 hidden tests.
 
-0.16 already reviews QUICK changes to shared code (ADR-0037). ADR-0039 lets reviewers run experiments and holds the plan to the request. Neither has been measured against the judge; ADR-0039 records two Echo runs with it.
+0.16 already reviews QUICK changes to shared code (ADR-0037). ADR-0039 lets reviewers run experiments and holds the plan to the request. Neither has been measured against the judge; ADR-0039 records two Echo runs with it, and section 12 three more runs.
 
 ### Cost, time and attention
 
@@ -256,3 +256,27 @@ Paths read outside the repository (A 10, B 7, C 7) are Claude Code's own tool-ou
 - It costs more: about $1.80 a run against $0.28 and $0.61, and a person approves a plan in most runs.
 - Twelve tasks show only large effects (section 8). The harder tasks, where the arms differ, are few: Fiber, Echo, React Router and private 4.
 
+## 12. Later runs, 2026-12-22
+
+urfave/cli and Fiber, arm B only, two runs each planned, on `main` after 0.16 with ADR-0039 and ADR-0040. $11.10 of a $16 cap. One Fiber run hit the account's usage limit in its third review, after $3.54, and what was left did not allow another. No judge.
+
+**These runs cannot be compared with section 11.** The harness asked for `sonnet` and `opus`, and between the two rounds those names moved from 5.5 to 5.6. A difference in cost or score may come from the models, from the plugin, or from chance. The same holds for the Echo runs in ADR-0039 when they are set against section 11.
+
+| Run | Hidden tests | Regressions | Cost | Time | Section 11, arm B |
+|---|---|---|---|---|---|
+| cli 1 | 2/2 | 2/690 | $1.92 | 7 min | 2/2 in all three, $1.31–1.61 |
+| cli 2 | 2/2 | 1/690 | $1.67 | 6 min | |
+| Fiber 1 | 11/13 | 0/1175 | $3.97 | 21 min | 12, 12 and 8 of 13, $3.57–5.51 |
+| Fiber 2, cut off | 11/13 | 0/1175 | $3.54 | – | |
+
+Fiber 2 was scored as it stood when it was cut, and is not a result. The cli regressions are the two tests of section 11 that check exact lines of the script. Each finished run stopped once, for plan approval.
+
+What the runs show:
+- **ADR-0040 works in a real workflow, as far as it was reached.** The hook saved all six reports of the finished runs; none was copied out by the orchestrator or sent back. On Fiber a polish that only added a test was checked by command and skipped the third review. On cli 2 the polish touched `fish.go`, and the review was asked for with that reason. An old lint failure, and an architecture review after a polish, did not come up.
+- **Reviewers used probes in all six reviews.** They confirmed two defects that were then fixed: a fish script that began to show `db\:migrate` (cli 1), and `OnClose` that missed `ErrWriteTimeout` (Fiber 1).
+- **Fiber fails the test no arm has passed, and one more.** Both runs leave the connection open past the timeout while an event is being encoded (which no arm has passed) or the handler is busy. The second passed in two of the three earlier runs.
+- **The Tab defect of section 11 is still there, and was described wrongly.** In bash 3.2, `db:m` and Tab gives `db:db:migrate`; before the change it did nothing. The merged pull request does the same. Both plans told the user that this case would "still not complete", and it was left out on that basis (the harness approves every plan). The tests and probes called the completion function with a word that bash would have split, so none of them saw it.
+
+Changes to the harness:
+- **Models are pinned by id** (`MODELS` in `scripts/compare/lib.mjs`), for Fabwright's subagents too, through `ANTHROPIC_DEFAULT_*_MODEL`. Each result records the models that ran, a run on any other prints a warning, and the report lists them. No paid run has used this yet.
+- **A helper or type with the same name as one in the hidden tests** no longer stops the Go package from building. Fiber 2 would have kept only the one hidden test that is in another package. The agent's new test files of that package are set aside for scoring; tests in files the repository already had still count. Scoring the four runs again changed none of the three finished ones.

@@ -49,3 +49,9 @@ Two runs of the comparison's Echo task, both classified STANDARD, on the first v
 Two runs of one task show that reviewers use probes and that these can find real bugs. They do not show a better result or a higher cost.
 
 The runs also showed two rough edges, since fixed: four of the five reviews asked for a guide to `probe` that does not exist (the answer is now the command's usage), and paths separated by a space were dropped silently (now refused, also in `red-check`).
+
+## Later runs (2026-12-22)
+
+Three finished runs of two other tasks (urfave/cli twice, Fiber once): probes ran in all six code reviews and confirmed two defects, both fixed. They also show a limit. In both cli runs the change makes Tab in bash turn `db:m` into `db:db:migrate`, and the probes passed because they called the completion function directly instead of typing in a shell. A probe is only as good as its imitation of real use.
+
+The comparison with "none of 27" above is not a clean one: those reviews ran on Opus 5.5 and every run with probes on 5.6. Details in `docs/plans/baseline-comparison.md`, section 12.
