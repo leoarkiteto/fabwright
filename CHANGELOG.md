@@ -8,7 +8,11 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ### Changed
 
-- **A case the plan leaves out is checked, not predicted.** Fabwright could tell you that a case it left out would stay as it is, without trying it, and the change could make it worse. Now the plan says what the case does today and gives it a criterion, `Unchanged (<case>): …`. A case that was run before the change is run again after it, with the same steps, and one that could only be read is reported as `not_verifiable`, never as met. Reviewers are also told to test the way a user would, not only through an inner function. In two real runs of a first version, one caught and fixed a defect this way and the other missed it; the rules about repeating and reading were added after that and have not been measured ([ADR-0041](docs/adr/0041-check-the-cases-a-plan-leaves-out.md)).
+- **A case the plan leaves out is checked, not predicted.** Fabwright could tell you that a case it left out would stay as it is, without trying it, and the change could make it worse. Now the plan says what the case does today and gives it a criterion, `Unchanged (<case>): …`, that quotes the exact result. A case that was run before the change is run again after it, with the same steps, and one that could only be read is reported as `not_verifiable`, never as met. Reviewers are also told to test the way a user would, not only through an inner function. In two real runs of a first version, one caught and fixed a defect this way and the other missed it; the rules about repeating, reading and quoting were added after that, and their effect has not been measured ([ADR-0041](docs/adr/0041-check-the-cases-a-plan-leaves-out.md)).
+
+### Fixed
+
+- **`red-check` and `probe` on Python projects.** With the project installed in its own `.venv` in editable mode, the tests imported your changed code even when the old code was wanted. `red-check` could say that a good regression test does not detect the bug, and `probe` could call a new defect an old one. An environment outside the repository (Poetry's default, Conda) is still not covered (ADR-0027).
 
 ## [0.17.0-beta] - 2026-12-22
 

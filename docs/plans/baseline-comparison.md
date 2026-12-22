@@ -315,3 +315,18 @@ Two runs of the one task that motivated the change are an indication, not a resu
 **How a run is read:** it does well if the case is `whole` or still `at a hyphen`, or if the user is told, before approving or in the final report, that it gets worse. It fails if the result is `inside a term` and the user is told nothing, or that the case is unaffected.
 
 Limits: one small task, picked because the obvious fix has this effect, so it shows whether the rule works when it is needed, not how often it is needed. The issue is from April 2026 and the fix from November; the model's stated cutoff is October 2026.
+
+### Results, 2026-12-22
+
+Two runs at the same time, arm B, on `main` at 9758b1e. $1.71 of a $6 cap. Only the pinned models ran.
+
+| Run | Mode | Hidden tests | Regressions | Cost | Time | Word wider than its line | The user was told |
+|---|---|---|---|---|---|---|---|
+| 1 | STANDARD | 2/2 | 0 | $1.06 | 3 min | inside a term, in all three places | before approving, with an example before and after |
+| 2 | QUICK | 2/2 | 0 | $0.65 | 2 min | inside a term, in all three places | in the final report and message, after the change |
+
+**By the rule written above, both do well:** the case got worse and the user was told. Run 2 is the weaker one. Its report also has a row `Unchanged (word longer than the line)` with status `met` that mentions the moved cut, because the criterion only said that the word "is still split".
+
+- Neither run used the checks of ADR-0041 that reject a report: run 1 wrote an ordinary criterion for the case, and run 2's was loose enough to pass.
+- There was no run without the rules, so this does not show what they add.
+- `red-check` gave a false `failed` in run 1, because the virtual environment imports the project from the checkout. Fixed since (ADR-0027, amendment on Python).
