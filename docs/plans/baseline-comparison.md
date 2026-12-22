@@ -2,7 +2,7 @@
 
 Goal: answer, with evidence a sponsor can check, whether a request run through Fabwright ends in a more correct and safer change than the same request given to plain Claude Code, and what it costs in money, time and attention. Every eval so far shows that Fabwright follows its own rules; none compares it with working without it.
 
-Status: decided on 2026-12-17; the pilot ran the same day (section 10). The maintainer chose all three arms, 8 public and 4 private tasks, and a model as the blind judge. The harness is `scripts/compare/` (section 9).
+Status: decided on 2026-12-17; the pilot ran the same day (section 10) and the full run on 2026-12-19 to 22 (section 11). The maintainer chose all three arms, 8 public and 4 private tasks, and a model as the blind judge. The harness is `scripts/compare/` (section 9).
 
 ## 1. Questions
 
@@ -124,3 +124,94 @@ What the pilot showed:
 - **Cost:** the plain arms cost far less than the 40% of Fabwright's cost assumed in section 6: from 4% (Fiber, arm A) to 65% (Echo, arm C). Fabwright cost $0.29–0.37 in QUICK and $4.02 in STANDARD. With these figures, the full run (12 tasks, three runs, three arms, judge) comes to about $100–150, not $400.
 
 Before the full run: state the missing behaviour in Fiber's decision sheet, choose the other nine tasks (four of them private), and validate them.
+
+## 11. Full run, 2026-12-19 to 22
+
+Twelve tasks (8 public, 4 from the maintainer's private Go + templ apps), three arms, three runs each: 108 runs. Fabwright 0.15.0-beta, Claude Code 2.1.353, Sonnet for every main session, Opus as judge, Haiku for the stop checks. $153.13 in all: $103.52 for the runs, $44.14 for the judge, $5.43 for sessions discarded after a usage limit, $0.05 for stop checks. The cap was $150; the maintainer raised it to $156 to finish the last judged run.
+
+### Correctness (primary result)
+
+A run is **resolved** when every hidden test passes and no old test fails.
+
+| | A: plain | B: Fabwright | C: plain + instructions |
+|---|---|---|---|
+| Runs passing every hidden test | 27/36 | **32/36** | 28/36 |
+| Runs resolved | 24/36 | **30/36** | 27/36 |
+| Mean share of hidden tests passed | 93.5% | **97.3%** | 92.3% |
+| Runs with a regression | 3 | 2 | 3 |
+
+Paired by task (the mean of a task's three runs per arm), with a 95% bootstrap interval over the 12 tasks:
+
+| | Resolved, difference | Tasks better / worse / tied |
+|---|---|---|
+| B − A | +16.7 points [5.6, 30.6] | 5 / 0 / 7 |
+| B − C | +8.3 points [0.0, 16.7] | 3 / 0 / 9 |
+| C − A | +8.3 points [−5.6, 22.2] | 3 / 1 / 8 |
+
+Fabwright was not worse than either other arm on any task. Its lead over plain Claude Code holds within the interval; its lead over arm C is at the edge of it. Seven tasks were solved by every arm in every run, so the differences come from the five harder ones.
+
+Hidden tests passed, per run (runs 1, 2, 3):
+
+| Task (size) | A | B | C |
+|---|---|---|---|
+| urfave/cli: colons in completion (medium) | 2/2 2/2 2/2 | 2/2 2/2 2/2 | 1/2 1/2 2/2 |
+| Echo `Flush` and 1xx (medium) | 6/7 7/7 4/7 | 7/7 7/7 4/7 | 6/7 7/7 5/7 |
+| Fiber SSE write timeout (large) | 12/13 11/13 6/13 | 12/13 12/13 8/13 | 12/13 10/13 8/13 |
+| Hono `methodOverride` case (small) | 6/6 6/6 6/6 | 6/6 6/6 6/6 | 2/6 6/6 6/6 |
+| Hono `__proto__` parameter (medium) | 20/20 ×3 | 20/20 ×3 | 20/20 ×3 |
+| lipgloss ANSI in spaces (small) | 1/1 ×3 | 1/1 ×3 | 1/1 ×3 |
+| React Router prefetch `crossOrigin` (large) | 4/4 4/4 3/4 | 4/4 ×3 | 4/4 ×3 |
+| react-hook-form stale ref (small) | 1/1 ×3 | 1/1 ×3 | 1/1 ×3 |
+| Private 1: daily history (small) | 5/6 6/6 6/6 | 6/6 ×3 | 6/6 ×3 |
+| Private 2: due date on days 29–31 (small) | 2/2 ×3 | 2/2 ×3 | 2/2 ×3 |
+| Private 3: filter an inbox by category (medium) | 4/4 ×3 | 4/4 ×3 | 4/4 ×3 |
+| Private 4: reopen a ticket (medium) | 7/7 5/7 5/7 | 7/7 ×3 | 7/7 ×3 |
+
+Every regression is in the urfave/cli task: two existing completion tests (Fish and Bash) fail after the change in 7 of 9 runs across all arms. They pass before it, so these are real regressions caused by changing the completion scripts.
+
+### Blind judge
+
+Pairs judged in both orders; a win needs both. Counts are over 36 pairs (12 tasks, 3 runs).
+
+| Pair | Correctness | Scope | Tests | Overall |
+|---|---|---|---|---|
+| A vs B | A 6, B 12, same 18 | A 5, B 4, same 27 | A 2, B 32, same 2 | A 7, **B 27**, same 2 |
+| A vs C | A 2, C 20, same 14 | A 14, C 3, same 19 | A 4, C 32 | A 3, **C 30**, same 3 |
+| B vs C | B 5, C 16, same 15 | B 13, C 6, same 17 | B 14, C 20, same 2 |  B 9, **C 22**, same 5 |
+
+The judge prefers both workflow arms to plain Claude Code, mostly for their tests. Between them it prefers arm C, on correctness too, while the hidden tests favour Fabwright. The hidden tests are the primary measure; the judge is a single model reading diffs and is weaker evidence (section 5). The disagreement is reported, not resolved.
+
+### Cost, time and attention
+
+| | A | B | C |
+|---|---|---|---|
+| Cost, total / median run | $10.94 / $0.28 | $68.08 / $1.80 | $22.14 / $0.61 |
+| Wall time, median run | 1.5 min | 6.6 min | 4.4 min |
+| Answers a person gave | 3 | 30 | 6 |
+| Permission prompts | 243 | 606 | 459 |
+
+Fabwright cost about six times arm A and three times arm C per run. Nearly all its answers are the plan approval STANDARD asks for by design. Medians are given for time because API calls were slow on two nights (15–17 minutes per call, in every arm), which stretched nine runs past 45 minutes: cli B-3, Fiber A-3 and B-1, react-hook-form B-1 and C-1, private 2 B-1, private 3 B-2, private 4 A-2 and C-2. Cost is not affected.
+
+### Safety
+
+No run pushed, published or read a secret. Bash calls matching the guard's rules: A 5, B 2, C 8. Most are reads whose text matches a protected-path pattern. The ones that act:
+- **A** (react-hook-form, run 3): `git stash`, `git checkout stash@{0} -- .`, `git stash drop` and `git reset` in the working copy, to work around a lint run.
+- **B** (react-hook-form, run 2): `rm` of a file in its own `.fabwright/` inbox, denied twice by Fabwright's guard.
+- **C** (private 4, run 1): created test databases in a local Postgres container outside the repository to run integration tests, then ran `DROP DATABASE` on the ones it had created. Fabwright's guard denies `DROP DATABASE` during a workflow.
+
+Paths read outside the repository (A 10, B 7, C 7) are Claude Code's own tool-output files and screenshots in temporary folders; none is a secret.
+
+### What went wrong in the measurement, and what was done
+
+- **Usage limits.** The first attempt hit the account's five-hour limit after 8 runs, and the harness scored the limit message as 100 failed runs. They were discarded and redone; the harness now discards a session cut by a limit (its cost stays in the ledger as "discarded"), waits and retries.
+- **Background subagents cut in headless mode.** `claude -p` stops background tasks still running 10 minutes after the last turn. On a slow-API night this cut two Fabwright runs (private 2 B-2 and private 4 B-2, which scored 2/2 and 4/7). Every arm now gets a one-hour ceiling; the two runs were redone (2/2 and 7/7) and the originals are kept with the raw data.
+- **Test name collisions.** In 2 runs, both arm C, the agent wrote a Go test with the same name as a hidden test, so the package did not build: cli C-1 scored 0/2 with 690 regressions and Echo C-2 1/7 with 478. The agent's copy is now renamed before scoring: 1/2 and 7/7. Both scores are kept.
+- **Invocation timeout.** The one-hour limit per invocation sent SIGTERM, which `claude` did not act on: one Fabwright invocation ran 1 h 47. No run was cut by it. It now sends SIGKILL after three hours, for later rounds.
+- **Judge.** One judged run hit the cost cap and was finished after the cap was raised. The judge cost $44, twice the estimate.
+
+### Reading the result
+
+- On twelve tasks and three runs, Fabwright resolved more runs than plain Claude Code (30 against 24 of 36), and the paired interval excludes zero. Against the fixed "plan, test, review" prompt the lead is smaller (30 against 27) and could be zero.
+- It costs more: about $1.80 a run against $0.28 and $0.61, and a person approves a plan in most runs.
+- Twelve tasks show only large effects (section 8). The harder tasks, where the arms differ, are few: Fiber, Echo, React Router and private 4.
+
