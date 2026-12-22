@@ -39,3 +39,13 @@ In the comparison with plain Claude Code (2026-12-19 to 22), the automatic check
 - **pnpm (5 checks).** Recent pnpm versions check the dependencies before running a script and install when the project looks out of date, as the copy does. The install failed in those runs, but in a small reproduction with pnpm 12 it succeeded, followed the symlink and rewrote the checkout's `node_modules` to point into the copy, which is then deleted. That broke this ADR's rule that the checkout is only read. Both runs now set `pnpm_config_verify_deps_before_run=false` (and the `npm_config_` spelling for older versions), and `UV_NO_SYNC=1`, because `uv run` syncs the linked `.venv` in the same way.
 
 Replayed on clones of the same repositories, with the agents' own test files, all 12 checks gave `passed`. The uv setting was not reproduced. A test command that installs explicitly (`pnpm install && pnpm test`) can still write through the links, and tools may write their caches inside `node_modules` (Vite does).
+
+## Amendment (2026-12-22): Python projects installed in editable mode
+
+In a run of the click comparison task, `red-check` recorded `failed` ("without the fix the tests pass") for tests that do fail without it. The linked `.venv` held the project in editable mode, so the tests in the copy imported the checkout's sources, with the fix. The model noticed and ran the check again with `PYTHONPATH=src`, against the workflow's rules. `probe` (ADR-0039) compares with the old code in the same copy and had the same fault: it called a defect the change had introduced an old one.
+
+- **The copy's folders come first.** The folders of the checkout that the environment names (`.pth` files, and the finder that setuptools writes) are put in `PYTHONPATH` as folders of the copy, which Python reads before the environment.
+- **If they cannot be found, nothing is claimed.** When an editable project of the checkout has no folder that Fabwright can read, tests that pass without the fix give `not_run`, and a probe says that the earlier behaviour is not known.
+- **Python writes no compiled files in the copy.** It reuses one when the source has the same size and second of change, which a file put back between the two runs can have. This was seen in a small example.
+
+Checked with real installs by hatchling, flit and setuptools (with and without `src/`), and on the click run: `failed` before, `passed` after. Not covered: an environment outside the repository (Poetry's default, Conda), which Fabwright does not look into; projects with compiled extensions; and commands that ignore `PYTHONPATH` (`python -I`, tox).

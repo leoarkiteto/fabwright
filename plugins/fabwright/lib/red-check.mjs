@@ -11,9 +11,10 @@
 // wrote to try to break the change.
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix, sep } from "node:path";
+import { delimiter, dirname, join, posix, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { runShell } from "./validation-run.mjs";
 
 const git = (root, args, opts = {}) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1024 * 1024 * 1024, ...opts });
@@ -59,6 +60,51 @@ export function linkDependencies(root, dir, baseRef) {
     }
   }
   return linked;
+}
+
+const listDir = (dir) => { try { return readdirSync(dir); } catch { return []; } };
+const readText = (path) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
+
+/**
+ * A Python project installed in its own virtual environment in editable mode is imported from the
+ * checkout, also by a test that runs in the copy: the environment names the checkout's folder.
+ * PYTHONPATH comes before the environment, so it gets the same folders of the copy.
+ * Returns { env, unmapped }: `unmapped` are editable projects of the checkout for which no folder
+ * was found, so what their tests import in the copy is not known.
+ */
+export function pythonPaths(root, dir, linked) {
+  const top = realpathSync(root);
+  const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
+  const inside = (p) => p === top || p.startsWith(top + sep);
+  const folders = new Set();
+  const projects = new Set();
+  const add = (p) => { const r = real(p); if (inside(r) && !relative(top, r).split(sep).some((s) => DEPENDENCY_DIRS.includes(s))) folders.add(r); };
+  for (const link of linked.filter((l) => !l.endsWith("node_modules"))) {
+    const lib = join(root, link, "lib");
+    for (const site of listDir(lib).filter((d) => d.startsWith("python")).map((d) => join(lib, d, "site-packages"))) {
+      for (const name of listDir(site)) {
+        if (name.endsWith(".pth")) {
+          for (const line of readText(join(site, name)).split("\n").map((l) => l.trim())) if (line && !/^(#|import\s)/.test(line)) add(resolve(site, line));
+        } else if (/^__editable__.*\.py$/.test(name)) {
+          // setuptools' finder: MAPPING = {'pkg.sub': '/checkout/pkg/sub'}; the folder that holds `pkg` is wanted.
+          for (const [, module, path] of readText(join(site, name)).matchAll(/['"]([\w.]+)['"]:\s*['"]([^'"]+)['"]/g)) {
+            const tail = sep + module.split(".").join(sep);
+            for (const end of [tail, `${tail}.py`]) if (path.endsWith(end)) add(path.slice(0, -end.length) || sep);
+          }
+        } else if (name.endsWith(".dist-info")) {
+          try {
+            const from = JSON.parse(readText(join(site, name, "direct_url.json")));
+            const project = from.dir_info?.editable ? real(fileURLToPath(from.url)) : null;
+            if (project && inside(project)) projects.add(project);
+          } catch { /* not installed from a folder */ }
+        }
+      }
+    }
+  }
+  const unmapped = [...projects].filter((p) => ![...folders].some((f) => f === p || f.startsWith(p + sep))).map((p) => relative(top, p) || ".");
+  if (!folders.size) return { env: {}, unmapped };
+  const paths = [...folders].map((f) => join(dir, relative(top, f)));
+  return { env: { PYTHONPATH: [...paths, process.env.PYTHONPATH].filter(Boolean).join(delimiter) }, unmapped };
 }
 
 /** Put `path` in the scratch copy as it is in the working tree, or remove it there. */
@@ -137,23 +183,27 @@ export function limitToTests(command, tests, readTest) {
 // The copy's dependency folders are links to the user's. pnpm and `uv run` install
 // by themselves before running a command when the project looks out of date, as a copy
 // does, and would rewrite the real folder to point into the copy.
-const NO_AUTO_INSTALL = { pnpm_config_verify_deps_before_run: "false", npm_config_verify_deps_before_run: "false", UV_NO_SYNC: "1" };
+// Python must not keep compiled files either: it reuses one when the source has the same size and
+// second of change, as a file put back at baseRef between the two runs can have.
+const COPY_ENV = { PYTHONDONTWRITEBYTECODE: "1", pnpm_config_verify_deps_before_run: "false", npm_config_verify_deps_before_run: "false", UV_NO_SYNC: "1" };
 
 // How `go test` reports a package in which nothing ran. It exits 0.
 const GO_NOTHING_RAN = /^(ok|\?)\s.*\[no test(s to run| files)\]\s*$/m;
 
 /**
  * The verdict from the two runs.
- * - not_run: the control failed, timed out or ran no test, so the copy cannot run the tests;
+ * - not_run: the control failed, timed out or ran no test, so the copy cannot run the tests, or they
+ *   pass without the change and may have imported the checkout's code (`unmapped`, see pythonPaths);
  * - passed: the tests pass with the change and fail without it;
  * - failed: without the fix they pass (the test does not detect the bug) or hang.
  */
-export function redVerdict(control, red, baseRef) {
+export function redVerdict(control, red, baseRef, unmapped = []) {
   const short = String(baseRef).slice(0, 8);
   if (control.timedOut) return { status: "not_run", summary: `inconclusive: with the change, the tests timed out in the scratch copy` };
   if (control.exitCode !== 0) return { status: "not_run", summary: `inconclusive: with the change, the tests fail in the scratch copy (exit ${control.exitCode}); read the log: the copy may lack an untracked file the tests need (an env file is never copied), or the test command may not take these files` };
   if (GO_NOTHING_RAN.test(control.output ?? "")) return { status: "not_run", summary: "inconclusive: no test ran in a package of the given files (a build tag may exclude them)" };
   if (red.timedOut) return { status: "failed", summary: `without the fix (${short}) the tests hang until the timeout: a regression test must fail with an assertion, in bounded time` };
+  if (red.exitCode === 0 && unmapped.length) return { status: "not_run", summary: `inconclusive: the tests pass without the fix, but the virtual environment imports the project (${unmapped.join(", ")}) from the checkout, where the fix is` };
   if (red.exitCode === 0) return { status: "failed", summary: `without the fix (${short}) the tests pass: they do not detect the bug` };
   return { status: "passed", summary: `pass with the change, fail without the fix (${short}, exit ${red.exitCode}); read the log: only an assertion failure proves the test` };
 }
@@ -189,11 +239,13 @@ function inScratchCopy({ root, baseRef, isProtected, extra = [] }, use) {
 export function redCheck({ root, baseRef, tests, command, timeoutSeconds, isProtected }) {
   return inScratchCopy({ root, baseRef, isProtected, extra: tests }, (dir, changed, linked) => {
     const full = limitToTests(command, tests, (p) => readFileSync(join(root, p), "utf8"));
-    const control = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
+    const python = pythonPaths(root, dir, linked);
+    const env = { ...COPY_ENV, ...python.env };
+    const control = runShell(full, { root: dir, timeoutSeconds, env });
     const restored = changed.filter((p) => !tests.includes(p));
     for (const p of restored) useBase(root, dir, baseRef, p);
-    const red = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
-    return { command: full, control, red, verdict: redVerdict(control, red, baseRef), linked, restored };
+    const red = runShell(full, { root: dir, timeoutSeconds, env });
+    return { command: full, control, red, verdict: redVerdict(control, red, baseRef, python.unmapped), linked, restored };
   });
 }
 
@@ -238,7 +290,7 @@ export function failedBefore({ root, baseRef, command, current, timeoutSeconds, 
   try {
     extractBase(root, dir, baseRef);
     linkDependencies(root, dir, baseRef);
-    const base = runShell(command, { root: dir, timeoutSeconds, env: { ...env, ...NO_AUTO_INSTALL } });
+    const base = runShell(command, { root: dir, timeoutSeconds, env: { ...env, ...COPY_ENV } });
     const files = git(root, ["ls-tree", "-r", "--name-only", "-z", baseRef]).toString("utf8").split("\0").filter(Boolean);
     return sameOldFailure({ ...current, dir: root }, { ...base, dir }, files);
   } finally {
@@ -247,7 +299,7 @@ export function failedBefore({ root, baseRef, command, current, timeoutSeconds, 
 }
 
 /** What a probe showed. `base` is null when the probe passed, since it then runs once. */
-export function probeVerdict(current, base, baseRef) {
+export function probeVerdict(current, base, baseRef, unmapped = []) {
   const short = String(baseRef).slice(0, 8);
   if (current.exitCode === 0 && !current.timedOut) {
     if (GO_NOTHING_RAN.test(current.output ?? "")) return { status: "not_run", summary: "no test ran in the probe's package: check its name, its package and its build tags" };
@@ -255,6 +307,7 @@ export function probeVerdict(current, base, baseRef) {
   }
   const how = current.timedOut ? "times out" : `fails (exit ${current.exitCode})`;
   if (base.exitCode === 0 && !base.timedOut && !GO_NOTHING_RAN.test(base.output ?? "")) return { status: "failed", introduced: true, summary: `${how} with the change and passes without it (${short}): the change broke this` };
+  if (unmapped.length) return { status: "failed", introduced: false, summary: `${how} with the change; whether it did before is not known, because the virtual environment imports the project (${unmapped.join(", ")}) from the checkout in both runs` };
   return { status: "failed", introduced: false, summary: `${how} with the change, and does not pass without it (${short}) either: the behaviour is older, the probe uses code the change adds, or the probe itself is wrong; read both outputs` };
 }
 
@@ -264,7 +317,7 @@ export function probeVerdict(current, base, baseRef) {
  * when they do not pass, once more with every changed file back at baseRef.
  */
 export function probe({ root, baseRef, files, command, timeoutSeconds, isProtected }) {
-  return inScratchCopy({ root, baseRef, isProtected }, (dir, changed) => {
+  return inScratchCopy({ root, baseRef, isProtected }, (dir, changed, linked) => {
     const tests = Object.keys(files);
     const top = realpathSync(dir);
     const place = () => {
@@ -282,13 +335,15 @@ export function probe({ root, baseRef, files, command, timeoutSeconds, isProtect
     };
     place();
     const full = limitToTests(command, tests, (p) => files[p]);
-    const current = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
+    const python = pythonPaths(root, dir, linked);
+    const env = { ...COPY_ENV, ...python.env };
+    const current = runShell(full, { root: dir, timeoutSeconds, env });
     let base = null;
     if (current.exitCode !== 0 || current.timedOut) {
       for (const p of changed) useBase(root, dir, baseRef, p);
       place();
-      base = runShell(full, { root: dir, timeoutSeconds, env: NO_AUTO_INSTALL });
+      base = runShell(full, { root: dir, timeoutSeconds, env });
     }
-    return { command: full, current, base, verdict: probeVerdict(current, base, baseRef) };
+    return { command: full, current, base, verdict: probeVerdict(current, base, baseRef, python.unmapped) };
   });
 }

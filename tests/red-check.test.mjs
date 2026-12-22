@@ -1,11 +1,11 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIMENSIONS } from "../plugins/fabwright/lib/classify.mjs";
-import { limitToTests, redCheck, redVerdict, shQuote } from "../plugins/fabwright/lib/red-check.mjs";
+import { limitToTests, probe, probeVerdict, pythonPaths, redCheck, redVerdict, shQuote } from "../plugins/fabwright/lib/red-check.mjs";
 import { approveCommands } from "../plugins/fabwright/lib/approvals.mjs";
 
 const PLUGIN = new URL("../plugins/fabwright/", import.meta.url).pathname;
@@ -184,4 +184,65 @@ test("red-check proves a Go test", { skip: noGo }, () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** A checkout with a virtual environment whose site-packages holds `files`. */
+function venvRepo(files) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "fabwright-red-venv-")));
+  const site = join(dir, ".venv", "lib", "python3.12", "site-packages");
+  for (const [name, text] of Object.entries(files(dir))) {
+    mkdirSync(join(site, name, ".."), { recursive: true });
+    writeFileSync(join(site, name), text);
+  }
+  return dir;
+}
+const editable = (dir) => JSON.stringify({ url: `file://${dir}`, dir_info: { editable: true } });
+
+test("python: an editable install of the checkout is imported from the copy", () => {
+  const cases = {
+    "a .pth file (hatch, flit, poetry, setuptools with src/)": [(d) => ({ "_x.pth": `# note\nimport _virtualenv\n${d}/src\n`, "x-1.dist-info/direct_url.json": editable(d) }), { env: ["/copy/src"], unmapped: [] }],
+    "setuptools' finder": [(d) => ({ "__editable___x_1_finder.py": `MAPPING: dict[str, str] = {'x': '${d}/x', 'n.sub': '${d}/lib/n/sub', 'one': '${d}/py/one.py'}\n`, "x-1.dist-info/direct_url.json": editable(d) }), { env: ["/copy", "/copy/lib", "/copy/py"], unmapped: [] }],
+    "an install that cannot be followed": [(d) => ({ "x-1.dist-info/direct_url.json": editable(d) }), { env: [], unmapped: ["."] }],
+    "other folders and ordinary packages": [(d) => ({ "a.pth": "/somewhere/else\n", "b.pth": `${d}/.venv/share\n`, "y-1.dist-info/direct_url.json": editable("/somewhere/else"), "z-1.dist-info/METADATA": "" }), { env: [], unmapped: [] }],
+  };
+  const before = process.env.PYTHONPATH;
+  delete process.env.PYTHONPATH;
+  try {
+    for (const [name, [files, expected]] of Object.entries(cases)) {
+      const dir = venvRepo(files);
+      const r = pythonPaths(dir, "/copy", [".venv", "node_modules"]);
+      assert.deepEqual({ env: (r.env.PYTHONPATH ?? "").split(":").filter(Boolean).sort(), unmapped: r.unmapped }, expected, name);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  } finally {
+    if (before !== undefined) process.env.PYTHONPATH = before;
+  }
+});
+
+test("python: without the fix, the red check and the probe do not see the checkout's code", () => {
+  // Imports sum.mjs the way Python would: from PYTHONPATH first, then from the folder the environment names.
+  const body = (dir, want) => `import { test } from "node:test";\nimport assert from "node:assert/strict";\nconst from = process.env.PYTHONPATH?.split(":")[0] ?? ${JSON.stringify(join(dir, "src"))};\nconst { sum } = await import(\`\${from}/sum.mjs\`);\ntest("sum", () => { assert.equal(sum(2, 3), ${want}); assert.equal(process.env.PYTHONDONTWRITEBYTECODE, "1"); });\n`;
+  const dir = realpathSync(bugRepo({ testBody: "" }));
+  const context = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try {
+    const site = join(dir, ".venv", "lib", "python3.12", "site-packages");
+    mkdirSync(site, { recursive: true });
+    writeFileSync(join(site, "x.pth"), join(dir, "src"));
+    writeFileSync(join(dir, "tests", "sum.test.mjs"), body(dir, 5));
+    const args = { root: dir, baseRef: "HEAD", command: "node --test", timeoutSeconds: 30, isProtected: (p) => p.startsWith(".venv") };
+    assert.equal(redCheck({ ...args, tests: ["tests/sum.test.mjs"] }).verdict.status, "passed");
+    assert.equal(probe({ ...args, files: { "tests/p.test.mjs": body(dir, -1) } }).verdict.introduced, true);
+  } finally {
+    if (context !== undefined) process.env.NODE_TEST_CONTEXT = context;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("python: when the import cannot be followed, nothing is claimed about the old code", () => {
+  const ok = { exitCode: 0, timedOut: false }, fail = { exitCode: 1, timedOut: false };
+  assert.equal(redVerdict(ok, ok, "abc", ["."]).status, "not_run");
+  assert.match(redVerdict(ok, ok, "abc", ["."]).summary, /imports the project \(\.\) from the checkout/);
+  assert.equal(redVerdict(ok, fail, "abc", ["."]).status, "passed", "a failure is still a failure");
+  assert.match(probeVerdict(fail, fail, "abc", ["."]).summary, /not known/);
 });

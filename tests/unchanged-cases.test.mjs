@@ -6,7 +6,7 @@ import { checkReviewReport, loadDefaults, unchangedCases } from "../plugins/fabw
 import { createWorkflow, finalReportFailures, validatePlan } from "../plugins/fabwright/lib/state.mjs";
 
 // The case from the urfave/cli runs: the plans said it "still does not complete", and the change made it type "db:db:migrate".
-const TAB = "Unchanged (Tab after `db:m` in bash): adds nothing, verified by a test that types it in an interactive bash";
+const TAB = "Unchanged (Tab after `db:m` in bash): the line stays `app db:m`, verified by a test that types it in an interactive bash";
 const task = (...acceptanceCriteria) => ({ id: "T1", title: "t", role: "backend-worker", dependsOn: [], status: "pending", scope: { files: ["**"] }, acceptanceCriteria });
 const tasks = [task("AC-1 colons are escaped", TAB)];
 const report = (coverage, extra = {}) => ({ schemaVersion: 1, workflowId: "wf-20261222-x", kind: "code", reviewer: "fabwright:code-reviewer", attempt: 1, outcome: "APPROVED",
@@ -61,6 +61,12 @@ test("a criterion that looks like one but would not be recognised is refused wit
   assert.match(plan("Unchanged: Tab adds nothing").join(), /must read "Unchanged \(<short name of the case>\)/);
   assert.match(plan("Unchanged (Tab)").join(), /must read/);
   assert.deepEqual(plan(TAB), []);
+  // Run 2 of the click task: the cut moved from a hyphen to between two letters, and this was "met".
+  assert.match(plan("Unchanged (word longer than the line): it is still split so that lines stay within the width, verified by a test").join(), /must quote in backticks the exact result/);
+  assert.match(plan("Unchanged (long word): it is still split, verified by `pytest tests/x.py`").join(), /must quote/, "the command is not the result");
+  assert.match(plan("Unchanged (Tab after `db:m`): adds nothing, verified by a test").join(), /must quote/, "nor is the name of the case");
+  assert.deepEqual(plan("Unchanged (GET /x (no auth)): answers `401`, verified by running again: curl -i /x"), []);
+  assert.deepEqual(plan(READ), [], "a case nobody ran has no result to quote");
   assert.deepEqual(plan("Unchanged names print as before"), []);
 });
 
@@ -75,4 +81,10 @@ test("the plan, the review and the report all tell the model about the rule", ()
   for (const f of ["workflows/decomposition", "workflows/quick", "workflows/review", "templates/plan", "templates/review-brief", "templates/final-report", "agents/reviewer-contract"]) {
     assert.match(readFileSync(new URL(`../plugins/fabwright/core/${f}.md`, import.meta.url), "utf8"), /\bUnchanged`? ?\(/, f);
   }
+});
+
+test("the example in the decomposition rules is a criterion the plan accepts", () => {
+  const text = readFileSync(new URL("../plugins/fabwright/core/workflows/decomposition.md", import.meta.url), "utf8");
+  const example = text.match(/``(Unchanged \(.+?)``/)[1];
+  assert.deepEqual(validatePlan({ ...createWorkflow({ title: "t", request: "r", config: loadDefaults() }), tasks: [task(example)] }, loadDefaults()), []);
 });

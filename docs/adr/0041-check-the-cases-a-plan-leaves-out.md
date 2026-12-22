@@ -10,6 +10,7 @@ The user had approved leaving out a case that stays as it is, and got one that b
 ## Decision
 
 - **A case the plan leaves out, and that runs through changed code, gets an acceptance criterion:** `Unchanged (<case>): <what it does today>, verified by <test or check>`. The plan approval says what the case does today and whether that was run or only read. It does not state what the case will do.
+- **The criterion quotes today's exact result, in backticks.** `fabwright-state` refuses the plan otherwise, except for a case `verified by reading`. Any other result after the change is `not_met`, also when a decision explains it. A case the plan already knows will change is not `Unchanged`: it goes in scope, or the user sees the result before and after and decides.
 - **The case is checked the way a user reaches it:** typed in the shell, sent as a request, clicked. The reviewer contract asks the same of every probe.
 - **`fabwright-state` enforces the rest.** A code review is rejected without a coverage item, with evidence, for each such criterion. It is also rejected when the case is `not_met` and no finding is required. `transition completed` is refused until the final report names each case. A criterion that starts with `Unchanged:` or `Unchanged (` but does not have the full form is refused with the plan.
 - **A case that was run before the change is run again after it,** with the same steps, before each review whose code it runs through. The steps are in the criterion.
@@ -26,7 +27,8 @@ This reuses the form of `Security (<area>): …` (ADR-0020), so there is no new 
 - QUICK runs without a review get only the check on the final report.
 - To fit the reviewer contract's size limit, some of its explanations were shortened.
 - The CLI recognises the words "verified by reading" and nothing else. It cannot tell a real run from a direct call to an inner function when the criterion names a test.
-- **Little evidence.** See the first runs below. The two rules about reading and repeating came out of them and have only been tested offline.
+- It checks that something is quoted, not that it is the right thing or complete.
+- **Little evidence.** See the runs below. The rules about reading, repeating and quoting came out of them. The first two were in place in the click runs but nothing there triggered them; the last has only been tested offline.
 
 ## Considered Options
 
@@ -43,3 +45,12 @@ Two runs of the same urfave/cli task on the first version of this decision, whic
 - **Run 1** wrote "verified by reading", though it had run the case. Its reviewer called the completion function with split words, which bash 3.2 does not pass, noted that this was not an interactive Tab, and marked the case `met`. The final report repeated that, and the defect shipped.
 
 Run 1 is why reading no longer counts as `met`. Replayed on the saved files of both runs, the new checks reject both reviews and the final report of run 1, and accept those of run 2. Details in `docs/plans/baseline-comparison.md`, section 13.
+
+## Runs on another task (2026-12-22)
+
+Two runs of `click-hyphen-wrap` with the rules about reading and repeating in place, on a task whose obvious fix makes a neighbouring case worse. Both shipped the worse case and both told the user.
+
+- **Run 1** (STANDARD) ran the case and showed the result before and after in the plan approval.
+- **Run 2** (QUICK) wrote `Unchanged (word longer than the line): it is still split so that lines stay within the width`. The word was still split, but between two letters instead of at a hyphen, so the case was `met`. The user read about the difference only in the final message.
+
+Run 2 is why the criterion must quote the exact result. There was no run without these rules, so this does not show that they caused the warnings. Details in `docs/plans/baseline-comparison.md`, section 14.

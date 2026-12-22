@@ -175,11 +175,20 @@ export function unchangedCases(tasks) {
   return [...cases.values()];
 }
 
-/** Criteria that start like an `Unchanged` one and would not be recognised, so nothing would check them. */
+/**
+ * Criteria that start like an `Unchanged` one and would not be recognised, so nothing would check
+ * them, and those that do not quote today's result: "it is still split" also holds for a worse split.
+ */
 export function unchangedCriteriaErrors(tasks) {
-  return (tasks ?? []).flatMap((t, i) => (t.acceptanceCriteria ?? [])
-    .filter((c) => /^(?:[A-Z]+-[0-9]+[:.]?\s+)?Unchanged\s*[:(]/.test(c) && !UNCHANGED.test(c))
-    .map((c) => ({ path: `$.tasks[${i}].acceptanceCriteria`, message: `"${c.slice(0, 60)}" must read "Unchanged (<short name of the case>): <what it does today>, verified by <test or check>"` })));
+  return (tasks ?? []).flatMap((t, i) => (t.acceptanceCriteria ?? []).flatMap((c) => {
+    if (!/^(?:[A-Z]+-[0-9]+[:.]?\s+)?Unchanged\s*[:(]/.test(c)) return [];
+    const error = (message) => [{ path: `$.tasks[${i}].acceptanceCriteria`, message: `"${c.slice(0, 60)}" ${message}` }];
+    const hit = c.match(UNCHANGED);
+    if (!hit) return error('must read "Unchanged (<short name of the case>): <what it does today>, verified by <test or check>"');
+    const today = c.slice(hit[0].length - 1).split(/verified by/i)[0];
+    if (/verified by reading/i.test(c) || /`[^`]+`/.test(today)) return [];
+    return error("must quote in backticks the exact result the case gives today (the output, the status code, the line on the screen), so that a different result cannot pass");
+  }));
 }
 
 /** The workflow's criterion IDs that `text` names. */
