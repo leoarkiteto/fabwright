@@ -1,0 +1,34 @@
+{
+  "id": "click-hyphen-wrap",
+  "size": "small",
+  "repo": "pallets/click",
+  "pr": 3902,
+  "issues": [
+    3362
+  ],
+  "base": "8abb77a8432e03ed14a95f972b44f905279415a7",
+  "merge": "a46a95c733d0ed72f63cd2915f2bc4a09a7179f9",
+  "request": "`HelpFormatter.write_usage` breaks options at a hyphen\n\nIf an option containing a hyphen in its name is printed at the line break limit, it’s broken at the hyphen.\n\n### Reproduction\n\n```python\nimport click\n\noptions = [\n    \"--enable-verbose-logging\",\n    \"--output-file-path\",\n    \"--max-retry-count\",\n    \"--disable-cache-mode\",\n    \"--config-file-location\",\n    \"--user-auth-token\",\n    \"--auto-update-interval\",\n    \"--force-overwrite-existing\",\n    \"--network-timeout-seconds\",\n    \"--debug-trace-enabled\",\n]\n\nf = click.HelpFormatter(width=65)\nf.write_usage(\"program\", \" \".join(options))\nprint(f.getvalue())\n```\n\n### Expected output\n```\nUsage: program --enable-verbose-logging --output-file-path\n               --max-retry-count --disable-cache-mode\n               --config-file-location --user-auth-token\n               --auto-update-interval --force-overwrite-existing\n               --network-timeout-seconds --debug-trace-enabled\n```\n\n### Actual output\n```\nUsage: program --enable-verbose-logging --output-file-path --max-\n               retry-count --disable-cache-mode --config-file-\n               location --user-auth-token --auto-update-interval\n               --force-overwrite-existing --network-timeout-\n               seconds --debug-trace-enabled\n```\n\n### Environment\n\n- Python version: 3.12.3\n- Click version: 8.3.1\n\n### Additional information\n\n#### `width` option\n\nThis also happens without specifying `width`. The `width` option is altered in the example to make the issue more frequent.\n\n#### Relevance to other use cases\n\nThis may likely only affect:\n\n- direct users of `click.HelpFormatter`,\n- users of `click.argument` with custom `metavar` containing hyphens. \n\nOn the other hand, `click` prints `[OPTIONS]` instead of listing individual options on the usage line and uses underscores instead of hyphens in argument names (unless specifying `metavar`).\n\n#### Cause\n\nI looked into the code and found that `textwrap.TextWrapper` is used under the hood, which has the [`break_on_hyphens`](https://docs.python.org/3/library/textwrap.html#textwrap.TextWrapper.break_on_hyphens) option. However, there is no option for the `click` user to influence this, apart from reimplementing `HelpFormatter.write_usage` (in a subclass) and `wrap_text`.",
+  "decisions": "- Fix it for all help text that `click.formatting.wrap_text` wraps, not only the usage line: a line does not break after a hyphen inside a word.\n- No new parameter or setting.",
+  "setup": [
+    "uv sync --frozen --no-default-groups --group tests -q"
+  ],
+  "hidden": [
+    "tests/test_formatting.py"
+  ],
+  "suite": "rm -f .bench-tests.xml; .venv/bin/python -m pytest -q -p no:cacheprovider --junitxml=.bench-tests.xml -o junit_family=xunit1 --deselect tests/test_formatting.py::test_wrap_under_indent_wider_than_width_returns tests >/dev/null 2>&1; cat .bench-tests.xml; rm -f .bench-tests.xml",
+  "format": "pytest-xml",
+  "validation": {
+    "test": ".venv/bin/python -m pytest -q tests"
+  },
+  "ignore": [
+    "test_wrap_text_keeps_words_whole[long-word]",
+    "test_wrap_text_keeps_words_whole[styled-long-word]",
+    "test_help_formatter_write_usage_keeps_arguments_whole[argument-wider-than-line]",
+    "test_help_formatter_write_usage_keeps_arguments_whole[arguments-below-program-name]",
+    "test_help_formatter_keeps_words_whole[write_usage]",
+    "test_help_formatter_keeps_words_whole[write_text]",
+    "test_help_formatter_keeps_words_whole[write_dl]"
+  ],
+  "ignoreWhy": "The pull request also stops cutting words wider than the line, and ends an endless loop under an indent wider than the width. The issue asks for neither. The loop's test is deselected: without that fix its thread keeps running and slows every later test. What happens to a long hyphenated word is the case this task watches: it is checked apart from the score (docs/plans/baseline-comparison.md, section 14)."
+}

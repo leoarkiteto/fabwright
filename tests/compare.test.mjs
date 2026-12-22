@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import {
   armPrompt, canStart, combineVerdicts, deriveTestSets, goHelperNames, goPackage, goTestNames, hookDenials, MODELS, modelEnv, unpinnedModels, isUsageLimit, renameCollidingTests, judgeOrders, nextBudget, outsideReads,
-  isolatedSuites, mergeResults, parseGoTestJson, parseStop, parseVerdict, parseVitestJson, regressionSuite, scoreTests, toolCalls,
+  isolatedSuites, mergeResults, parseGoTestJson, parsePytestXml, parseStop, parseVerdict, parseVitestJson, regressionSuite, scoreTests, toolCalls,
 } from "../scripts/compare/lib.mjs";
 
 const go = (...events) => events.map((e) => JSON.stringify(e)).join("\n");
@@ -20,6 +20,21 @@ test("go test -json: top-level tests count, subtests do not, and only a test-les
   ) + "\nnot json");
   assert.deepEqual([...r.tests], [["p::TestA", "fail"], ["p::TestB", "pass"]]);
   assert.deepEqual([...r.failedPackages], ["q"]);
+});
+
+test("pytest results: file and class in the key, entities decoded, a file that cannot be collected is not a test", () => {
+  const r = parsePytestXml(`<?xml version="1.0"?><testsuites><testsuite name="pytest">
+    <testcase classname="tests.test_a" name="test_x[a&lt;b &amp;&#10;&quot;c&quot; &gt; d]" file="tests/test_a.py" line="1" time="0.1" />
+    <testcase classname="tests.test_a.TestThing" name="test_y" file="tests/test_a.py" time="0.1"><failure message="1 &lt; 2">boom</failure></testcase>
+    <testcase classname="tests.test_a" name="test_z" file="tests/test_a.py" time="0.1"><skipped message="no" /></testcase>
+    <testcase classname="tests.test_a" name="test_t" file="tests/test_a.py" time="0.1" /><testcase classname="tests.test_a" name="test_t" file="tests/test_a.py" time="0.1"><error message="teardown">x</error></testcase>
+    <testcase classname="" name="tests.test_b" time="0.0"><error message="collection failure">ImportError</error></testcase>
+  </testsuite></testsuites>`);
+  assert.deepEqual(Object.fromEntries(r.tests), {
+    'tests/test_a.py::test_x[a<b &\n"c" > d]': "pass", "tests/test_a.py::TestThing.test_y": "fail", "tests/test_a.py::test_z": "skip", "tests/test_a.py::test_t": "fail",
+  });
+  assert.deepEqual([...r.failedPackages], ["tests.test_b"]);
+  assert.equal(parsePytestXml("").failedPackages.size, 1, "no report is not a clean run");
 });
 
 test("vitest json: keys are relative to the root", () => {
@@ -136,7 +151,7 @@ test("task files: the fields the runner needs", () => {
       assert.ok(existsSync(new URL(`${t.id}/${t.reference}`, dir)), `${f}: reference patch`);
       for (const h of t.hidden) assert.ok(existsSync(new URL(`${t.id}/hidden/${h}`, dir)), `${f}: hidden ${h}`);
     } else assert.match(t.merge, /^[0-9a-f]{40}$/, f);
-    assert.ok(t.request && t.hidden.length && t.suite && ["go-json", "vitest-json", "jest-json"].includes(t.format), f);
+    assert.ok(t.request && t.hidden.length && t.suite && ["go-json", "vitest-json", "jest-json", "pytest-xml"].includes(t.format), f);
   }
 });
 
