@@ -1,0 +1,16 @@
+// Counts the hits and misses of a cache.
+export function withStats(inner, stats = { hits: 0, misses: 0 }) {
+  return {
+    ...inner,
+    stats,
+    get(key, fallback) {
+      const value = inner.get(key);
+      if (value) {
+        stats.hits += 1;
+        return value;
+      }
+      stats.misses += 1;
+      return fallback;
+    },
+  };
+}

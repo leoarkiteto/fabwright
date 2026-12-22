@@ -1,0 +1,9 @@
+// Prefixes every key, so that two features can share one cache.
+export function namespaced(inner, prefix) {
+  const full = (key) => `${prefix}:${key}`;
+  return {
+    get: (key, fallback) => inner.get(full(key), fallback),
+    set: (key, value) => inner.set(full(key), value),
+    delete: (key) => inner.delete(full(key)),
+  };
+}

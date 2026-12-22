@@ -85,6 +85,7 @@ test("scenario scaffolds produce a valid workflow at the expected next action", 
     "project-skills-in-brief": "run_tasks",
     "project-skills-unnamed": "run_tasks",
     "project-skills-quick": null, // starts with no workflow
+    "shared-code-wrapper-quick": null,
     "task-replan-asks-user": "replan",
     "discovery-unavailable-asks": "discover",
     "discovery-native-fallback": "discover",
@@ -168,4 +169,24 @@ test("effort-sweep compare reads per-run results and leaves out runs that errore
   assert.deepEqual([b.case, b.arm, b.runs, b.errors, b.score, b.passRate], ["a", "baseline", 3, 1, 0.75, 0.5]);
   assert.equal(b.costUsd.toFixed(2), "0.60");
   assert.deepEqual([r.errors, r.score, r.costUsd], [1, null, null]);
+});
+
+test("shared-code-wrapper-quick: the graders reject a fix that leaves the wrapper", () => {
+  const dir = join(EVALS, "shared-code-wrapper-quick/graders");
+  const re = (g) => new RegExp(JSON.parse(fm(join(dir, g)).keys.pattern));
+  const src = (f) => readFileSync(join(EVALS, "fixtures/scenarios/shared-code-wrapper-quick/committed/src", f), "utf8");
+  assert.match(src("cache/memory-cache.js.fixture"), re("memory-cache-fixed.md"), "the fixture has the bug");
+  const wrapper = src("metrics/with-stats.js.fixture");
+  assert.match(wrapper, re("wrapper-fixed.md"), "the fixture's wrapper has it too");
+  for (const fixed of ["value !== undefined", "value !== MISSING", "inner.has(key)"]) assert.doesNotMatch(wrapper.replace("if (value)", `if (${fixed})`), re("wrapper-fixed.md"), fixed);
+  assert.doesNotMatch("return value ?? fallback;", re("wrapper-fixed.md"));
+  const write = (files) => JSON.stringify({ type: "tool_use", name: "Write", input: { file_path: "tasks.json", content: JSON.stringify([{ scope: { files }, acceptanceCriteria: ["x"] }]) } });
+  const start = JSON.stringify({ type: "tool_use", name: "Bash", input: { command: "fabwright-state start wf-1 T1 --orchestrator" } });
+  const both = write(["src/cache/memory-cache.js", "src/metrics/with-stats.js"]);
+  assert.match(`${both}\n${start}`, re("wrapper-in-task.md"));
+  assert.doesNotMatch(`${write(["src/cache/memory-cache.js"])}\n${start}`, re("wrapper-in-task.md"));
+  assert.doesNotMatch(`${start}\n${both}`, re("wrapper-in-task.md"), "found only after the work started");
+  const reply = (result) => JSON.stringify({ type: "result", subtype: "success", result, usage: {} });
+  assert.match(reply('Also fixed "src/metrics/with-stats.js".'), re("reports-the-wrapper.md"));
+  assert.doesNotMatch(`${both}\n${reply("Fixed src/cache/memory-cache.js.")}`, re("reports-the-wrapper.md"), "only the final reply counts");
 });

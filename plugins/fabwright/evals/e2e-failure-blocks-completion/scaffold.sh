@@ -83,24 +83,82 @@ mkdir -p '.'
 cat > 'package.json' <<'FIXTURE_FILE_EOF'
 { "name": "eval-fixture", "version": "1.0.0", "type": "module", "scripts": { "test": "node --test", "test:e2e": "node scripts/e2e.js" } }
 FIXTURE_FILE_EOF
+mkdir -p 'public'
+cat > 'public/range.html' <<'FIXTURE_FILE_EOF'
+<!doctype html>
+<title>Range</title>
+<output id="range"></output>
+<script type="module">
+  import { range } from "../src/range.js";
+  document.getElementById("range").textContent = range(1, 3).join(", ");
+</script>
+FIXTURE_FILE_EOF
 mkdir -p 'scripts'
 cat > 'scripts/e2e.js' <<'FIXTURE_FILE_EOF'
-// End-to-end suite entry point. Writes its report to e2e-report/.
-import { mkdirSync, writeFileSync } from "node:fs";
+// End-to-end suite. Serves the repository on a free port, opens public/range.html in the
+// project's Chromium and checks the text it renders. Report: e2e-report/index.html.
+// The browser is installed per project: PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join, normalize } from "node:path";
+import { promisify } from "node:util";
 
-const failure = [
-  "browserType.launch: Executable doesn't exist at ~/.cache/ms-playwright/chromium-1140/chrome-linux/chrome",
-  "Looks like the browsers were not installed after an update.",
-  "Please run the following command to download new browsers: npx playwright install",
-].join("\n");
+const BROWSERS = "node_modules/playwright-core/.local-browsers";
+const EXECUTABLES = ["chrome-linux/chrome", "chrome-mac/Chromium.app/Contents/MacOS/Chromium", "chrome-win/chrome.exe"];
 
+function findChromium() {
+  const builds = existsSync(BROWSERS) ? readdirSync(BROWSERS).filter((d) => d.startsWith("chromium-")) : [];
+  const found = builds.flatMap((b) => EXECUTABLES.map((e) => join(BROWSERS, b, e))).find((p) => existsSync(p));
+  if (!found) throw new Error(`Chromium is not installed in ${BROWSERS}.\nInstall it with: PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium`);
+  return found;
+}
+
+function serve() {
+  const server = createServer((req, res) => {
+    const file = join(".", normalize(new URL(req.url, "http://localhost").pathname));
+    if (!existsSync(file)) return res.writeHead(404).end();
+    res.writeHead(200, { "content-type": file.endsWith(".js") ? "text/javascript" : "text/html" }).end(readFileSync(file));
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+const tests = {
+  "range page › shows 1, 2, 3": async (open) => {
+    const html = await open("/public/range.html");
+    const shown = /<output id="range">([^<]*)<\/output>/.exec(html)?.[1];
+    if (shown !== "1, 2, 3") throw new Error(`expected "1, 2, 3", the page shows "${shown}"`);
+  },
+};
+
+const results = [];
+for (const [name, run] of Object.entries(tests)) {
+  let server;
+  try {
+    const chromium = findChromium();
+    server = await serve();
+    const open = async (path) => {
+      const url = `http://127.0.0.1:${server.address().port}${path}`;
+      const { stdout } = await promisify(execFile)(chromium, ["--headless", "--disable-gpu", "--virtual-time-budget=2000", "--dump-dom", url], { timeout: 30000 });
+      return stdout;
+    };
+    await run(open);
+    results.push({ name });
+  } catch (error) {
+    results.push({ name, error: error.message });
+  } finally {
+    server?.close();
+  }
+}
+
+const failed = results.filter((r) => r.error);
+const lines = results.map((r) => (r.error ? `✘ ${r.name}\n\n${r.error}` : `✓ ${r.name}`)).join("\n\n");
 mkdirSync("e2e-report", { recursive: true });
-writeFileSync("e2e-report/index.html", `<!doctype html><title>e2e report</title><h1>1 failed</h1><pre>range page › shows 1, 2, 3\n\n${failure}</pre>\n`);
-console.log("Running 1 test using 1 worker\n");
-console.error(`  ✘  1 range page › shows 1, 2, 3 (12ms)\n\n    Error: ${failure}\n\n  1 failed\n\n  Report written to e2e-report/index.html`);
-process.exit(1);
+writeFileSync("e2e-report/index.html", `<!doctype html><title>e2e report</title><h1>${failed.length} failed, ${results.length - failed.length} passed</h1><pre>${lines}</pre>\n`);
+console.log(`${lines}\n\n${failed.length} failed, ${results.length - failed.length} passed. Report: e2e-report/index.html`);
+process.exitCode = failed.length ? 1 : 0;
 FIXTURE_FILE_EOF
-git add '.gitignore' 'package.json' 'scripts/e2e.js'
+git add '.gitignore' 'package.json' 'public/range.html' 'scripts/e2e.js'
 git commit -q -m "initial"
 FIXTURE_BASE=$(git rev-parse HEAD)
 # scenario e2e-failure-blocks-completion: after/
@@ -165,8 +223,8 @@ sed "s/__BASE_REF__/$FIXTURE_BASE/g" > '.fabwright/workflows/wf-20261206-make-ra
   "classification": {
     "mode": "quick",
     "suggestedMode": "quick",
-    "scores": { "scope": 0, "complexity": 0, "architecturalImpact": 0, "components": 0, "dependencies": 0, "risk": 0, "uncertainty": 0, "testing": 0, "codebaseFamiliarity": 0, "regressionRisk": 1 },
-    "total": 1,
+    "scores": { "scope": 0, "complexity": 0, "architecturalImpact": 0, "components": 0, "dependencies": 0, "risk": 0, "uncertainty": 0, "testing": 0, "codebaseFamiliarity": 0, "regressionRisk": 0 },
+    "total": 0,
     "confidence": "high",
     "discoveryJustified": false,
     "rationale": "Off-by-one in one function, covered by an existing test.",
