@@ -569,6 +569,19 @@ export function guardFile(toolName, toolInput, config, root, { manifestGuard = t
   return null;
 }
 
+/**
+ * A reviewer has Write for one purpose: the probes `fabwright-state probe` runs (ADR-0039).
+ * Every other write is denied, inside the repository and out of it.
+ */
+export function guardReviewerWrite(toolName, toolInput, config, root, agentType) {
+  if (!WRITE_TOOLS.has(toolName) || !agentType) return null;
+  const reviewer = Object.values(config.roles ?? {}).some((r) => r.kind === "reviewer" && r.agent === agentType);
+  if (!reviewer) return null;
+  const rel = relPath(root, toolPath(toolInput));
+  if (rel && /^\.fabwright\/workflows\/[^/]+\/probes\/.+\.probe$/.test(rel)) return null;
+  return { decision: "deny", rule: "reviewer-write", reason: "a reviewer changes no file; the only files it writes are probes, .fabwright/workflows/<id>/probes/<path>.probe, for fabwright-state probe" };
+}
+
 // ---------------------------------------------------------------------------
 // Browser guard (ADR-0023): Playwright MCP tools during a workflow
 // ---------------------------------------------------------------------------

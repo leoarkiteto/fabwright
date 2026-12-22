@@ -13,7 +13,7 @@ Read `.fabwright/workflows/<workflowId>/request.md`: the request exactly as the 
 <Spec path plus the FR/NFR/AC/SC list; or the plan's inline requirements; or the QUICK task's acceptance criteria>
 
 ## Plan
-<path to plan.md, plus a 3–5 line summary of the approach. Name what the user decided to leave out when you asked, or "nothing"; an approved plan that only lists it under Out is not that decision>
+<path to plan.md, plus a 3–5 line summary of the approach. Name what the user decided to leave out, or to do differently from the request, when you asked, or "nothing"; an approved plan that only says so is not that decision>
 
 ## Repository instructions
 <paths of the `CLAUDE.md` and rules files that apply to the changed paths (the root and every folder above a changed file; Glob `**/CLAUDE.md`), with the lines about where logic, helpers, types and tests belong quoted. Also the paths of the project skills (`.claude/skills/<name>/SKILL.md`) given to the workers, or read by the orchestrator for a task it implemented; check the change against them. Write "none found" only if that Glob and the rules folder returned nothing that applies>
@@ -38,6 +38,9 @@ Read `.fabwright/workflows/<workflowId>/request.md`: the request exactly as the 
 
 ## Validation commands you may run
 <configured commands, except `e2e`: reviewers never run end-to-end suites>
+
+## Probes
+<"available", or "not available: <reason>", as review-start printed>
 
 ## Previous review rounds
 <prior required findings and how they were addressed, or "none">

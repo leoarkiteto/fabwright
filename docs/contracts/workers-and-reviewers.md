@@ -19,7 +19,7 @@ Schemas: `task.schema.json` (input), `worker-report.schema.json`, `review-report
 The roles differ in **scope, tool access and checks**, not just in name:
 
 - Workers do not have the `Agent` tool, so they cannot delegate.
-- Reviewers have read-only tools plus Bash, so they can run validation commands. Their prompt forbids modifying files. Bash can still write files, so this is not a hard guarantee. `fabwright-state review-start` records a content hash of every changed and untracked file before the reviewers start, and `fabwright-state review` refuses a report when any file changed since, so the orchestrator discards that review (ADR-0036).
+- Reviewers have read-only tools plus Bash, so they can run validation commands. The code reviewer also has Write, which a hook limits to its probes (ADR-0039). Their prompt forbids modifying other files. Bash can still write files, so this is not a hard guarantee. `fabwright-state review-start` records a content hash of every changed and untracked file before the reviewers start, and `fabwright-state review` refuses a report when any file changed since, so the orchestrator discards that review (ADR-0036).
 - The DevOps worker's prompt and the command guard hook (Phase 7) both forbid deployment commands.
 - The research worker (kind `researcher`) is the only role with `WebSearch`, `WebFetch` and, when the user has it, the Context7 MCP server (`mcp__context7__*`, or `mcp__claude_ai_Context7__*` for the claude.ai connector). It has no `Edit`, `Write` or `Bash`, so it cannot change files, and its contract lives in its own prompt (§7). A task assigned to a researcher fails plan validation.
 - The design worker (also kind `researcher`) is the only role with Figma MCP tools (`mcp__figma__*`, `mcp__plugin_figma_figma__*`, `mcp__claude_ai_Figma__*`, `mcp__figma-desktop__*`), when the user has a Figma server. It has `Read, Grep, Glob` besides, and no web, `Edit`, `Write` or `Bash`. Its contract lives in its own prompt (§8).
@@ -79,6 +79,10 @@ The worker ends its reply with a single fenced `json` block containing a `worker
 Reviewers judge against **the request and acceptance criteria**, not only code quality. They also check what the criteria rarely say: duplication the change adds, whether code sits where the repository's own instructions (`CLAUDE.md`, rules; quoted in the brief) put it, and what a removed or rewritten test used to protect.
 
 **Pre-review validation:** before a review round, the orchestrator runs `validation.preReview` commands (`run-validation`), and `red-check` for each criterion `… verified by red-check` (ADR-0027). Failures are given to the reviewer as evidence. They do not skip the review. A `regression` result of `failed` (the test passes, or hangs, without the fix) is a finding; with `not_run` or no result, the regression test is reported as not proven.
+
+**Probes (ADR-0039):** the code reviewer tries to break the change with one to three tests of its own. It writes each to `.fabwright/workflows/<id>/probes/<path>.probe`, the only files a reviewer may write (hooks.md §3), and runs them with `fabwright-state probe` (workflow-state.md). A failure on a path the request covers is a finding, with the test in `suggestedChange`.
+
+**The plan against the request (ADR-0039):** an explicit decision in the request that the change departs from is a required `requirements` finding, even when the approved plan says so, unless the brief records that the user decided it when asked.
 
 **Output:** a `review-report` JSON, validated by `checkReviewReport`:
 

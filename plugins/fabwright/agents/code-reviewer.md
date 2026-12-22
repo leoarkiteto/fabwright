@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: Fabwright independent code reviewer. Reviews a completed change against the original request and acceptance criteria. Only for reviews dispatched by the Fabwright orchestrator.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Write
 model: opus
 effort: high
 color: red
