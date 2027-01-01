@@ -18,7 +18,8 @@ import * as V from "../validation-run.mjs";
 import { redCheck, probe, failedBefore, STATIC_KINDS, DEPENDENCY_DIRS } from "../red-check.mjs";
 import { onlyAddsTests, recordTests } from "../polish.mjs";
 import { existingTestChanges, testChangesLine } from "../test-changes.mjs";
-import { approveCommands, approvalsPath, describeCommands, unapprovedCommands } from "../approvals.mjs";
+import { approveCommands, approvalsPath, autonomyEnabled, autonomyPath, describeCommands, setAutonomy, unapprovedCommands } from "../approvals.mjs";
+import { deliveryPolicyErrors } from "../autonomy.mjs";
 import { scopeWarnings } from "../glob.mjs";
 import { gitStatus } from "../git.mjs";
 import * as D from "../delivery.mjs";
@@ -43,6 +44,8 @@ Delivery (ADR-0033)
                                          title?, prBody?}; --include adds an undeclared changed file. Both are
                                          kept for later calls; --reset forgets them first
   deliver ID --approve HASH              run the plan the user approved; refused if the plan changed since
+  deliver ID --by-policy HASH            run the plan without the user, in a workflow started with autonomy
+                                         enabled; refused when the policy does not cover it (ADR-0042)
   list [--archived]                      all workflows with status (--archived: the archived ones)
   show [ID]                              summary + next action (default: most recent active)
   validate [ID]                          validate manifest(s) and config
@@ -65,6 +68,12 @@ State
   block ID --kind K --detail D           kinds: user_input user_approval discovery_session external_dependency escalation
   unblock ID
   classify ID --file F                   F: {scores, confidence, rationale, evidence?, discoveryJustified?, securityAreas?, forceMode?, forceReason?}
+
+Autonomy (ADR-0042)
+  autonomy [on | off]                    show or set whether a policy may approve plans and draft deliveries in
+                                         this checkout. "on" is for the user's own terminal or service, never
+                                         for Claude; it covers workflows started afterwards
+  policy-approve ID plan                 approve the plan by policy; refused when the user must decide
 
 Tasks
   tasks ID --file F                      replace task list (planning / replanning / classifying)
@@ -236,7 +245,7 @@ function lockedRun(argv, io = {}) {
   }
 }
 
-function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } = {}) {
+function runCommand(argv, { stdout = process.stdout, stderr = process.stderr, env: procEnv = process.env } = {}) {
   const { positional, flags } = parseArgs(argv);
   const [command, ...args] = positional;
   const out = (human, data) => stdout.write(`${flags.json ? JSON.stringify(data ?? human, null, 2) : human}\n`);
@@ -313,6 +322,28 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         } else out(`not approved in this checkout:\n${describeCommands(Object.fromEntries(pending.map((p) => [p.kind, p.command])), env)}\nto approve: fabwright-state approve-commands --user-approved`, { pending });
         return 0;
       }
+      case "autonomy": {
+        const to = args[0];
+        if (to !== undefined && to !== "on" && to !== "off") throw new UsageError("usage: autonomy [on | off]");
+        if (to === "on") {
+          if (!autonomyPath(root)) throw new S.StateError("autonomy needs a git repository");
+          // Claude Code sets this in the shells it opens; the hook denies the command too.
+          if (procEnv.CLAUDECODE) throw new S.StateError("autonomy is turned on outside Claude Code: run this in your own terminal, or from the service that starts the sessions");
+        }
+        if (to) setAutonomy(root, to === "on");
+        const enabled = autonomyEnabled(root);
+        out(`autonomy is ${enabled ? "on: a policy can approve the plans and draft deliveries of workflows started from now on" : "off"} in this checkout`, { enabled });
+        return 0;
+      }
+      case "policy-approve": {
+        if (args[1] !== "plan") throw new UsageError("usage: policy-approve ID plan");
+        const m0 = load(requireId());
+        if (!autonomyEnabled(root)) throw new S.StateError("autonomy is not enabled in this checkout; ask the user to approve the plan");
+        const m = save(S.policyApprovePlan(m0));
+        const n = S.nextAction(m, config);
+        out(`${m.id}: plan approved by policy\nnext: ${n.action} — ${n.detail}`, { planApproval: m.planApproval, next: n });
+        return 0;
+      }
       case "new": {
         const title = need(flags, "title");
         const rf = flags["request-file"];
@@ -329,7 +360,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
         const status = gitStatus(root);
         // Delivery leaves these out of its commit (ADR-0033). Too many to keep in a manifest every hook reads: none recorded.
         const preexisting = status && status.all.length <= PREEXISTING_MAX ? status.all : undefined;
-        const m = S.createWorkflow({ title, request, config, existingIds, baseRef, branch: gitBranch(root), followsUp, ref: flags.ref, preexisting });
+        const m = S.createWorkflow({ title, request, config, existingIds, baseRef, branch: gitBranch(root), followsUp, ref: flags.ref, preexisting, autonomy: autonomyEnabled(root) });
         // Link the origin issues first: every check runs before anything is written.
         const activeIds = store.activeWorkflows(root).map((w) => w.id);
         const origins = followsUp.map((f) => {
@@ -356,6 +387,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           stderr.write(`warning: ${uncommitted.length} tracked file(s) with uncommitted changes from before this workflow (${shown}${uncommitted.length > 5 ? ", …" : ""}); reviews read the diff against baseRef and will see them as part of it\n`);
         }
         if (status && !preexisting) stderr.write(`warning: ${status.all.length} changed or untracked paths before this workflow, more than ${PREEXISTING_MAX}; none recorded, so delivery will ask about every file outside the tasks' scopes\n`);
+        if (m.autonomy) stderr.write("autonomy is enabled: the policy can approve this workflow's plan and draft delivery (ADR-0042); follow what fabwright-state next says\n");
         for (const f of followsUp) stderr.write(`follows up ${f.workflow} ${f.issues.join(", ")}\n`);
         out(m.id, { id: m.id, dir: store.workflowDir(root, m.id), branch: m.branch ?? null, ref: m.ref ?? null, uncommitted, followsUp });
         return 0;
@@ -964,7 +996,10 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           if (p === true) throw new UsageError("--include needs a path");
           return p;
         });
-        if (flags.approve !== undefined && (flags.file || include.length || flags.reset)) throw new UsageError("--approve runs the plan as shown; change --file or --include in a planning call first");
+        const byPolicy = flags["by-policy"] !== undefined;
+        if (byPolicy && flags.approve !== undefined) throw new UsageError("use either --approve or --by-policy");
+        const approved = byPolicy ? flags["by-policy"] : flags.approve;
+        if (approved !== undefined && (flags.file || include.length || flags.reset)) throw new UsageError("--approve and --by-policy run the plan as shown; change --file or --include in a planning call first");
         if (flags.file || include.length) {
           const next = { ...input, ...(flags.file ? readInput(flags.file) : {}) };
           if (include.length) next.include = include;
@@ -974,23 +1009,27 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           store.writeJsonAtomic(inputPath, input);
         }
         const plan = D.planDelivery({ root, m: m0, config, input });
-        if (flags.approve === undefined) {
+        if (approved === undefined) {
           out(D.formatPlan(plan, m0), plan);
           return plan.problems.length ? 1 : 0;
         }
-        if (flags.approve === true) throw new UsageError("--approve needs the plan's hash");
+        if (approved === true) throw new UsageError(`${byPolicy ? "--by-policy" : "--approve"} needs the plan's hash`);
         if (plan.problems.length) {
           out(D.formatPlan(plan, m0), plan);
           return 1;
         }
-        if (flags.approve !== plan.hash) {
-          stderr.write(`refused: the plan changed since it was approved (approved ${flags.approve}, now ${plan.hash}). Show the user the new plan below and ask again.\n`);
+        if (approved !== plan.hash) {
+          stderr.write(`refused: the plan changed since it was approved (approved ${approved}, now ${plan.hash}). Show the user the new plan below and ask again.\n`);
           out(D.formatPlan(plan, m0), plan);
           return 1;
         }
         if (!plan.steps.length) {
           out(`${m0.id} is already delivered`, { delivery: m0.delivery ?? null });
           return 0;
+        }
+        if (byPolicy) {
+          const errors = [...(autonomyEnabled(root) ? [] : ["autonomy is not enabled in this checkout"]), ...deliveryPolicyErrors(m0, plan, input)];
+          if (errors.length) throw new S.StateError(`the policy does not cover this delivery: ${errors.join("; ")}. The user decides: show them the plan`);
         }
         const write = (rel, text) => store.writeTextAtomic(join(root, rel), text);
         let latest = m0;
@@ -1004,7 +1043,7 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr } =
           }
         };
         try {
-          D.executeDelivery({ root, m: m0, plan, record, write });
+          D.executeDelivery({ root, m: m0, plan, record, write, approvedBy: byPolicy ? "policy" : "user" });
         } catch (e) {
           if (latest.delivery) finish();
           throw e;

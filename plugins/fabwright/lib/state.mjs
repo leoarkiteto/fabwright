@@ -2,6 +2,7 @@
 // (docs/contracts/workflow-state.md). Pure functions: every operation takes a
 // manifest and returns a new one, or throws StateError. No I/O here.
 
+import { policyStops } from "./autonomy.mjs";
 import { schemas, schemaId, namesCase, unchangedCases, unchangedCriteriaErrors } from "./contracts.mjs";
 import { globsMayOverlap } from "./glob.mjs";
 import { reviewRequired } from "./classify.mjs";
@@ -60,7 +61,7 @@ export function workflowId(title, now = nowIso(), existing = []) {
   for (let n = 2; ; n++) if (!existing.includes(`${base}-${n}`)) return `${base}-${n}`;
 }
 
-export function createWorkflow({ title, request, config, now = nowIso(), existingIds = [], baseRef, branch, followsUp, ref, preexisting }) {
+export function createWorkflow({ title, request, config, now = nowIso(), existingIds = [], baseRef, branch, followsUp, ref, preexisting, autonomy = false }) {
   const m = {
     schemaVersion: 1,
     id: workflowId(title, now, existingIds),
@@ -92,6 +93,7 @@ export function createWorkflow({ title, request, config, now = nowIso(), existin
   if (followsUp?.length) m.followsUp = structuredClone(followsUp);
   if (ref !== undefined) m.ref = parseRef(ref);
   if (preexisting) m.preexisting = [...new Set(preexisting)];
+  if (autonomy) m.autonomy = true;
   return assertValid(m);
 }
 
@@ -259,6 +261,12 @@ function guardFailures(m, to, config, { userApproved = false, reportText, testCh
     if (tasks.length === 0) failures.push("no tasks defined");
     const dag = validateDag(tasks);
     if (dag.length) failures.push(...dag.map((e) => e.message));
+    // Nobody is watching: the approval must be on record, the policy's or the user's (ADR-0042).
+    if (m.autonomy && !m.planApproval && !userApproved) {
+      const stops = policyStops(m);
+      if (stops.length) failures.push(`the user must approve this one: ${stops.join("; ")}. Ask them (block --kind user_approval); when they agree, repeat with --user-approved`);
+      else if (m.mode !== "quick") failures.push(`the plan is not approved: run fabwright-state policy-approve ${m.id} plan`);
+    }
   }
   if (to === "executing" && from === "reviewing") {
     const round = latestRound(m);
@@ -343,6 +351,11 @@ export function transition(m, to, opts = {}, config) {
   next.blockedOn = opts.blockedOn ?? null;
   next.updatedAt = now;
   const entry = { at: now, from, to, reason };
+  if (userApproved) entry.approvedBy = "user";
+  if (m.autonomy && to === "executing" && from !== "reviewing") {
+    if (userApproved) next.planApproval = { by: "user", at: now };
+    else if (next.planApproval) entry.approvedBy = next.planApproval.by;
+  }
   if (targetMode !== m.mode) entry.modeChange = { from: m.mode, to: targetMode };
   next.history.push(entry);
   return assertValid(next);
@@ -372,6 +385,23 @@ export function setTasks(m, tasks, now = nowIso()) {
   const next = clone(m);
   // Completed work is preserved across replanning unless the task is redefined as pending explicitly.
   next.tasks = tasks.map((t) => ({ attempts: previous.get(t.id)?.attempts ?? 0, failures: previous.get(t.id)?.failures ?? 0, ...t }));
+  delete next.planApproval; // it covered the earlier plan (ADR-0042)
+  next.updatedAt = now;
+  return assertValid(next);
+}
+
+/** Record that the policy, not the user, approved the plan (ADR-0042). The caller checks that autonomy is still enabled. */
+export function policyApprovePlan(m, now = nowIso()) {
+  const why = [];
+  if (!m.autonomy) why.push("the workflow was not started with autonomy enabled");
+  if (m.mode === "quick") why.push("a QUICK workflow has no plan to approve");
+  if (m.status !== "planning" && m.status !== "replanning") why.push(`the workflow is ${m.status}, not planning`);
+  if (m.blockedOn) why.push(`it waits for ${m.blockedOn.kind}: ${m.blockedOn.detail}`);
+  if (!m.tasks.length || !m.artifacts.plan) why.push("the plan and its tasks are not recorded");
+  why.push(...policyStops(m));
+  if (why.length) throw new StateError(`the policy cannot approve this plan: ${why.join("; ")}`);
+  const next = clone(m);
+  next.planApproval = { by: "policy", at: now };
   next.updatedAt = now;
   return assertValid(next);
 }
@@ -835,6 +865,7 @@ export function setClassification(m, classification, now = nowIso()) {
   const next = clone(m);
   next.classification = classification;
   if (m.status === "classifying") next.mode = classification.mode;
+  delete next.planApproval;
   next.updatedAt = now;
   return assertValid(next);
 }
@@ -1078,6 +1109,7 @@ export function finalReportFailures(m, reportText, testChanges = []) {
     if (missing.length) failures.push(`the final report does not mention unresolved issue(s) ${missing.join(", ")}; list them under Open issues and record the report again`);
     const unnamed = (m.followsUp ?? []).filter((f) => !reportText.includes(f.workflow) || f.issues.some((i) => !new RegExp(`\\b${i}\\b`).test(reportText)));
     if (unnamed.length) failures.push(`the final report does not name the follow-up issues this workflow fixes (${unnamed.map((f) => `${f.workflow} ${f.issues.join(", ")}`).join("; ")}); name them, or take back one it did not fix with fabwright-state follows ${m.id} --drop <workflow>:<issue>`);
+    if (m.planApproval?.by === "policy" && !/approved by policy/i.test(reportText)) failures.push('the final report does not say that nobody read the plan before the code was written: add a line with the words "approved by policy" under Outcome and record the report again');
     const cases = unchangedCases(m.tasks);
     const unnamedCases = cases.filter((u) => !namesCase(reportText, u.name)).map((u) => `"${u.name}"`);
     if (unnamedCases.length) failures.push(`the final report does not say whether the case(s) left out stayed as they were: ${unnamedCases.join(", ")}. Give each its row under Requirements and acceptance, with the name as the criterion writes it, and record the report again`);
@@ -1091,14 +1123,27 @@ export function finalReportFailures(m, reportText, testChanges = []) {
 
 // ------------------------------------------------------------- summaries
 
+function planApprovalHint(m) {
+  if (!m.autonomy) return "get plan approval, then execute";
+  if (m.planApproval) return `plan approved by ${m.planApproval.by}; execute`;
+  const stops = policyStops(m);
+  return stops.length
+    ? `get the user's approval of the plan, then execute with --user-approved (${stops.join("; ")})`
+    : `unattended: if no question is open for the user, run policy-approve ${m.id} plan, then execute; otherwise block and ask`;
+}
+
 /** Deterministic next-step hint for the orchestrator skill and resume hook. */
 export function nextAction(m, config) {
   if (m.blockedOn) return { action: "wait", detail: `${m.blockedOn.kind}: ${m.blockedOn.detail}` };
   switch (m.status) {
-    case "classifying": return { action: "classify", detail: m.classification ? "classification recorded; transition to the first stage" : "score the rubric" };
+    case "classifying": {
+      if (!m.classification) return { action: "classify", detail: "score the rubric" };
+      const stops = m.autonomy && m.mode === "quick" ? policyStops(m) : [];
+      return { action: "classify", detail: `classification recorded; transition to the first stage${stops.length ? `. Before executing, the user must approve: ${stops.join("; ")}` : ""}` };
+    }
     case "discovering": return { action: "discover", detail: `discovery provider ${m.providers.discovery.requested ?? "?"} status ${m.providers.discovery.status}` };
     case "specifying": return { action: "specify", detail: m.artifacts.spec ? "run the spec completeness check" : "write the specification" };
-    case "planning": return { action: "plan", detail: m.tasks.length ? "get plan approval, then execute" : "produce plan and task DAG" };
+    case "planning": return { action: "plan", detail: m.tasks.length ? planApprovalHint(m) : "produce plan and task DAG" };
     case "replanning": return { action: "replan", detail: "revise plan or tasks" };
     case "executing": {
       const interrupted = m.tasks.filter((t) => t.status === "running");

@@ -138,6 +138,19 @@ A workflow leaves its changes uncommitted on the branch you were on. `/fabwright
 
 Settings: `delivery` in the [configuration](configuration.md). The CLI: `fabwright-state deliver ID` (plan), `deliver ID --approve HASH`, `ref ID [R | --clear]`.
 
+## Unattended runs
+
+For a service that starts Fabwright without you, for example on issues from a tracker. It is off by default, and no model has run a workflow this way yet ([ADR-0042](../adr/0042-let-a-policy-approve-plans-and-delivery-in-unattended-runs.md)). Turn it on in your own terminal, for one checkout:
+
+```bash
+fabwright-state autonomy on     # off turns it off; no argument shows it
+```
+
+- **What goes on without you,** in workflows started from then on: QUICK changes, the plan of a STANDARD workflow, and a delivery that opens a draft pull request. The pull request says that nobody read the plan.
+- **What still waits for you:** FULL-SPEC, questions about behaviour or scope, security areas, low confidence, accepted risks, failing checks, and new validation commands. Fabwright records what it needs and stops; continue with `/fabwright:resume <id> <answer>`. It never merges.
+- **Delivery is still a separate step.** The service runs `/fabwright:deliver <id>` after the workflow completes.
+- **Isolate each run.** An issue is text from someone else, and nobody reads the plan it led to. Use a container, credentials for that repository only, no production secrets, and a limit on time and cost.
+
 ## After completion: follow-ups
 
 A workflow can complete with open issues, for example review findings that were not required and were not fixed in the extra round ([configuration](configuration.md)). They are recorded in the manifest (`fabwright-state show <id>`) and listed in the final report with a ready-to-paste request.

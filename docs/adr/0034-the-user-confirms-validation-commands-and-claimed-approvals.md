@@ -32,3 +32,5 @@ Two gaps came out of a review of 0.14.0-beta, both found by reading the code and
 - **The approval in the workflow manifest.** Rejected: a repository can commit its workflows (`artifacts.commitWorkflows`), so the approval could arrive with the clone.
 - **Count the approval of `init`'s plan as approval of the commands.** Rejected for now: the model runs `fabwright-install apply` without a prompt, so the only evidence would again be its word.
 - **A record in the user's home folder.** Not chosen: the git directory needs no path bookkeeping and disappears with the checkout.
+
+> Amended by ADR-0042: a policy the user enabled can approve plans and draft deliveries with its own commands. `--user-approved` and `deliver --approve` still ask.

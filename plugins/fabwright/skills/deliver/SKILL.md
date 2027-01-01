@@ -1,6 +1,6 @@
 ---
 name: deliver
-description: Deliver a completed Fabwright workflow as a branch, one commit, a push and a draft pull request (gh or glab), after the user approves the plan. A ticket reference goes into the branch name and PR title; no tracker is called.
+description: Deliver a completed Fabwright workflow as a branch, one commit, a push and a draft pull request (gh or glab), after the user, or the autonomy policy they enabled, approves the plan. A ticket reference goes into the branch name and PR title; no tracker is called.
 argument-hint: "[workflow-id] [--ref <ticket>]"
 disable-model-invocation: true
 allowed-tools: Bash(fabwright-state *) Read Write AskUserQuestion
@@ -10,11 +10,15 @@ allowed-tools: Bash(fabwright-state *) Read Write AskUserQuestion
 
 Arguments: $ARGUMENTS
 
-Delivery turns a `completed` workflow into a branch, one commit with the workflow's files, a push and a pull request (ADR-0033). `fabwright-state deliver` does all of it, and only from a plan the user approved by its hash. You never run `git commit`, `git push`, `git switch`, `gh` or `glab` yourself, not even to finish a step that failed.
+Delivery turns a `completed` workflow into a branch, one commit with the workflow's files, a push and a pull request (ADR-0033). `fabwright-state deliver` does all of it, and only from a plan approved by its hash. You never run `git commit`, `git push`, `git switch`, `gh` or `glab` yourself, not even to finish a step that failed.
 
 ## Workflows
 
 !`fabwright-state list 2>&1 || true`
+
+## Unattended runs
+
+If the plan in step 4 prints an `Unattended:` line, nobody may be there to answer (ADR-0042). Use the ref the workflow has, or none, and do not ask for one. Do not add undeclared files. Instead of step 5, run the printed `fabwright-state deliver <id> --by-policy <hash>` and report. If it is refused, or the plan has problems, show the plan and the reasons, say what you need, and end your turn: from there only the user's approval counts (steps 5 and 6).
 
 ## Steps
 

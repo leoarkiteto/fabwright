@@ -138,6 +138,19 @@ Um workflow deixa suas mudanças sem commit na branch em que você estava. O `/f
 
 Configuração: `delivery` na [configuração](configuration.pt-br.md). Pela CLI: `fabwright-state deliver ID` (plano), `deliver ID --approve HASH`, `ref ID [R | --clear]`.
 
+## Execuções sem supervisão
+
+Para um serviço que inicia o Fabwright sem você, por exemplo a partir de issues de um tracker. Vem desligado por padrão, e nenhum modelo rodou um workflow assim ainda ([ADR-0042](../adr/0042-let-a-policy-approve-plans-and-delivery-in-unattended-runs.md), em inglês). Ligue no seu próprio terminal, para um checkout:
+
+```bash
+fabwright-state autonomy on     # off desliga; sem argumento, mostra o estado
+```
+
+- **O que segue sem você,** nos workflows iniciados a partir daí: mudanças QUICK, o plano de um workflow STANDARD e uma entrega que abre um pull request em rascunho. O pull request diz que ninguém leu o plano.
+- **O que ainda espera por você:** FULL-SPEC, dúvidas sobre comportamento ou escopo, áreas de segurança, confiança baixa, riscos aceitos, verificações que falham e comandos de validação novos. O Fabwright registra o que precisa e para; continue com `/fabwright:resume <id> <resposta>`. Ele nunca faz merge.
+- **A entrega continua sendo um passo separado.** O serviço executa `/fabwright:deliver <id>` depois que o workflow conclui.
+- **Isole cada execução.** Uma issue é texto de outra pessoa, e ninguém lê o plano que saiu dela. Use um container, credenciais só para aquele repositório, nenhum segredo de produção e um limite de tempo e custo.
+
 ## Após a conclusão: follow-ups
 
 Um workflow pode terminar com issues em aberto, por exemplo achados de revisão que não eram obrigatórios e não foram corrigidos na rodada extra ([configuração](configuration.pt-br.md)). Eles ficam registrados no manifest (`fabwright-state show <id>`) e listados no relatório final com um pedido pronto para colar.

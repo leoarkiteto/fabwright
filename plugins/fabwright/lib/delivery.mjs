@@ -3,6 +3,7 @@
 // plan the user approved by its hash, and records each step as it succeeds so
 // that a rerun plans only what is left.
 
+import { unattendedNotice } from "./autonomy.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -111,6 +112,7 @@ export function withDeliverySection(text, d) {
     d.commit ? `- Commit: \`${d.commit.slice(0, 12)}\`` : null,
     d.pushed ? `- Pushed to: \`${d.remote}\`` : `- Not pushed yet`,
     d.pullRequest?.url ? `- Pull request: ${d.pullRequest.url}${d.pullRequest.draft ? " (draft)" : ""}` : `- Pull request: ${d.pullRequest?.provider === "none" ? "not opened by Fabwright; the title and body are in delivery/pr-body.md" : "not opened yet"}`,
+    d.approvedBy === "policy" ? "- Delivery approved by policy, not by a person (ADR-0042)" : null,
   ].filter(Boolean);
   const section = `## Delivery\n${DELIVERY_MARKER}\n\nWritten by Fabwright when the workflow was delivered (ADR-0033).\n\n${lines.join("\n")}\n`;
   const trimmed = text.replace(/\s*$/, "");
@@ -309,7 +311,9 @@ export function planDelivery({ root, m, config, input = {} }) {
   const subject = input.subject ?? proposed.subject;
   const body = input.body ?? proposed.body;
   const title = input.title ?? subject;
-  const prBody = input.prBody ?? prBodyFromReport(report, m);
+  // The notice is not part of the input, so the text given for the body cannot leave it out (ADR-0042).
+  const notice = unattendedNotice(m);
+  const prBody = `${notice ? `${notice}\n\n` : ""}${input.prBody ?? prBodyFromReport(report, m)}`;
 
   // Steps.
   const pr = prior.pullRequest?.url ? { provider: prior.pullRequest.provider } : resolveProvider(d.pullRequest, remoteUrl, notes, problems);
@@ -377,6 +381,7 @@ export function formatPlan(plan, m) {
   if (plan.problems.length) out.push("", "Cannot run until these are fixed:", ...plan.problems.map((p) => `- ${p}`));
   if (step("pr") || (plan.pullRequest.provider === "none" && plan.steps.length)) out.push("", `Pull request title: ${plan.pullRequest.title}`, "Pull request body:", "", plan.pullRequest.body);
   if (!plan.problems.length && plan.steps.length) out.push("", `To run it after the user approves: fabwright-state deliver ${m.id} --approve ${plan.hash}`);
+  if (!plan.problems.length && plan.steps.length && m.autonomy) out.push(`Unattended: fabwright-state deliver ${m.id} --by-policy ${plan.hash}; it is refused when the policy does not cover this delivery`);
   return out.join("\n");
 }
 
@@ -388,7 +393,7 @@ export function formatPlan(plan, m) {
  * writes a file in the repository. On a failure the steps done so far stay
  * recorded, the error is recorded, and a DeliveryError names the step.
  */
-export function executeDelivery({ root, m, plan, record, write }) {
+export function executeDelivery({ root, m, plan, record, write, approvedBy = "user" }) {
   const dir = deliveryDir(m);
   let manifest = m;
   const save = (patch) => (manifest = record(patch));
@@ -396,7 +401,7 @@ export function executeDelivery({ root, m, plan, record, write }) {
     save({ error: `${step}: ${why}` });
     throw new DeliveryError(`delivery stopped at ${step}: ${why}${manifest.delivery?.commit ? `\nDone so far is recorded; fix the cause and run fabwright-state deliver ${m.id} again to plan the rest.` : ""}`);
   };
-  const base = { ref: m.ref, branch: plan.branch, base: plan.base ?? undefined, remote: plan.remote, createdBranch: plan.createBranch || Boolean(m.delivery?.createdBranch) };
+  const base = { approvedBy, ref: m.ref, branch: plan.branch, base: plan.base ?? undefined, remote: plan.remote, createdBranch: plan.createBranch || Boolean(m.delivery?.createdBranch) };
 
   for (const step of plan.steps) {
     if (step === "branch") {
