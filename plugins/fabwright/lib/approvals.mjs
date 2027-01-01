@@ -4,7 +4,7 @@
 // them without a prompt. The record lives in the git directory, which a clone
 // never brings, and holds the commands as written, so any change asks again.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { writeJsonAtomic } from "./store.mjs";
 
@@ -39,6 +39,36 @@ function read(root) {
   } catch {
     return []; // missing or unreadable: nothing is approved
   }
+}
+
+/** Where this checkout's autonomy switch is kept (ADR-0042), or null outside git: there it could arrive with the files. */
+export function autonomyPath(root) {
+  const git = gitDirs(root);
+  return git ? join(git.common, "fabwright", "autonomy.json") : null;
+}
+
+const rootDir = (root) => relative(gitDirs(root).top, resolve(root)).split(sep).join("/") || ".";
+
+function autonomyDirs(root) {
+  try {
+    const { enabled } = JSON.parse(readFileSync(autonomyPath(root), "utf8"));
+    return Array.isArray(enabled) ? enabled : [];
+  } catch {
+    return []; // missing, unreadable or outside git: off
+  }
+}
+
+/** Whether a person, or the service they run, let a policy approve in this checkout. */
+export const autonomyEnabled = (root) => autonomyPath(root) !== null && autonomyDirs(root).includes(rootDir(root));
+
+/** Turn it on or off for this Fabwright root; linked worktrees share it. */
+export function setAutonomy(root, on) {
+  const path = autonomyPath(root);
+  if (!path) throw new Error("autonomy needs a git repository");
+  const enabled = autonomyDirs(root).filter((d) => d !== rootDir(root));
+  if (on) enabled.push(rootDir(root));
+  if (enabled.length) writeJsonAtomic(path, { schemaVersion: 1, enabled });
+  else rmSync(path, { force: true });
 }
 
 const sorted = (env) => JSON.stringify(Object.entries(env ?? {}).sort());

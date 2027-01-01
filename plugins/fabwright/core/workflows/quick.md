@@ -25,6 +25,8 @@ Write `.fabwright/workflows/<id>/inbox/tasks.json`:
    "acceptanceCriteria": ["<observable outcome 1>", "..."] }]
 ```
 
+In an unattended run, `transition executing` may be refused because the user must approve (ADR-0042): `block --kind user_approval` with what you intend to change, and end your turn.
+
 If the classification recorded `securityAreas`, add one criterion `Security (<area>): …` per area (the rubric, "Security areas").
 
 If `validation.commands.e2e` is configured and the change creates or changes a page or a user flow, add a criterion verified by an e2e test written in this task, as `workflows/decomposition` says ("UI changes get an e2e criterion").

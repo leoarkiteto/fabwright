@@ -41,7 +41,8 @@ Every handler **fails open**. An internal error turns into a `systemMessage` vis
 | Manifest writes | `hooks.manifestValidation` | `Edit`, `Write`, `MultiEdit`, and `Bash` redirections or write commands (`tee`, `cp`, `mv`, `sed -i`, …) | Direct writes to `.fabwright/workflows/*/manifest.json` and `.fabwright/workflows/*/request.md`. `fabwright-state` is the only writer. Reads are allowed |
 | Reviewer writes | `hooks.commandGuard` | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` from an agent the config routes to a role of kind `reviewer` | Every path but `.fabwright/workflows/<id>/probes/**.probe` (ADR-0039). Writes through `Bash` are caught afterwards by `fabwright-state review` (ADR-0036) |
 | Config writes | `hooks.commandGuard` | `Edit`, `Write`, `MultiEdit`, and `Bash` redirections or write commands | Writes to `.fabwright/config.json` while a workflow is active: it holds the commands `run-validation` runs and the hook toggles, so only the user changes it then (ADR-0026) |
-| Approval record | none | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` in every session; `Bash` redirections and write commands during a workflow | Writes to `approved-commands.json` in the git directory or `.fabwright/` (ADR-0034) |
+| Approval record | none | `Edit`, `Write`, `MultiEdit`, `NotebookEdit` in every session; `Bash` redirections and write commands during a workflow | Writes to `approved-commands.json` or `autonomy.json` in the git directory or `.fabwright/` (ADR-0034, ADR-0042) |
+| Autonomy switch | none; every session with `.fabwright/` | `Bash` | `fabwright-state autonomy on`: only the user, or their service, enables it (ADR-0042) |
 | Claimed approvals (`ask`, not a denial) | none; every session with `.fabwright/` | `Bash` | `fabwright-state … --user-approved` and `fabwright-state deliver … --approve` ask the user. For `run-validation`, `red-check` and `approve-commands`, the prompt lists the configured commands (ADR-0034) |
 
 ### 3.1 Command guard rules

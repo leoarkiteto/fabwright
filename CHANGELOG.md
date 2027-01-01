@@ -6,6 +6,10 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Added
+
+- **Unattended runs, off by default.** For a service that starts Fabwright on its own, `fabwright-state autonomy on` lets a policy approve STANDARD plans and deliveries that open a draft pull request. FULL-SPEC, open questions, security areas, low confidence, accepted risks and merging still wait for you, and the pull request says that nobody read the plan. Only you can turn it on, per checkout and outside Claude Code. It has unit and CLI tests, but no real run yet ([ADR-0042](docs/adr/0042-let-a-policy-approve-plans-and-delivery-in-unattended-runs.md)).
+
 ## [0.18.0-beta] - 2026-12-22
 
 ### Changed

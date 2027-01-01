@@ -105,8 +105,8 @@ export const isRequestFile = (rel) => REQUEST.test(stripWorktree(rel));
 // The working tree as review-start saw it; review compares against it (ADR-0036).
 const REVIEW_SNAPSHOT = /^\.fabwright\/workflows\/(\.archive\/)?[^/]+\/reviews\/snapshot-\d+\.json$/;
 export const isReviewSnapshot = (rel) => REVIEW_SNAPSHOT.test(stripWorktree(rel));
-// The user's approval of the validation commands (ADR-0034, lib/approvals.mjs).
-export const isApprovalsFile = (path) => /(^|\/)(\.git(\/.*)?\/fabwright|\.fabwright)\/approved-commands\.json$/.test(String(path ?? ""));
+// The user's approval of the validation commands (ADR-0034) and the autonomy switch (ADR-0042), lib/approvals.mjs.
+export const isApprovalsFile = (path) => /(^|\/)(\.git(\/.*)?\/fabwright|\.fabwright)\/(approved-commands|autonomy)\.json$/.test(String(path ?? ""));
 export const isFabwrightConfig = (rel) => stripWorktree(rel) === ".fabwright/config.json";
 
 // ---------------------------------------------------------------------------
@@ -729,6 +729,15 @@ export function approvalRequest(command, describe) {
     if (sub === "deliver" && ws.includes("--approve")) return "commit, push and open the pull request of the plan you were shown?";
   }
   return null;
+}
+
+/** `fabwright-state autonomy on`: the model never lets itself go on without the user (ADR-0042). */
+export function enablesAutonomy(command) {
+  if (typeof command !== "string" || !/fabwright-state/.test(command)) return false;
+  return segments(command).some((seg) => {
+    const { words: ws } = simpleCommand(seg);
+    return ws[0] === "fabwright-state" && ws.includes("autonomy") && ws.includes("on");
+  });
 }
 
 /** Playbook guide name for a workflow mode (`full_spec` -> `full-spec`). */

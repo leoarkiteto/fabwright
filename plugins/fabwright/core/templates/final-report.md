@@ -6,7 +6,7 @@ Workflow: `<id>` · Mode: <QUICK|STANDARD|FULL-SPEC> · Status: <COMPLETED|FAILE
 > <original request, verbatim>
 
 ## Outcome
-<2–4 sentences: what was delivered.>
+<2–4 sentences: what was delivered. When `planApproval.by` in the manifest is `policy`, add: "The plan was approved by policy: nobody read it before the code was written." Keep the words "approved by policy" in any language.>
 
 ## Follow-up of
 <Only when `fabwright-state show` lists `follows up`. Otherwise omit the section.>

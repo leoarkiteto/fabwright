@@ -101,6 +101,20 @@
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 }
     },
+    "autonomy": {
+      "description": "true when the workflow was started while autonomy was enabled in the checkout (ADR-0042). Absent otherwise.",
+      "type": "boolean"
+    },
+    "planApproval": {
+      "description": "Who approved the current plan, or the start of a QUICK workflow. Recorded only when autonomy is true; removed when the tasks or the classification change (ADR-0042).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "at"],
+      "properties": {
+        "by": { "enum": ["policy", "user"] },
+        "at": { "$ref": "fabwright/common.schema.json#/$defs/timestamp" }
+      }
+    },
     "delivery": {
       "description": "What fabwright-state deliver has done so far (ADR-0033). Each part is filled in as its step succeeds; a rerun plans only what is missing.",
       "type": "object",
@@ -124,6 +138,7 @@
             "draft": { "type": "boolean" }
           }
         },
+        "approvedBy": { "description": "Who approved the delivery plan that ran last (ADR-0042). Absent in older manifests.", "enum": ["policy", "user"] },
         "error": { "description": "The last step that failed, and why.", "type": "string" },
         "at": { "type": "string" }
       }
@@ -416,6 +431,10 @@
                 "$ref": "fabwright/common.schema.json#/$defs/workflowMode"
               }
             }
+          },
+          "approvedBy": {
+            "description": "user: the transition was made with --user-approved. policy: the policy approved the plan (ADR-0042).",
+            "enum": ["policy", "user"]
           },
           "reason": {
             "type": "string",

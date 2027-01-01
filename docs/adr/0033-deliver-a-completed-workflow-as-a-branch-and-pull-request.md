@@ -45,3 +45,5 @@ Worktree creation, the other half of what epic-to-pr does, is left out on purpos
 ## Amendment (2026-12-17): the command guard enforces "a workflow never commits"
 
 Until now only the operating rules said it. While a workflow is active, the command guard denies `git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am` and creating or deleting a tag. `fabwright-state deliver` runs git itself and is not affected, and it runs only on a completed workflow. `security.allowGitPush: true` lifts this rule with the push rule. The user can still commit in their own terminal or with `! git commit`.
+
+> Amended by ADR-0042: in a workflow started with autonomy enabled, a policy can approve a delivery that opens a draft pull request.

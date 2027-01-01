@@ -5,7 +5,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findFabwrightRoot, guardCommand, guardFile, guardReviewerWrite, guardBrowser, browserTool, guardVerifierBrief, isAgentTool, preToolDeny, preToolAsk, approvalRequest, isApprovalsFile, sessionNotice, compactNotice, relPath, isManifest, isFabwrightConfig, toolPath, formatCommandFor, runFormat, extractReport, reportBlock, contractContext } from "./hooks.mjs";
+import { findFabwrightRoot, guardCommand, guardFile, guardReviewerWrite, guardBrowser, browserTool, guardVerifierBrief, isAgentTool, preToolDeny, preToolAsk, approvalRequest, enablesAutonomy, isApprovalsFile, sessionNotice, compactNotice, relPath, isManifest, isFabwrightConfig, toolPath, formatCommandFor, runFormat, extractReport, reportBlock, contractContext } from "./hooks.mjs";
 import { mayFallBackTo } from "./worktree.mjs";
 
 const SILENT = { exitCode: 0, stdout: "" };
@@ -59,9 +59,12 @@ export async function handle(event, input = {}, env = process.env) {
 
       case "pre-tool-use": {
         const tool = input.tool_name;
-        // These two hold outside a workflow too, and no toggle turns them off (ADR-0034).
+        // These hold outside a workflow too, and no toggle turns them off (ADR-0034).
         if (tool !== "Read" && tool !== "Grep" && isApprovalsFile(toolPath(input.tool_input))) {
-          return json(preToolDeny("the record of approved validation commands is written only by fabwright-state", { always: true }));
+          return json(preToolDeny("the record of what the user approved in this checkout is written only by fabwright-state", { always: true }));
+        }
+        if (tool === "Bash" && enablesAutonomy(input.tool_input?.command)) {
+          return json(preToolDeny("only the user, or the service they run, turns autonomy on (ADR-0042)", { always: true }));
         }
         const { snapshotCommands } = tool === "Bash" ? await import("./validation-run.mjs") : {};
         const { describeCommands } = tool === "Bash" ? await import("./approvals.mjs") : {};
