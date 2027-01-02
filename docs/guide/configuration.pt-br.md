@@ -119,11 +119,12 @@ O próprio orquestrador roda no effort da sua sessão (`/effort`). A variável d
 **Provedores.**
 
 ```json
-"discovery": { "provider": "grill-with-docs", "whenUnavailable": "ask" },
+"discovery": { "provider": "native", "whenUnavailable": "ask" },
 "specification": { "provider": "auto" }
 ```
 
-- `whenUnavailable` é `ask`, `native` ou `stop`.
+- `discovery.provider` é `native` (o próprio Fabwright entrevista você) ou `grill-with-docs` (o workflow pausa para você executar essa skill). O padrão era `grill-with-docs` até a 0.18 (ADR-0043).
+- `whenUnavailable` é `ask`, `native` ou `stop`. Só tem efeito com `grill-with-docs`, quando a skill não está instalada.
 - `specification.provider` é `auto` (Spec Kit quando detectado, senão local), `spec-kit` ou `local`.
 
 **Hooks e segurança.**

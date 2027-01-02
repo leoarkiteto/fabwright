@@ -117,13 +117,9 @@ Os workers seguem o `CLAUDE.md`. Coloque o essencial na raiz:
 
 Com isso, o plano pode dar a cada tarefa seu próprio conjunto de arquivos (`api/**` para backend, `mobile/**` para mobile). O escalonador roda tarefas **em paralelo** apenas quando seus arquivos não se sobrepõem.
 
-### A6. Integrações opcionais (recomendadas para SSO)
+### A6. Integrações opcionais
 
-```bash
-claude plugin install mattpocock-skills@claude-plugins-official   # discovery com /grill-with-docs
-```
-
-O Spec Kit é opcional. Sem ele, o kit usa seu próprio template de spec, o que basta aqui.
+Nenhuma é necessária aqui. O kit tem sua própria entrevista de discovery e seu próprio template de spec. As alternativas, `/grill-with-docs` e Spec Kit, estão no [guia de instalação](installation.pt-br.md).
 
 ### A7. Faça commit da configuração
 
@@ -161,13 +157,13 @@ O orquestrador inspeciona `api/` e `mobile/` e pontua a rubrica. Para SSO, esper
 
 ### B3. Discovery (o workflow espera por você)
 
-O orquestrador escreve um brief e diz exatamente o que digitar, por exemplo:
+O orquestrador escreve um brief e entrevista você em rodadas, até não restar nenhuma decisão em aberto. Cada pergunta tem um número e uma resposta recomendada. Você responde, por exemplo:
 
 ```text
-/grill-with-docs @.fabwright/workflows/wf-20261111-sso-auth/discovery-brief.md
+/fabwright:resume 1 sim, 2 sim, 3: os papéis vêm dos grupos do IdP
 ```
 
-Só você pode iniciar o `/grill-with-docs`. Ele entrevista você, uma pergunta por vez, até não restar nenhuma decisão em aberto. Perguntas típicas para SSO:
+Perguntas típicas para SSO:
 
 - **IdP e protocolo:** OIDC ou SAML? Qual tenant? Um IdP ou vários?
 - **Fluxo mobile:** Authorization Code + PKCE no navegador do sistema, sem client secret no app?
@@ -177,17 +173,15 @@ Só você pode iniciar o `/grill-with-docs`. Ele entrevista você, uma pergunta 
 - **Usuários:** criados no primeiro login (provisionamento just-in-time)? O que acontece com os dados existentes?
 - **Logout:** apenas local, ou no IdP também?
 
-O resultado é um `GLOSSARY.md` e ADRs em `docs/adr/` (por exemplo "Usar OIDC Authorization Code + PKCE no mobile"). Depois:
+O resultado é um `GLOSSARY.md` e ADRs em `docs/adr/` (por exemplo "Usar OIDC Authorization Code + PKCE no mobile"). No final, ele mostra o que foi decidido, e você confirma:
 
 ```text
-/fabwright:resume
+/fabwright:resume sim
 ```
 
 O Fabwright confere as evidências:
 - mudanças no glossário ou nos ADRs;
 - um `discovery-summary.md` sem perguntas bloqueantes.
-
-Sem o `/grill-with-docs`, o orquestrador se oferece para conduzir a entrevista ele mesmo (o fallback nativo).
 
 ### B4. Especificação (você aprova)
 

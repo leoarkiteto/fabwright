@@ -1,6 +1,6 @@
 # Contract: Discovery Provider
 
-Applies to FULL-SPEC workflows. Decision record: ADR-0005.
+Applies to FULL-SPEC workflows. Decision records: ADR-0005, ADR-0043.
 
 Discovery establishes **shared understanding**: domain context, existing behaviour, vocabulary, constraints, decisions and architectural context. It does **not** produce the formal specification; that is the specification provider's job (specification-provider.md).
 
@@ -23,7 +23,19 @@ Written by Fabwright before handing over:
 
 ## 3. Providers
 
-### 3.1 `grill-with-docs` (preferred)
+### 3.1 `native` (default)
+
+A procedure the orchestrator runs inline (`plugins/fabwright/core/workflows/discovery.md` §3 and `domain-docs.md`). It is not a separate skill, because it needs no separate entry point. Its method is adapted from `grilling` and `domain-modeling` (ADR-0043):
+
+- Progressive rounds of numbered questions, each with a recommended answer, until no decision is open and the user confirms shared understanding.
+- Facts are looked up in the repository, never asked of the user, and what the request already decides is not asked again.
+- Rules are tested with concrete cases, and what the user says is compared with the code.
+- Terms go to `GLOSSARY.md` when they are settled. A decision becomes an ADR only if it is hard to reverse, surprising without context and a real trade-off.
+- The repository's own conventions win. If it has no glossary and no ADRs, the user is asked once before they are started.
+
+It is recorded as `used: "native"`. After either provider, `deliver` includes the changed `GLOSSARY*.md` and `docs/adr/**`. The rules of the interview are instructions to the model. The code enforces only the summary's completeness and the recorded provider status.
+
+### 3.2 `grill-with-docs` (when configured)
 
 **Detection, in order.** The first hit wins and its path is recorded:
 
@@ -51,16 +63,6 @@ Detection also checks that its dependency skills `grilling` and `domain-modeling
 
 Fabwright then records `used: "grill-with-docs"`, `status: "completed"`, and an `evidence` string citing what changed (from `git diff --stat` on `GLOSSARY*.md` and `docs/adr/`). If nothing changed and the user did not confirm a session took place, Fabwright must not record `used: "grill-with-docs"`.
 
-### 3.2 `native` (fallback)
-
-A procedure the orchestrator runs inline (`plugins/fabwright/core/workflows/discovery.md` §3). It is not a separate skill, because it needs no separate entry point. It follows the same contract:
-
-- Progressive rounds of numbered questions, each with a recommended answer.
-- Facts are looked up in the repository, never asked of the user.
-- It writes `GLOSSARY.md` and ADRs only if the repository already uses them, or if the user agrees to start them.
-
-It is deliberately simpler than `grill-with-docs` and is recorded as `used: "native"`.
-
 ## 4. Output: `discovery-summary.md`
 
 Written by Fabwright after any provider finishes. It is the **only** discovery input the specification stage consumes, alongside the referenced docs.
@@ -79,12 +81,12 @@ Written by Fabwright after any provider finishes. It is the **only** discovery i
 
 ## 5. Missing or unavailable provider
 
-Governed by `discovery.whenUnavailable`:
+Applies when `grill-with-docs` is configured. Governed by `discovery.whenUnavailable`:
 
 | Value | Behaviour |
 |---|---|
-| `ask` (default) | Explain what is missing, how to install it (`claude plugin install mattpocock-skills@claude-plugins-official`, or skills.sh), and offer: install and retry, use native fallback, or stop |
-| `native` | Use the native fallback and say so in the session and the final report |
+| `ask` (default) | Explain what is missing, how to install it (`claude plugin install mattpocock-skills@claude-plugins-official`, or skills.sh), and offer: install and retry, use the native interview, or stop |
+| `native` | Use the native interview and say so in the session and the final report |
 | `stop` | Set `status: failed` with the reason |
 
 In every case `providers.discovery.status = "unavailable"` is recorded before any fallback. The final report states which mechanism produced the discovery artifacts.

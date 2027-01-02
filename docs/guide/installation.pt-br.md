@@ -29,10 +29,10 @@ O plugin funciona sem o `init`: ele usa os defaults e cria `.fabwright/workflows
 
 | Integração | Usada para | Instalação |
 |---|---|---|
-| `/grill-with-docs` | discovery do FULL-SPEC (perguntas de domínio, `GLOSSARY.md`, ADRs) | `claude plugin install mattpocock-skills@claude-plugins-official`, ou `npx skills add mattpocock/skills` |
+| `/grill-with-docs` | outra forma de conduzir o discovery do FULL-SPEC, no lugar da entrevista própria; precisa de `discovery.provider: "grill-with-docs"` | `claude plugin install mattpocock-skills@claude-plugins-official`, ou `npx skills add mattpocock/skills` |
 | GitHub Spec Kit 1.x | especificação do FULL-SPEC (`speckit-specify`, `clarify`, `plan`) | `specify init --here --integration claude` no repositório |
 
-O Fabwright detecta as duas (`fabwright-state providers`) e nunca as instala por conta própria. Sem elas, o FULL-SPEC usa seu próprio fallback de discovery e os templates locais de spec.
+O Fabwright nunca as instala por conta própria, e o `fabwright-state providers` mostra o que ele usa. Nenhuma é necessária: o FULL-SPEC tem sua própria entrevista, que também mantém o `GLOSSARY.md` e os ADRs, e seus próprios templates de spec.
 
 ## 2. Configure um repositório: `/fabwright:init`
 
@@ -54,7 +54,7 @@ Execute `/fabwright:init` dentro do Claude Code, no repositório alvo. Ele:
 | `gitignore-block` | bloco marcado no `.gitignore` ignorando `.fabwright/workflows/` | recomendado |
 | `settings-permissions` | adiciona `Bash(fabwright-state *)` e `Edit(/.fabwright/**)` a `permissions.allow`, e `Bash(fabwright-state deliver *--approve*)` e `Bash(fabwright-state *--user-approved*)` a `permissions.ask`, em `.claude/settings.local.json` (ou `.claude/settings.json`) | recomendado |
 | `settings-permissions` com regras de deny | adiciona `Read(./.env)`, `Read(./.env.*)`, `Read(./**/*.pem)`, `Read(./**/*.key)`, `Read(./**/secrets/**)` e `Bash(git push *)` a `permissions.deny`. Elas valem em **todas** as sessões | opcional |
-| `discovery-permissions` | adiciona `Read(~/.claude/skills/domain-modeling/**)` ao mesmo arquivo de configurações, para que o `/grill-with-docs` leia seus arquivos de formato (`GLOSSARY-FORMAT.md`, `ADR-FORMAT.md`) sem perguntar. Somente leitura; escrever `GLOSSARY.md` e `docs/adr/` ainda pede permissão. É ignorado quando a skill está no repositório (nenhuma regra necessária) ou não está em `~/.claude/skills/` | opcional; oferecido quando o `/grill-with-docs` está instalado no escopo do usuário |
+| `discovery-permissions` | adiciona `Read(~/.claude/skills/domain-modeling/**)` ao mesmo arquivo de configurações, para que o `/grill-with-docs` leia seus arquivos de formato (`GLOSSARY-FORMAT.md`, `ADR-FORMAT.md`) sem perguntar. Somente leitura; escrever `GLOSSARY.md` e `docs/adr/` ainda pede permissão. É ignorado quando a skill está no repositório (nenhuma regra necessária) ou não está em `~/.claude/skills/` | opcional; só é útil com `discovery.provider: "grill-with-docs"` e a skill instalada no escopo do usuário |
 | `rules` | `.claude/rules/fabwright-workflow.md`: instruções permanentes curtas | opcional |
 | `claude-md-block` | bloco marcado no `CLAUDE.md` | opcional; prefira `rules` |
 

@@ -45,7 +45,7 @@
     "maxTaskAttempts": 2,
     "raiseEffortOnRetry": true
   },
-  "discovery": { "provider": "grill-with-docs", "whenUnavailable": "ask" },
+  "discovery": { "provider": "native", "whenUnavailable": "ask" },
   "specification": { "provider": "auto" },
   "validation": {
     "commands": { "format": null, "lint": null, "typecheck": null, "test": null, "build": null, "e2e": null, "security": null },

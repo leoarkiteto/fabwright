@@ -205,13 +205,14 @@
       "additionalProperties": false,
       "properties": {
         "provider": {
+          "description": "native (default): Fabwright interviews the user itself. grill-with-docs: the workflow pauses for the user to run that skill.",
           "enum": [
             "grill-with-docs",
             "native"
           ]
         },
         "whenUnavailable": {
-          "description": "ask: explain and let the user choose. native: use the native fallback and record it. stop: halt the workflow.",
+          "description": "Only for provider grill-with-docs, when it is not installed. ask: explain and let the user choose. native: use the native interview and record it. stop: halt the workflow.",
           "enum": [
             "ask",
             "native",

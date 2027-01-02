@@ -21,7 +21,7 @@ Um plugin para o Claude Code que conduz pedidos de desenvolvimento por um fluxo 
 |---|---|---|
 | **QUICK** | mudanças pequenas, locais e de baixo risco | implementar → validar → revisão (opcional) → relatório |
 | **STANDARD** | funcionalidades que tocam vários componentes | plano → DAG de tarefas → workers em paralelo → revisão independente → integração |
-| **FULL-SPEC** | alta incerteza ou impacto arquitetural | discovery (`/grill-with-docs`) → especificação (local ou GitHub Spec Kit) → plano revisado → execução STANDARD |
+| **FULL-SPEC** | alta incerteza ou impacto arquitetural | discovery (uma entrevista que mantém seu glossário e seus ADRs) → especificação (local ou GitHub Spec Kit) → plano revisado → execução STANDARD |
 
 Uma rubrica determinística classifica cada pedido. O estado do workflow fica em `.fabwright/` no seu repositório, e a CLI `fabwright-state`, sem dependências, é a única coisa que o altera. Workers e revisores são subagentes do Claude Code. As revisões são independentes de quem implementou, e o retrabalho para depois de um número limitado de rodadas. Enquanto um workflow está ativo, hooks de segurança negam as formas comuns de push, deploy, comandos destrutivos e leitura de arquivos de segredos. Eles são uma rede de proteção de melhor esforço, não um sandbox: limites rígidos ficam nas regras de permissão do Claude Code ([o que eles fazem e não fazem](docs/guide/security.pt-br.md)).
 
@@ -55,7 +55,7 @@ claude plugin install fabwright@fabwright
 /fabwright:archive                    # tirar do caminho os workflows concluídos ou cancelados
 ```
 
-Requer Claude Code ≥ 2.1.323 e Node.js ≥ 18. Duas integrações opcionais: [`/grill-with-docs`](https://github.com/mattpocock/skills) para discovery e [GitHub Spec Kit](https://github.com/github/spec-kit) 1.x para especificações.
+Requer Claude Code ≥ 2.1.323 e Node.js ≥ 18. Duas integrações opcionais: [`/grill-with-docs`](https://github.com/mattpocock/skills) como outra forma de conduzir o discovery, e [GitHub Spec Kit](https://github.com/github/spec-kit) 1.x para especificações.
 
 ### Começando a partir de uma Issue do GitHub ou de um ticket do Linear
 

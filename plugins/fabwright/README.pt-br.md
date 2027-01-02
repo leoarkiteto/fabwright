@@ -31,7 +31,7 @@ Workflows que delegam para workers precisam de duas regras de permissão (allow)
 O `fabwright-state` só escreve estado validado de workflow em `.fabwright/`, e também serve os procedimentos do plugin (`fabwright-state guide`). Sem essas regras, o Claude Code pergunta toda vez.
 
 As integrações opcionais precisam de acessos próprios:
-- O `/grill-with-docs` lê seus arquivos de formato de onde está instalado (por exemplo `~/.claude/skills/domain-modeling/`) e escreve `GLOSSARY.md` e `docs/adr/`. Para uma instalação no escopo do usuário, o `/fabwright:init` oferece o componente opcional `discovery-permissions`, que adiciona `Read(~/.claude/skills/domain-modeling/**)`.
+- Se você configurar o `/grill-with-docs` para o discovery, ele lê seus arquivos de formato de onde está instalado (por exemplo `~/.claude/skills/domain-modeling/`) e escreve `GLOSSARY.md` e `docs/adr/`. Para uma instalação no escopo do usuário, o `/fabwright:init` oferece o componente opcional `discovery-permissions`, que adiciona `Read(~/.claude/skills/domain-modeling/**)`.
 - O `speckit-specify` do Spec Kit escreve `specs/` e `.specify/feature.json`.
 
 ## Hooks de segurança

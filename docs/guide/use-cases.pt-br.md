@@ -19,7 +19,7 @@ As notas abaixo são as que o orquestrador deveria encontrar. As reais dependem 
 | | QUICK | STANDARD | FULL-SPEC |
 |---|---|---|---|
 | Exemplo | Data do pedido exibida em UTC | Paginação de pedidos (API + mobile) | Autenticação e autorização SSO |
-| Comandos que você digita | `/fabwright:start` e, no final, `/fabwright:deliver` ou seu próprio git commit | `/fabwright:start`, respostas a uma rodada de perguntas, aprovação do plano, `/fabwright:deliver` ou git commit | `/fabwright:start`, `/grill-with-docs`, vários `/fabwright:resume` (discovery, spec, plano), `/fabwright:deliver` ou git commit |
+| Comandos que você digita | `/fabwright:start` e, no final, `/fabwright:deliver` ou seu próprio git commit | `/fabwright:start`, respostas a uma rodada de perguntas, aprovação do plano, `/fabwright:deliver` ou git commit | `/fabwright:start`, vários `/fabwright:resume` (discovery, spec, plano), `/fabwright:deliver` ou git commit |
 | Pausas para você | nenhuma (a menos que seja preciso confirmar) | perguntas (se houver), aprovação do plano | discovery, aprovação da spec, aprovação do plano |
 | Plano / spec | nenhum | `plan.md` com FR e AC | `discovery-summary.md`, `spec.md`, `plan.md` |
 | Quem implementa | o próprio orquestrador | workers (em paralelo quando os arquivos não se sobrepõem) | workers (em paralelo quando os arquivos não se sobrepõem) |
@@ -129,7 +129,7 @@ Essa é toda a interação. Se a correção se mostrar maior que o esperado (por
 
 **O que acontece.** `classifying → discovering → specifying → planning → executing ⇄ reviewing → integrating → completed`
 
-1. **Discovery.** Você e o `/grill-with-docs` definem o IdP, os fluxos, os tokens, os papéis e o provisionamento. O resultado é o `GLOSSARY.md`, os ADRs e o `discovery-summary.md`.
+1. **Discovery.** O Fabwright entrevista você para definir o IdP, os fluxos, os tokens, os papéis e o provisionamento. O resultado é o `GLOSSARY.md`, os ADRs e o `discovery-summary.md`.
 2. **Spec.** `spec.md` com FR, NFR e AC, verificado pelo `spec-check`. Você o aprova.
 3. **Plano.** Os contratos vêm primeiro, depois o DAG de tarefas (backend, frontend, qa, devops). O `architecture-reviewer` revisa o plano, e então você o aprova.
 4. **Execução.** Os workers rodam em paralelo quando seus arquivos não se sobrepõem. O `.env` e os keystores ficam protegidos, e push e deploy ficam bloqueados.
@@ -142,17 +142,14 @@ Essa é toda a interação. Se a correção se mostrar maior que o esperado (por
 |---|---|---|
 | 1 | Início | `/fabwright:start <pedido>` |
 | 2 | Só se o kit pedir para confirmar o modo | `/fabwright:resume sim` |
-| 3 | O workflow pausa para o discovery | `/grill-with-docs @.fabwright/workflows/<id>/discovery-brief.md` (a linha exata é mostrada para você). Depois responda às perguntas até ele terminar |
-| 4 | O discovery terminou | `/fabwright:resume` |
+| 3 | O workflow pausa para o discovery | `/fabwright:resume <respostas>`, uma vez por rodada de perguntas |
+| 4 | Ele mostra o que foi decidido e pergunta se o entendimento é comum | `/fabwright:resume sim` |
 | 5 | O workflow pausa com o resumo da spec (escopo, FR, AC) | `/fabwright:resume sim, aprovado`, ou `/fabwright:resume mudar FR-4: …` |
 | 6 | O workflow pausa com o plano revisado e as tarefas | `/fabwright:resume aprovado`, ou `/fabwright:resume mudar: …` |
 | 7 | Só em escalonamento (rodadas de revisão esgotadas, uma tarefa falhou duas vezes, um AC não atendido) | `/fabwright:resume <decisão ou orientações>` |
 | 8 | Depois do relatório final | revise o `git diff` e use `/fabwright:deliver`, ou faça o commit e abra o PR você mesmo |
 
-Se o `/grill-with-docs` não estiver instalado, o passo 3 muda. O kit oferece três opções:
-- instalá-lo e retomar;
-- `/fabwright:resume use o fallback nativo`: o próprio orquestrador entrevista você, em rodadas, e cada resposta é um `/fabwright:resume <respostas>`;
-- parar.
+Se você preferir a skill `/grill-with-docs`, defina `discovery.provider` como `grill-with-docs`. No passo 3, você então digita `/grill-with-docs @.fabwright/workflows/<id>/discovery-brief.md` (a linha exata é mostrada para você) e responde até ela terminar, e no passo 4, `/fabwright:resume`.
 
 ---
 

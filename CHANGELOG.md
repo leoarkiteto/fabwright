@@ -6,12 +6,17 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ## [Unreleased]
 
+### Changed
+
+- **FULL-SPEC discovery no longer needs `/grill-with-docs`.** Fabwright now interviews you itself by default. The interview also keeps your domain documents: terms you settle go to `GLOSSARY.md`, and decisions that are hard to reverse become ADRs. It challenges terms that conflict with the glossary and tests your rules with concrete cases. The method is adapted from Matt Pocock's `grilling` and `domain-modeling` skills (MIT). If you use `/grill-with-docs` and want to keep it, set `"discovery": { "provider": "grill-with-docs" }` in `.fabwright/config.json`. The new text has not been tried in a real session yet ([ADR-0043](docs/adr/0043-run-discovery-as-a-native-interview-by-default.md)).
+
 ### Added
 
 - **Unattended runs, off by default.** For a service that starts Fabwright on its own, `fabwright-state autonomy on` lets a policy approve STANDARD plans and deliveries that open a draft pull request. FULL-SPEC, open questions, security areas, low confidence, accepted risks and merging still wait for you, and the pull request says that nobody read the plan. Only you can turn it on, per checkout and outside Claude Code. It has unit and CLI tests, and two real issues were delivered with it ([ADR-0042](docs/adr/0042-let-a-policy-approve-plans-and-delivery-in-unattended-runs.md)).
 
 ### Fixed
 
+- **`/fabwright:deliver` left out the glossary and ADRs written during discovery.** No task declares them, so they were listed as not committed. They are now part of the delivery when the workflow had a discovery (ADR-0043).
 - **`red-check` and `probe` with `go -C DIR test`.** The monorepo guide recommends this form, but both commands passed file names to Go, which takes packages. `probe` always failed and `red-check` always ended as `not_run` (ADR-0027).
 - **Fewer permission prompts in `/fabwright:deliver`.** Claude is now told to run each `fabwright-state` command alone. In one real run it added other commands to the delivery, and Claude Code asked for permission.
 

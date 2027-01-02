@@ -91,7 +91,7 @@ O Fabwright não roda um agente de segurança. Ele põe a segurança no plano e 
 ## Limitações conhecidas
 
 - **Workers em paralelo compartilham um mesmo checkout.** A segurança vem de escopos de arquivos que não se sobrepõem, o que o escalonador verifica de forma conservadora. O isolamento por worktree está desligado (ADR-0007).
-- **O discovery precisa de você.** O `/grill-with-docs` só pode ser iniciado por você, então o FULL-SPEC pausa para isso.
+- **O discovery precisa de você.** O FULL-SPEC pausa para as suas respostas e, se você configurar o `/grill-with-docs`, só você pode iniciá-lo.
 - **Spec Kit:** apenas a 1.x é suportada, e apenas `specify`, `clarify` e `plan` são usados. Os próprios comandos de tarefas e implementação dele se sobrepõem ao orquestrador.
 - **O roteamento de modelos passa apenas aliases.** Políticas da organização ou `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` podem sobrescrevê-los, e os relatórios registram o modelo *solicitado*.
 - **As evidências de sessões reais são limitadas.** Cada modo rodou de ponta a ponta em sessões reais únicas, e a suíte de evals é pequena. Veja [testes](testing.pt-br.md) para o que foi e o que não foi exercitado.

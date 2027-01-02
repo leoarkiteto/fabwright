@@ -116,6 +116,14 @@ test("bin/ entries are executable", () => {
   }
 });
 
+test("the native interview loads the domain document rules, and the plugin ships their license", () => {
+  const read = (f) => readFileSync(join(PLUGIN, f), "utf8");
+  const native = /## 3\. Native interview[\s\S]*?(?=\n## 4)/.exec(read("core/workflows/discovery.md"))[0];
+  assert.match(native, /fabwright-state guide workflows\/domain-docs/);
+  assert.match(read("core/workflows/domain-docs.md"), /Hard to reverse[\s\S]*Surprising without context[\s\S]*real trade-off/);
+  assert.match(read("THIRD-PARTY-NOTICES.md"), /MIT License[\s\S]*Copyright \(c\) \d{4} Matt Pocock[\s\S]*WITHOUT WARRANTY/);
+});
+
 test("placeholder procedures are clearly marked as not yet available", () => {
   for (const f of readdirSync(join(PLUGIN, "core/workflows"))) {
     const text = readFileSync(join(PLUGIN, "core/workflows", f), "utf8");

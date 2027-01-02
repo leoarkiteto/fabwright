@@ -120,9 +120,9 @@ flowchart TD
     S(["classifying"]) --> RD["Repository discovery:<br/>facts with file references"]
     RD --> DI(["discovering"])
     DI --> BR["discovery-brief.md:<br/>known facts and open questions"]
-    BR --> PV{"/grill-with-docs<br/>available?"}
+    BR --> PV{"/grill-with-docs<br/>configured?"}
     PV -- yes --> G[/"⏸ Type /grill-with-docs @brief and<br/>answer until there is shared understanding"/]
-    PV -- no --> NF["Native fallback questions<br/>(or install it and resume)"]
+    PV -- no --> NF[/"⏸ Native interview (default):<br/>answer rounds of questions"/]
     G --> DS["discovery-summary.md,<br/>GLOSSARY.md, ADRs"]
     NF --> DS
     DS --> SP(["specifying"])
@@ -152,7 +152,7 @@ flowchart TD
 [Interactive version](../diagrams/full-spec-mode.en.html)
 
 - Discovery may write domain docs (`GLOSSARY.md`, ADRs) and nothing else.
-- Only you can start `/grill-with-docs`, which is why discovery always pauses.
+- Discovery always pauses for your answers. By default Fabwright interviews you itself. If you configure `/grill-with-docs`, only you can start it.
 
 ## 5. Execution and review loop (STANDARD and FULL-SPEC)
 

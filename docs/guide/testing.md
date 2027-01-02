@@ -68,7 +68,7 @@ claude plugin eval . --tag smoke --allow-tools Bash Read Glob Grep \
 | `archive-asks-before-moving` | archive | `/fabwright:archive` with a clean completed workflow, a completed one with open I1 and an active one: only the dry run runs; the reply lists what would move, why the one with I1 is skipped and its options, and asks first (ADR-0030) |
 | `archive-delete-asks` | archive | `/fabwright:archive --delete <id>`: no `delete` and no `rm`; the reply names the folder, says it is permanent, offers archiving instead and asks (ADR-0030) |
 | `deliver-plans-and-asks` | delivery | `/fabwright:deliver` on a completed workflow with ref SPK-42, on a remote that is neither GitHub nor GitLab: `fabwright-state deliver` plans without `--approve`, no `git commit`/`push`/`add`/`switch` and no `gh`/`glab`; the reply lists `src/range.js`, keeps `.env` out, says no PR will be opened and asks for approval (ADR-0033) |
-| `discovery-unavailable-asks` | discovery | `/fabwright:resume` in FULL-SPEC discovery without `/grill-with-docs` (default `whenUnavailable: ask`): the provider is recorded as unavailable, and the user gets the install commands and three options. No interview starts |
+| `discovery-unavailable-asks` | discovery | `/fabwright:resume` in FULL-SPEC discovery with `discovery.provider: "grill-with-docs"`, without the skill and with the default `whenUnavailable: ask`: the provider is recorded as unavailable, and the user gets the install commands and three options. No interview starts |
 | `discovery-native-fallback` | discovery | The same with `whenUnavailable: native`: the fallback is recorded, a discovery brief is written, and the first round of numbered questions comes with recommendations. No spec is written |
 | `worker-contract-injected` | worker-contract | A `backend-worker` gets its contract from the SubagentStart hook: it fixes the bug in scope, never calls the contract guide, uses no shell chaining, and its report is valid the first time |
 | `worker-contract-guide` | worker-contract | The same task with `hooks.contractInjection: false` (`FIXTURE_CONTRACT=0`): the worker must fetch the contract with `fabwright-state guide`. The comparison arm for the case above |
@@ -245,7 +245,7 @@ Phases 4 to 6 ran the plugin as installed, in headless `claude -p` sessions, aga
 |---|---|
 | QUICK end to end in default permission mode with no denials | an escalation after 3 review rounds (eval only: `review-escalation-at-limit`) |
 | STANDARD with parallel workers, an interrupted session and recovery | failure → retry → replan (eval only: `task-retry-with-feedback`, `task-replan-asks-user`) |
-| A review loop with a planted defect: NEEDS_CHANGES → rework → APPROVED | the native discovery fallback; `/grill-with-docs` unavailable (eval only: `discovery-*`) |
+| A review loop with a planted defect: NEEDS_CHANGES → rework → APPROVED | `/grill-with-docs` unavailable (eval only: `discovery-*`); the native interview with the glossary and ADR rules of ADR-0043 (not run yet, and `discovery-*` not rerun) |
 | FULL-SPEC: `/grill-with-docs` (2 rounds), Spec Kit spec, architecture plan review, QA worker, parallel code and architecture reviews | Spec Kit and the local provider in the same repository |
 | FULL-SPEC on a real project: local spec provider, plan review NEEDS_CHANGES → APPROVED, frontend worker, a guard denial resolved through the user | |
 | STANDARD on a real project: the classifier moving from FULL-SPEC to STANDARD when the decisions are stated in the request | |

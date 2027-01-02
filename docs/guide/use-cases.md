@@ -19,7 +19,7 @@ The scores below are what the orchestrator should find. The real ones depend on 
 | | QUICK | STANDARD | FULL-SPEC |
 |---|---|---|---|
 | Example | Order date shown in UTC | Pagination for orders (API + mobile) | SSO authentication and authorization |
-| Commands you type | `/fabwright:start` and, at the end, `/fabwright:deliver` or your own git commit | `/fabwright:start`, answers to one question round, plan approval, `/fabwright:deliver` or git commit | `/fabwright:start`, `/grill-with-docs`, several `/fabwright:resume` (discovery, spec, plan), `/fabwright:deliver` or git commit |
+| Commands you type | `/fabwright:start` and, at the end, `/fabwright:deliver` or your own git commit | `/fabwright:start`, answers to one question round, plan approval, `/fabwright:deliver` or git commit | `/fabwright:start`, several `/fabwright:resume` (discovery, spec, plan), `/fabwright:deliver` or git commit |
 | Pauses for you | none (unless confirmation is needed) | questions (if any), plan approval | discovery, spec approval, plan approval |
 | Plan / spec | none | `plan.md` with FR and AC | `discovery-summary.md`, `spec.md`, `plan.md` |
 | Who implements | the orchestrator itself | workers (in parallel when files do not overlap) | workers (in parallel when files do not overlap) |
@@ -129,7 +129,7 @@ That is the whole interaction. If the fix turns out bigger than expected (for ex
 
 **What happens.** `classifying → discovering → specifying → planning → executing ⇄ reviewing → integrating → completed`
 
-1. **Discovery.** You and `/grill-with-docs` settle the IdP, the flows, the tokens, the roles and provisioning. The result is `GLOSSARY.md`, ADRs and `discovery-summary.md`.
+1. **Discovery.** Fabwright interviews you to settle the IdP, the flows, the tokens, the roles and provisioning. The result is `GLOSSARY.md`, ADRs and `discovery-summary.md`.
 2. **Spec.** `spec.md` with FR, NFR and AC, checked by `spec-check`. You approve it.
 3. **Plan.** Contracts come first, then the task DAG (backend, frontend, qa, devops). The `architecture-reviewer` reviews the plan, then you approve it.
 4. **Execution.** Workers run in parallel when their files do not overlap. `.env` and the keystores are protected, and push and deploy are blocked.
@@ -142,17 +142,14 @@ That is the whole interaction. If the fix turns out bigger than expected (for ex
 |---|---|---|
 | 1 | Start | `/fabwright:start <request>` |
 | 2 | Only if the kit asks you to confirm the mode | `/fabwright:resume yes` |
-| 3 | The workflow pauses for discovery | `/grill-with-docs @.fabwright/workflows/<id>/discovery-brief.md` (the exact line is shown to you). Then answer its questions until it ends |
-| 4 | Discovery has ended | `/fabwright:resume` |
+| 3 | The workflow pauses for discovery | `/fabwright:resume <answers>`, once per round of questions |
+| 4 | It shows what was decided and asks whether you share that understanding | `/fabwright:resume yes` |
 | 5 | The workflow pauses with the spec summary (scope, FR, AC) | `/fabwright:resume yes, approved`, or `/fabwright:resume change FR-4: …` |
 | 6 | The workflow pauses with the reviewed plan and tasks | `/fabwright:resume approved`, or `/fabwright:resume change: …` |
 | 7 | Only on escalation (review rounds exhausted, a task failed twice, an unmet AC) | `/fabwright:resume <decision or guidance>` |
 | 8 | After the final report | review `git diff`, then `/fabwright:deliver`, or commit and open the PR yourself |
 
-If `/grill-with-docs` is not installed, step 3 changes. The kit offers three options:
-- install it, then resume;
-- `/fabwright:resume use the native fallback`: the orchestrator interviews you itself, in rounds, and each answer is a `/fabwright:resume <answers>`;
-- stop.
+If you prefer the `/grill-with-docs` skill, set `discovery.provider` to `grill-with-docs`. In step 3 you then type `/grill-with-docs @.fabwright/workflows/<id>/discovery-brief.md` (the exact line is shown to you) and answer until it ends, and in step 4 `/fabwright:resume`.
 
 ---
 

@@ -85,9 +85,10 @@ A espera é registrada como `blockedOn` no manifest.
 
 ## FULL-SPEC: discovery e especificação
 
-- **Discovery.** Com o `/grill-with-docs` instalado, o workflow pausa e pede que você digite `/grill-with-docs` (só você pode iniciar essa skill). Responda às perguntas até ela terminar e então execute `/fabwright:resume`.
+- **Discovery.** O Fabwright entrevista você em rodadas de perguntas numeradas, cada uma com uma resposta recomendada, e você responde com `/fabwright:resume <respostas>`.
+  - Os termos que você define vão para o `GLOSSARY.md`. As decisões difíceis de reverter, surpreendentes e com alternativas reais viram ADRs em `docs/adr/`. Muitos pedidos não precisam de ADR. Se o repositório não tem nenhum dos dois, o Fabwright pergunta antes de criá-los.
   - O Fabwright confere as evidências: mudanças em `GLOSSARY.md` e nos ADRs desde o início do workflow, mais um `discovery-summary.md` sem perguntas bloqueantes.
-  - Sem a skill, `discovery.whenUnavailable` decide: `ask` (padrão), `native` (o próprio orquestrador entrevista você) ou `stop`.
+  - Com `discovery.provider: "grill-with-docs"`, o workflow pausa e pede que você digite `/grill-with-docs` (só você pode iniciar essa skill). Responda às perguntas até ela terminar e então execute `/fabwright:resume`. Se a skill não estiver instalada, `discovery.whenUnavailable` decide: `ask` (padrão), `native` ou `stop`.
 - **Especificação.**
   - Com o Spec Kit 1.x inicializado, o workflow usa `speckit-specify`, `speckit-clarify` e `speckit-plan`. O Fabwright adiciona escopo, NFRs e um mapeamento de critérios de aceite no `plan.md`.
   - Caso contrário, usa seu template local (`spec.md` com IDs `FR-n`, `NFR-n` e `AC-n`).
@@ -130,7 +131,7 @@ Um workflow deixa suas mudanças sem commit na branch em que você estava. O `/f
 - **Ele planeja antes e não muda nada** até você aprovar. O plano mostra a branch, os arquivos, a mensagem de commit, o remote e o pull request. O Claude Code também pergunta antes de o plano aprovado rodar: o `/fabwright:init` adiciona uma regra `ask` para isso.
 - **Branch.** Na `main` (a branch padrão do remote) ou numa branch de `delivery.protectedBranches`, ele cria uma: `spk-994-<slug>` com referência de ticket, `fabwright/<slug>` sem. Em qualquer outra branch, faz o commit nela.
 - **Referência do ticket.** Passe com `/fabwright:start --ref SPK-994 …`, ou deixe o `/fabwright:deliver` propor a chave que encontrar no pedido. Ela vai para o nome da branch e o título do PR, que é como o Linear, o Jira e o GitHub ligam o PR. O Fabwright não chama nenhum tracker.
-- **Só os arquivos do workflow.** Os arquivos que as tarefas mudaram entram no commit. Arquivos que já tinham mudanças antes do workflow, mudanças que nenhuma tarefa declarou, `.env` e outros caminhos protegidos ficam de fora. O plano lista esses arquivos, e você pode incluir um não declarado.
+- **Só os arquivos do workflow.** Os arquivos que as tarefas mudaram entram no commit, e também o glossário e os ADRs alterados desde o início do workflow, quando ele teve discovery. Arquivos que já tinham mudanças antes do workflow, mudanças que nenhuma tarefa declarou, `.env` e outros caminhos protegidos ficam de fora. O plano lista esses arquivos, e você pode incluir um não declarado.
 - **Um commit.** A mensagem segue a convenção do repositório quando o `CLAUDE.md` define uma. Nunca faz push com force, nem para uma branch protegida.
 - **Pull request.** Aberto com `gh` ou `glab` quando o remote está no GitHub ou no GitLab e a CLI está autenticada, em rascunho por padrão. A descrição vem do relatório final. Caso contrário, a entrega para depois do push e salva o título e o corpo para você colar.
 - **Se um passo falhar** (um hook de pre-commit, sem rede, autenticação), o que já foi feito continua feito. Corrija a causa e rode `/fabwright:deliver` de novo: ele planeja só o que falta.

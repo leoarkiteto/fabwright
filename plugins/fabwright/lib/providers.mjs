@@ -12,6 +12,9 @@ const GRILL = "grill-with-docs";
 const GRILL_DEPS = ["grilling", "domain-modeling"];
 const GRILL_PLUGIN = "mattpocock-skills";
 
+/** The documents discovery may write: the glossaries and the ADRs. */
+export const DISCOVERY_DOCS = ["**/GLOSSARY*.md", "**/docs/adr/**"];
+
 function skillAt(dir, name) {
   const path = join(dir, name, "SKILL.md");
   return existsSync(path) ? path : null;
@@ -114,7 +117,7 @@ export function selectSpecProvider(configured, detection) {
  */
 export function discoveryEvidence(root, baseRef) {
   const run = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  const paths = [":(glob)**/GLOSSARY*.md", ":(glob)**/docs/adr/**"];
+  const paths = DISCOVERY_DOCS.map((g) => `:(glob)${g}`);
   let changed = [];
   try {
     const diffArgs = baseRef ? ["diff", "--name-status", baseRef, "--", ...paths] : ["diff", "--name-status", "--", ...paths];

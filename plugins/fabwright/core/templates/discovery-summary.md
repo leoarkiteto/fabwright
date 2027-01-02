@@ -3,7 +3,7 @@
 Workflow: `<id>`
 
 ## Provider
-<grill-with-docs (via /grill-with-docs, user-invoked) | native fallback>. Evidence: <changed docs from `fabwright-state discovery-evidence`, plus the user's confirmation of shared understanding>
+<grill-with-docs (via /grill-with-docs, user-invoked) | native interview>. Evidence: <changed docs from `fabwright-state discovery-evidence`, plus the user's confirmation of shared understanding>
 
 ## Decisions
 - <decision>. Rationale: <why>. <ADR link if one was written>

@@ -98,6 +98,25 @@ test("deliver plans without changing anything: the workflow's files only, a new 
   }
 });
 
+test("deliver includes the glossary and ADRs when the workflow had a discovery, and only then", () => {
+  const t = setup();
+  try {
+    mkdirSync(join(t.dir, "docs", "adr"), { recursive: true });
+    for (const f of ["GLOSSARY.md", "docs/adr/0001-x.md", "docs/other.md"]) writeFileSync(join(t.dir, f), "x\n");
+    const plan = () => JSON.parse(t.fs("deliver", t.id, "--json").out);
+    assert.deepEqual(plan().files, ["a.txt", "src/feature.js"]);
+    assert.ok(plan().undeclared.includes("GLOSSARY.md"));
+    const path = join(t.dir, ".fabwright", "workflows", t.id, "manifest.json");
+    const m = t.manifest();
+    m.providers.discovery = { requested: "native", used: "native", status: "completed" };
+    writeFileSync(path, JSON.stringify(m));
+    assert.deepEqual([...plan().files].sort(), ["GLOSSARY.md", "a.txt", "docs/adr/0001-x.md", "src/feature.js"]);
+    assert.deepEqual([...plan().undeclared].sort(), ["docs/other.md", "stray.txt"]);
+  } finally {
+    t.cleanup();
+  }
+});
+
 test("deliver --approve runs only the plan with that hash, and records each step", () => {
   const t = setup();
   try {

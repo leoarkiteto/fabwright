@@ -85,9 +85,10 @@ The wait is recorded as `blockedOn` in the manifest.
 
 ## FULL-SPEC: discovery and specification
 
-- **Discovery.** With `/grill-with-docs` installed, the workflow pauses and asks you to type `/grill-with-docs` (only you can start that skill). Answer its questions until it ends, then run `/fabwright:resume`.
+- **Discovery.** Fabwright interviews you in rounds of numbered questions, each with a recommended answer, and you answer with `/fabwright:resume <answers>`.
+  - Terms you settle go to `GLOSSARY.md`. Decisions that are hard to reverse, surprising and a real trade-off become ADRs in `docs/adr/`. Many requests need no ADR. If the repository has neither, Fabwright asks before starting them.
   - Fabwright checks the evidence: changes to `GLOSSARY.md` and ADRs since the workflow began, plus a `discovery-summary.md` with no blocking questions.
-  - Without the skill, `discovery.whenUnavailable` decides: `ask` (default), `native` (the orchestrator interviews you itself) or `stop`.
+  - With `discovery.provider: "grill-with-docs"`, the workflow pauses instead and asks you to type `/grill-with-docs` (only you can start that skill). Answer its questions until it ends, then run `/fabwright:resume`. If the skill is not installed, `discovery.whenUnavailable` decides: `ask` (default), `native` or `stop`.
 - **Specification.**
   - With Spec Kit 1.x initialised, the workflow uses `speckit-specify`, `speckit-clarify` and `speckit-plan`. Fabwright adds scope, NFRs and an acceptance-criteria mapping in `plan.md`.
   - Otherwise it uses its local template (`spec.md` with `FR-n`, `NFR-n` and `AC-n` IDs).
@@ -130,7 +131,7 @@ A workflow leaves its changes uncommitted on the branch you were on. `/fabwright
 - **It plans first and changes nothing** until you approve. The plan shows the branch, the files, the commit message, the remote and the pull request. Claude Code also asks before the approved plan runs: `/fabwright:init` adds an `ask` rule for it.
 - **Branch.** On `main` (the remote's default branch) or a branch in `delivery.protectedBranches`, it creates one: `spk-994-<slug>` with a ticket reference, `fabwright/<slug>` without. On any other branch it commits there.
 - **Ticket reference.** Give it with `/fabwright:start --ref SPK-994 …`, or let `/fabwright:deliver` propose the key it finds in the request. It goes into the branch name and the PR title, which is how Linear, Jira and GitHub link the PR. Fabwright calls no tracker.
-- **Only the workflow's files.** Files your tasks changed are committed. Files that already had changes before the workflow, changes no task declared, `.env` and other protected paths stay out. The plan lists them, and you can add an undeclared one.
+- **Only the workflow's files.** Files your tasks changed are committed, and so are the glossary and ADRs changed since the workflow began, when it had a discovery. Files that already had changes before the workflow, changes no task declared, `.env` and other protected paths stay out. The plan lists them, and you can add an undeclared one.
 - **One commit.** Its message follows your repository's convention when `CLAUDE.md` sets one. It never pushes with force, and never to a protected branch.
 - **Pull request.** Opened with `gh` or `glab` when the remote is on GitHub or GitLab and the CLI is signed in, as a draft by default. Its description comes from the final report. Otherwise delivery stops after the push and saves the title and body for you to paste.
 - **If a step fails** (a pre-commit hook, no network, authentication), what is done stays done. Fix the cause and run `/fabwright:deliver` again: it plans only what is left.

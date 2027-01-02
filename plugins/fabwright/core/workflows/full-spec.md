@@ -14,7 +14,7 @@ Inspect the repository for everything the request touches: modules, data models,
 
 `fabwright-state transition <id> discovering --reason "classified full_spec: ..."`
 
-Follow `fabwright-state guide workflows/discovery`. It covers detecting `/grill-with-docs`, writing the brief, pausing for the user to invoke it, the native fallback and the completion criteria. Leave this stage only once `providers.discovery.status` is `completed`, and only after `discovery-summary.md` is written and has no blocking open questions.
+Follow `fabwright-state guide workflows/discovery`. It covers the brief, the native interview, pausing for `/grill-with-docs` when it is configured, and the completion criteria. Leave this stage only once `providers.discovery.status` is `completed`, and only after `discovery-summary.md` is written and has no blocking open questions.
 
 ## 3. Specification (`specifying`)
 

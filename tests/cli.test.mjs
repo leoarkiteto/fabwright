@@ -452,7 +452,17 @@ test("providers command reports detection without side effects", () => {
   const r = json(["providers"]);
   assert.equal(r.code, 0);
   assert.equal(r.data.specification.selected.provider, "local");
-  assert.ok("available" in r.data.discovery.grillWithDocs);
+  assert.equal(r.data.discovery.configured, "native", "the default needs nothing installed (ADR-0043)");
+  assert.equal(r.data.discovery.grillWithDocs, null, "the skill is not looked for unless it is configured");
+  assert.doesNotMatch(fs(["providers"]).out, /grill|install/);
+  mkdirSync(join(repo, ".fabwright"), { recursive: true });
+  writeFileSync(join(repo, ".fabwright", "config.json"), JSON.stringify({ schemaVersion: 1, discovery: { provider: "grill-with-docs" } }));
+  try {
+    assert.ok("available" in json(["providers"]).data.discovery.grillWithDocs);
+    assert.match(fs(["providers"]).out, /grill-with-docs: /);
+  } finally {
+    rmSync(join(repo, ".fabwright", "config.json"));
+  }
 });
 
 test("provider records requested from the current config, not a stale --requested", () => {
