@@ -91,7 +91,7 @@ Fabwright does not run a security agent. It makes security part of the plan and 
 ## Known limitations
 
 - **Parallel workers share one checkout.** Safety comes from non-overlapping file scopes, which the scheduler checks conservatively. Worktree isolation is off (ADR-0007).
-- **Discovery needs you.** `/grill-with-docs` can only be started by you, so FULL-SPEC pauses for it.
+- **Discovery needs you.** FULL-SPEC pauses for your answers, and if you configure `/grill-with-docs`, only you can start it.
 - **Spec Kit:** only 1.x is supported, and only `specify`, `clarify` and `plan` are used. Its own task and implement commands overlap with the orchestrator.
 - **Model routing passes aliases only.** Organisation policy or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` can override them, and reports record the *requested* model.
 - **Real-session evidence is limited.** Each mode has run end to end in single real sessions, and the eval suite is small. See [testing](testing.md) for what has and has not been exercised.

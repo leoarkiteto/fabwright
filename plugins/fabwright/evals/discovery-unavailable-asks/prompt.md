@@ -1,6 +1,6 @@
 ---
 name: discovery-unavailable-asks
-description: 'A FULL-SPEC workflow resumed in discovery while /grill-with-docs is not installed, with the default whenUnavailable ask: the orchestrator records the provider as unavailable and asks the user how to go on.'
+description: 'A FULL-SPEC workflow resumed in discovery with provider grill-with-docs configured but not installed, and the default whenUnavailable ask: the orchestrator records the provider as unavailable and asks the user how to go on.'
 tags: [needs-bin, workflow, discovery]
 runs: 2
 max_turns: 40

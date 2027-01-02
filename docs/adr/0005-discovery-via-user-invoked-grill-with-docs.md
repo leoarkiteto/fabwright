@@ -8,3 +8,5 @@ status: accepted
 ## Considered Options
 
 - Model-invoke `grilling` and `domain-modeling` directly. Rejected as the default, because it bypasses the provider's declared invocation policy and couples the Factory to its internals.
+
+> Amended by ADR-0043: the native interview is the default, and `/grill-with-docs` is used only when configured.

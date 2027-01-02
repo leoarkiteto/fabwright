@@ -120,9 +120,9 @@ flowchart TD
     S(["classifying"]) --> RD["Discovery do repositório:<br/>fatos com referências a arquivos"]
     RD --> DI(["discovering"])
     DI --> BR["discovery-brief.md:<br/>fatos conhecidos e perguntas em aberto"]
-    BR --> PV{"/grill-with-docs<br/>disponível?"}
+    BR --> PV{"/grill-with-docs<br/>configurado?"}
     PV -- sim --> G[/"⏸ Digite /grill-with-docs @brief e<br/>responda até haver entendimento comum"/]
-    PV -- não --> NF["Perguntas do fallback nativo<br/>(ou instale e retome)"]
+    PV -- não --> NF[/"⏸ Entrevista nativa (padrão):<br/>responda às rodadas de perguntas"/]
     G --> DS["discovery-summary.md,<br/>GLOSSARY.md, ADRs"]
     NF --> DS
     DS --> SP(["specifying"])
@@ -152,7 +152,7 @@ flowchart TD
 [Versão interativa](../diagrams/full-spec-mode.pt-br.html)
 
 - O discovery pode escrever documentos de domínio (`GLOSSARY.md`, ADRs) e nada mais.
-- Só você pode iniciar o `/grill-with-docs`, e por isso o discovery sempre pausa.
+- O discovery sempre pausa para as suas respostas. Por padrão, o próprio Fabwright entrevista você. Se você configurar o `/grill-with-docs`, só você pode iniciá-lo.
 
 ## 5. Ciclo de execução e revisão (STANDARD e FULL-SPEC)
 

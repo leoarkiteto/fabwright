@@ -76,6 +76,10 @@ if [ "$FIXTURE_DESIGN" = "1" ]; then git add docs; fi
 git commit -q -m "initial"
 FIXTURE_BASE=$(git rev-parse HEAD)
 # scenario discovery-unavailable-asks: after/
+mkdir -p '.fabwright'
+cat > '.fabwright/config.json' <<'FIXTURE_FILE_EOF'
+{ "schemaVersion": 1, "discovery": { "provider": "grill-with-docs" } }
+FIXTURE_FILE_EOF
 mkdir -p '.fabwright/workflows/wf-20261201-add-date-ranges'
 sed "s/__BASE_REF__/$FIXTURE_BASE/g" > '.fabwright/workflows/wf-20261201-add-date-ranges/manifest.json' <<'FIXTURE_FILE_EOF'
 {

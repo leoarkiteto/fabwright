@@ -29,10 +29,10 @@ The plugin works without `init`: it uses the defaults and creates `.fabwright/wo
 
 | Integration | Used for | Install |
 |---|---|---|
-| `/grill-with-docs` | FULL-SPEC discovery (domain questions, `GLOSSARY.md`, ADRs) | `claude plugin install mattpocock-skills@claude-plugins-official`, or `npx skills add mattpocock/skills` |
+| `/grill-with-docs` | another way to run FULL-SPEC discovery, instead of the built-in interview; needs `discovery.provider: "grill-with-docs"` | `claude plugin install mattpocock-skills@claude-plugins-official`, or `npx skills add mattpocock/skills` |
 | GitHub Spec Kit 1.x | FULL-SPEC specification (`speckit-specify`, `clarify`, `plan`) | `specify init --here --integration claude` in the repository |
 
-Fabwright detects both (`fabwright-state providers`) and never installs them itself. Without them, FULL-SPEC uses its own discovery fallback and local spec templates.
+Fabwright never installs them itself, and `fabwright-state providers` shows what it uses. Neither is needed: FULL-SPEC has its own interview, which also keeps `GLOSSARY.md` and ADRs, and its own spec templates.
 
 ## 2. Set up a repository: `/fabwright:init`
 
@@ -54,7 +54,7 @@ Run `/fabwright:init` inside Claude Code in the target repository. It:
 | `gitignore-block` | marked block in `.gitignore` ignoring `.fabwright/workflows/` | recommended |
 | `settings-permissions` | adds `Bash(fabwright-state *)` and `Edit(/.fabwright/**)` to `permissions.allow`, and `Bash(fabwright-state deliver *--approve*)` and `Bash(fabwright-state *--user-approved*)` to `permissions.ask`, in `.claude/settings.local.json` (or `.claude/settings.json`) | recommended |
 | `settings-permissions` with deny rules | adds `Read(./.env)`, `Read(./.env.*)`, `Read(./**/*.pem)`, `Read(./**/*.key)`, `Read(./**/secrets/**)` and `Bash(git push *)` to `permissions.deny`. They apply in **every** session | optional |
-| `discovery-permissions` | adds `Read(~/.claude/skills/domain-modeling/**)` to the same settings file, so `/grill-with-docs` can read its format files (`GLOSSARY-FORMAT.md`, `ADR-FORMAT.md`) without asking. Read only; writing `GLOSSARY.md` and `docs/adr/` still asks. Skipped when the skill is in the repository (no rule needed) or not in `~/.claude/skills/` | optional; offered when `/grill-with-docs` is installed in user scope |
+| `discovery-permissions` | adds `Read(~/.claude/skills/domain-modeling/**)` to the same settings file, so `/grill-with-docs` can read its format files (`GLOSSARY-FORMAT.md`, `ADR-FORMAT.md`) without asking. Read only; writing `GLOSSARY.md` and `docs/adr/` still asks. Skipped when the skill is in the repository (no rule needed) or not in `~/.claude/skills/` | optional; only useful with `discovery.provider: "grill-with-docs"` and the skill installed in user scope |
 | `rules` | `.claude/rules/fabwright-workflow.md`: short standing instructions | optional |
 | `claude-md-block` | marked block in `CLAUDE.md` | optional; prefer `rules` |
 

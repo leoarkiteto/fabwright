@@ -37,7 +37,7 @@ A Claude Code plugin (`factory`) distributed through a marketplace in this repos
 | Workers, reviewers | 6 plugin agents; models routed through per-call aliases from config | ADR-0004 |
 | DAG, parallelism | Task DAG validation, ready set, scheduling by non-overlapping file scopes | ADR-0007 |
 | Bounded review loop | At most 3 rounds, then escalation; independence enforced on completion | — |
-| Discovery provider | `/grill-with-docs`, typed by the user, verified by evidence; native fallback | ADR-0005 |
+| Discovery provider | Native interview that keeps the glossary and ADRs (default); `/grill-with-docs`, typed by the user, when configured | ADR-0005, ADR-0043 |
 | Specification provider | Local templates, or Spec Kit 1.x (specify, clarify, plan) with Factory supplements; completeness check | ADR-0006 |
 | Hooks | Resume notice, command and file guards, config and manifest validation, optional formatter; inert outside workflows | ADR-0011 |
 
@@ -89,7 +89,7 @@ Details: [installation](guide/installation.md), [usage](guide/usage.md), [config
 **Not yet exercised in a real session:**
 - an escalation;
 - failure → retry → replan;
-- the native discovery fallback, or `/grill-with-docs` unavailable;
+- `/grill-with-docs` configured but unavailable;
 
   (These three now have eval cases that start from a saved workflow state; see the testing guide. They have not yet happened in a real session.)
 

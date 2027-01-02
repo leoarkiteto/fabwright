@@ -68,7 +68,7 @@ One plan for everything the verifier needs: `verification.baseUrl`, `verificatio
      - `config` (recommended);
      - `gitignore-block`: ignores `.fabwright/workflows/`; recommended unless the team wants to commit workflow history;
      - `settings-permissions` (recommended);
-     - `discovery-permissions`: lets `/grill-with-docs` read its format files (`GLOSSARY-FORMAT.md`, `ADR-FORMAT.md`) in `~/.claude/skills/domain-modeling/` without a prompt. Offer it only when `inspect` says it would add a rule; read only;
+     - `discovery-permissions`: lets `/grill-with-docs` read its format files (`GLOSSARY-FORMAT.md`, `ADR-FORMAT.md`) in `~/.claude/skills/domain-modeling/` without a prompt. Offer it only when `inspect` says it would add a rule and the user wants `discovery.provider: "grill-with-docs"`, which is not the default; read only;
      - `rules`: `.claude/rules/fabwright-workflow.md`, optional;
      - `claude-md-block`: a short block in `CLAUDE.md`, optional; the rules file is preferred.
    - **Where the permission rules go:**

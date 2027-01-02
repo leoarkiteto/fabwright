@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { git, gitStatus, run } from "./git.mjs";
 import { matchesAny } from "./glob.mjs";
 import { isProtected } from "./hooks.mjs";
+import { DISCOVERY_DOCS } from "./providers.mjs";
 
 export class DeliveryError extends Error {}
 
@@ -280,7 +281,9 @@ export function planDelivery({ root, m, config, input = {} }) {
     const { files: declared, unreadable } = declaredFiles(root, m);
     for (const rel of unreadable) notes.push(`could not read the worker report ${rel}; files only it named are treated as undeclared`);
     const scopes = m.tasks.flatMap((t) => t.scope?.files ?? []);
-    const isDeclared = (p) => declared.has(p) || matchesAny(p, scopes);
+    // Discovery writes these before there are tasks, so no task declares them (ADR-0043).
+    const discovered = m.providers?.discovery?.status === "completed" ? DISCOVERY_DOCS : [];
+    const isDeclared = (p) => declared.has(p) || matchesAny(p, scopes) || matchesAny(p, discovered);
     const pre = m.preexisting;
     if (!pre) notes.push("this workflow recorded no pre-existing changes (created before delivery existed, outside git, or too many to record); every changed file outside the tasks' scopes is listed as undeclared");
     const wasThere = (p) => pre?.some((x) => x === p || (x.endsWith("/") && p.startsWith(x))) ?? false;

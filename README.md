@@ -21,7 +21,7 @@ A Claude Code plugin that runs development requests through a workflow sized to 
 |---|---|---|
 | **QUICK** | small, local, low-risk changes | implement → validate → (optional) review → report |
 | **STANDARD** | features touching several components | plan → task DAG → parallel workers → independent review → integrate |
-| **FULL-SPEC** | high uncertainty or architectural impact | discovery (`/grill-with-docs`) → specification (local or GitHub Spec Kit) → reviewed plan → STANDARD execution |
+| **FULL-SPEC** | high uncertainty or architectural impact | discovery (an interview that keeps your glossary and ADRs) → specification (local or GitHub Spec Kit) → reviewed plan → STANDARD execution |
 
 A deterministic rubric classifies each request. Workflow state lives in `.fabwright/` in your repository, and the zero-dependency `fabwright-state` CLI is the only thing that changes it. Workers and reviewers are Claude Code subagents. Reviews are independent of the implementer, and rework stops after a bounded number of rounds. While a workflow is active, safety hooks deny common forms of pushes, deployments, destructive commands and reads of secret files. They are a best-effort safety net, not a sandbox: hard limits belong in Claude Code's permission rules ([what they do and do not do](docs/guide/security.md)).
 
@@ -55,7 +55,7 @@ claude plugin install fabwright@fabwright
 /fabwright:archive                    # move completed or cancelled workflows out of the way
 ```
 
-Requires Claude Code ≥ 2.1.323 and Node.js ≥ 18. Two optional integrations: [`/grill-with-docs`](https://github.com/mattpocock/skills) for discovery and [GitHub Spec Kit](https://github.com/github/spec-kit) 1.x for specifications.
+Requires Claude Code ≥ 2.1.323 and Node.js ≥ 18. Two optional integrations: [`/grill-with-docs`](https://github.com/mattpocock/skills) as another way to run discovery, and [GitHub Spec Kit](https://github.com/github/spec-kit) 1.x for specifications.
 
 ### Starting from a GitHub Issue or a Linear ticket
 

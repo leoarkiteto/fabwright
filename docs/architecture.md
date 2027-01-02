@@ -61,7 +61,7 @@ flowchart TB
 
         subgraph DISCOVERY["Discovery & Specification Layer"]
             CODEBASE[Codebase Discovery]
-            GRILL["Matt Pocock /grill-with-docs"]
+            GRILL["Native interview or /grill-with-docs"]
             CONTEXT[Domain Context & ADRs]
             SPEC[Formal Specification]
             SPECKIT[GitHub Spec Kit Adapter]
@@ -341,7 +341,7 @@ flowchart TD
     A[User Request] --> B[Task Classification]
     B --> C[Repository Discovery]
 
-    C --> D["/grill-with-docs (typed by the user)"]
+    C --> D["Native interview, or /grill-with-docs typed by the user"]
     D --> E[Interactive Discovery]
 
     E --> F[Domain Context]
@@ -396,11 +396,9 @@ This is a critical architectural distinction.
 
 The Discovery Provider is responsible for helping establish a shared understanding of the problem.
 
-The preferred initial provider is:
+The default provider is Fabwright's **native interview**. It adapts the method of Matt Pocock's `grilling` and `domain-modeling` skills (MIT), so that discovery works with nothing installed and without a command only a terminal user can type (ADR-0043).
 
-**Matt Pocock's `/grill-with-docs` skill.**
-
-Fabwright must integrate the skill without duplicating its implementation.
+**Matt Pocock's `/grill-with-docs` skill** remains available as a configured provider. Fabwright integrates it as it is, and only the user starts it (ADR-0005).
 
 The discovery provider is responsible for:
 
@@ -416,7 +414,7 @@ The discovery provider is responsible for:
 
 Discovery may produce or update:
 
-- `GLOSSARY.md` (or `GLOSSARY-MAP.md` for multi-context repositories). The current `/grill-with-docs` convention; earlier versions used `CONTEXT.md`.
+- `GLOSSARY.md` (or `GLOSSARY-MAP.md` for multi-context repositories). The convention of both providers; earlier versions of `/grill-with-docs` used `CONTEXT.md`.
 - Domain documentation.
 - Architecture Decision Records.
 - Existing project documentation.
@@ -816,7 +814,7 @@ The initial version must remain focused on Claude Code native capabilities.
 | Claude Code native-first | Minimize infrastructure and maximize compatibility |
 | Modular kit | Reusable across repositories |
 | Three workflow modes | Match process rigor to task complexity |
-| `/grill-with-docs` as discovery provider | Reuse specialized discovery capabilities |
+| Native interview adapted from `grilling` and `domain-modeling` | Discovery that needs no installation and works in unattended runs |
 | Separate discovery and specification | Avoid conflating domain understanding with implementation requirements |
 | GitHub Spec Kit as optional provider | Preserve flexibility and avoid mandatory dependency |
 | Orchestrator with specialized workers | Enable structured delegation |
@@ -873,7 +871,7 @@ How the logical components above map onto Claude Code mechanisms, as verified in
 | Rework propagation | Reopening a completed task reopens its completed transitive dependants, which run again after it | ADR-0019 |
 | Polish | An approved round's selected non-required findings go back to their workers once; a code review of the fix comes before `integrating` | ADR-0024 |
 | QUICK review | Required when the change touches shared code (`regressionRisk` 1 or more) or a risk dimension scored 2 | ADR-0037 |
-| Discovery provider | User-invoked `/grill-with-docs`; native fallback skill | ADR-0005 |
+| Discovery provider | Native interview that keeps the glossary and ADRs (default); user-invoked `/grill-with-docs` when configured | ADR-0005, ADR-0043 |
 | Specification provider | Local templates or Spec Kit (specify/clarify/plan only) | ADR-0006 |
 | Parallel execution | Disjoint file scopes in the shared checkout; worktrees opt-in | ADR-0007 |
 | Workflow state and artifacts | `.fabwright/workflows/<id>/` in the target repo | ADR-0008 |

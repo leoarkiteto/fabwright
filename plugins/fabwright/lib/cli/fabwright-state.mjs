@@ -104,7 +104,7 @@ Review, validation, records
                                          each not_observed outcome opens an issue
 
 Discovery and specification
-  providers                              detect /grill-with-docs and Spec Kit; selected spec provider
+  providers                              discovery provider (detects /grill-with-docs if configured) and spec provider
   discovery-evidence ID                  GLOSSARY / ADR changes since the workflow base
   discovery-check ID                     discovery-summary.md completeness (also enforced on discovering -> specifying)
   spec-check ID                          spec completeness (also enforced on specifying -> planning)
@@ -518,13 +518,18 @@ function runCommand(argv, { stdout = process.stdout, stderr = process.stderr, en
         return 0;
       }
       case "providers": {
-        const discovery = detectGrillWithDocs(root);
+        // Looking for the skill can start the claude CLI, so only when it is the configured provider.
+        const discovery = config.discovery.provider === "native" ? null : detectGrillWithDocs(root);
         const specKit = detectSpecKit(root);
         const spec = selectSpecProvider(config.specification.provider, specKit);
         const human = [
-          `discovery (configured: ${config.discovery.provider}, when unavailable: ${config.discovery.whenUnavailable})`,
-          `  grill-with-docs: ${discovery.available ? `available via ${discovery.invocation}` : "UNAVAILABLE"} (${discovery.note})`,
-          ...(discovery.install ? [`  install: ${discovery.install.join("  |  ")}`] : []),
+          ...(discovery
+            ? [
+              `discovery (configured: ${config.discovery.provider}, when unavailable: ${config.discovery.whenUnavailable})`,
+              `  grill-with-docs: ${discovery.available ? `available via ${discovery.invocation}` : "UNAVAILABLE"} (${discovery.note})`,
+              ...(discovery.install ? [`  install: ${discovery.install.join("  |  ")}`] : []),
+            ]
+            : ["discovery (configured: native): Fabwright runs the interview itself"]),
           `specification (configured: ${config.specification.provider}) -> ${spec.provider} (${spec.note})`,
         ].join("\n");
         out(human, { discovery: { configured: config.discovery.provider, whenUnavailable: config.discovery.whenUnavailable, grillWithDocs: discovery }, specification: { configured: config.specification.provider, specKit, selected: spec } });

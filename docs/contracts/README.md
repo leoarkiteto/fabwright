@@ -6,7 +6,7 @@ Implementation-level contracts between Fabwright's components. `docs/architectur
 |---|---|---|
 | [workflow-state.md](workflow-state.md) | Statuses, transitions per mode, task DAG, review accounting, resume, artifact layout, delivery | `manifest`, `task` |
 | [classification.md](classification.md) | Rubric, mode selection, uncertainty handling | `classification` |
-| [discovery-provider.md](discovery-provider.md) | `/grill-with-docs` integration, native fallback, completion, outputs | `manifest#/$defs/providerUse` |
+| [discovery-provider.md](discovery-provider.md) | native interview, `/grill-with-docs` integration, completion, outputs | `manifest#/$defs/providerUse` |
 | [specification-provider.md](specification-provider.md) | Spec contract, completeness check, Spec Kit mapping, plan contract | — (Markdown, checked by `fabwright-spec`) |
 | [workers-and-reviewers.md](workers-and-reviewers.md) | Roles, worker I/O, reviewer I/O, independence, bounded feedback loop | `task`, `worker-report`, `review-report` |
 | [configuration.md](configuration.md) | Config resolution, sections, model routing | `config` |

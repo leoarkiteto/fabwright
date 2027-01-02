@@ -119,11 +119,12 @@ The orchestrator itself runs at your session's effort (`/effort`). The `CLAUDE_C
 **Providers.**
 
 ```json
-"discovery": { "provider": "grill-with-docs", "whenUnavailable": "ask" },
+"discovery": { "provider": "native", "whenUnavailable": "ask" },
 "specification": { "provider": "auto" }
 ```
 
-- `whenUnavailable` is `ask`, `native` or `stop`.
+- `discovery.provider` is `native` (Fabwright interviews you itself) or `grill-with-docs` (the workflow pauses for you to run that skill). The default was `grill-with-docs` until 0.18 (ADR-0043).
+- `whenUnavailable` is `ask`, `native` or `stop`. It matters only with `grill-with-docs`, when the skill is not installed.
 - `specification.provider` is `auto` (Spec Kit when detected, otherwise local), `spec-kit` or `local`.
 
 **Hooks and security.**
