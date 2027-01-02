@@ -139,13 +139,15 @@ const GO_VALUE_FLAGS = new Set(["asmflags", "bench", "benchtime", "blockprofile"
 /**
  * `go test` takes packages, not files: replace the command's packages with those
  * of the test files, and select the files' tests with -run. Only a plain
- * `[cd DIR &&] [VAR=x] go test …` is understood; null for anything else.
+ * `[cd DIR &&] [VAR=x] go [-C DIR] test …` is understood; null for anything else.
  */
 function goTestCommand(command, tests, readTest) {
-  const m = /^\s*(?:cd\s+([\w@%+=:,./-]+)\s*&&\s*)?((?:[A-Za-z_]\w*=[\w@%+=:,./-]*\s+)*)go\s+test((?:\s+[\w@%+=:,./^-]+)*)\s*$/.exec(command);
+  const m = /^\s*(?:cd\s+([\w@%+=:,./-]+)\s*&&\s*)?((?:[A-Za-z_]\w*=[\w@%+=:,./-]*\s+)*)go(?:\s+-C(?:\s+|=)([\w@%+=:,./-]+))?\s+test((?:\s+[\w@%+=:,./^-]+)*)\s*$/.exec(command);
   const files = tests.filter((p) => p.endsWith("_test.go"));
   if (!m || files.length === 0) return null;
-  const [, cd, vars, rest] = m;
+  const [, cd, vars, chdir, rest] = m;
+  if ([cd, chdir].some((d) => d && posix.isAbsolute(d))) return null;
+  const from = posix.join(cd ?? ".", chdir ?? ".");
   const flags = [];
   const words = rest.trim().split(/\s+/).filter(Boolean);
   for (let i = 0; i < words.length; i++) {
@@ -158,8 +160,8 @@ function goTestCommand(command, tests, readTest) {
   }
   const packages = new Set();
   for (const p of files) {
-    const rel = posix.relative(posix.normalize(cd ?? "."), posix.dirname(p));
-    if (rel === ".." || rel.startsWith("../") || posix.isAbsolute(cd ?? ".")) return null;
+    const rel = posix.relative(from, posix.dirname(p));
+    if (rel === ".." || rel.startsWith("../")) return null;
     packages.add(rel ? `./${rel}` : ".");
   }
   // A file with no top-level test, or with suite methods, runs its whole package.
@@ -172,7 +174,7 @@ function goTestCommand(command, tests, readTest) {
     names.push(...own);
   }
   const run = selectable ? ["-run", shQuote(`^(${[...new Set(names)].join("|")})$`)] : [];
-  return `${cd ? `cd ${cd} && ` : ""}${vars}${["go test", ...flags, ...run, ...[...packages].map(shQuote)].join(" ")}`;
+  return `${cd ? `cd ${cd} && ` : ""}${vars}${[chdir ? `go -C ${chdir} test` : "go test", ...flags, ...run, ...[...packages].map(shQuote)].join(" ")}`;
 }
 
 /** The recorded test command limited to `tests`. `readTest(path)` returns a file's source. */

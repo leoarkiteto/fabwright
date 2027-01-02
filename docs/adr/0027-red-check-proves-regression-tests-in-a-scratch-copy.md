@@ -49,3 +49,7 @@ In a run of the click comparison task, `red-check` recorded `failed` ("without t
 - **Python writes no compiled files in the copy.** It reuses one when the source has the same size and second of change, which a file put back between the two runs can have. This was seen in a small example.
 
 Checked with real installs by hatchling, flit and setuptools (with and without `src/`), and on the click run: `failed` before, `passed` after. Not covered: an environment outside the repository (Poetry's default, Conda), which Fabwright does not look into; projects with compiled extensions; and commands that ignore `PYTHONPATH` (`python -I`, tox).
+
+## Amendment (2027-01-02): `go -C DIR test`
+
+The rewrite for Go did not know `go -C DIR test`, the form the monorepo guide recommends, so the files were appended and the command failed. In the first real unattended run on a monorepo, a reviewer's `probe` (ADR-0039) failed this way with and without the change. That form is now rewritten too, with the packages relative to `DIR`. `go test -C DIR` is still not understood.

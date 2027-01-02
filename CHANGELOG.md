@@ -8,7 +8,12 @@ Evidence for each release (evals, real sessions, costs) is in the [testing guide
 
 ### Added
 
-- **Unattended runs, off by default.** For a service that starts Fabwright on its own, `fabwright-state autonomy on` lets a policy approve STANDARD plans and deliveries that open a draft pull request. FULL-SPEC, open questions, security areas, low confidence, accepted risks and merging still wait for you, and the pull request says that nobody read the plan. Only you can turn it on, per checkout and outside Claude Code. It has unit and CLI tests, but no real run yet ([ADR-0042](docs/adr/0042-let-a-policy-approve-plans-and-delivery-in-unattended-runs.md)).
+- **Unattended runs, off by default.** For a service that starts Fabwright on its own, `fabwright-state autonomy on` lets a policy approve STANDARD plans and deliveries that open a draft pull request. FULL-SPEC, open questions, security areas, low confidence, accepted risks and merging still wait for you, and the pull request says that nobody read the plan. Only you can turn it on, per checkout and outside Claude Code. It has unit and CLI tests, and two real issues were delivered with it ([ADR-0042](docs/adr/0042-let-a-policy-approve-plans-and-delivery-in-unattended-runs.md)).
+
+### Fixed
+
+- **`red-check` and `probe` with `go -C DIR test`.** The monorepo guide recommends this form, but both commands passed file names to Go, which takes packages. `probe` always failed and `red-check` always ended as `not_run` (ADR-0027).
+- **Fewer permission prompts in `/fabwright:deliver`.** Claude is now told to run each `fabwright-state` command alone. In one real run it added other commands to the delivery, and Claude Code asked for permission.
 
 ## [0.18.0-beta] - 2026-12-22
 
