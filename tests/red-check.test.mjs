@@ -135,10 +135,13 @@ test("the test command is limited to the given files", () => {
   assert.equal(limit("go test ./middleware/... .", "root_test.go", "a/x_test.go"), "go test -run '^(TestRoot|TestX|FuzzY)$' '.' './a'");
   assert.equal(limit("CGO_ENABLED=1 go test -race -tags integration -count=1 ./... -v", "root_test.go"), "CGO_ENABLED=1 go test -race -tags integration -count=1 -v -run '^(TestRoot)$' '.'");
   assert.equal(limit("cd a && go test ./...", "a/x_test.go"), "cd a && go test -run '^(TestX|FuzzY)$' '.'");
+  assert.equal(limit("go -C a test ./...", "a/x_test.go"), "go -C a test -run '^(TestX|FuzzY)$' '.'");
+  assert.equal(limit("CGO_ENABLED=1 go -C=./a/ test -race ./...", "a/x_test.go"), "CGO_ENABLED=1 go -C ./a/ test -race -run '^(TestX|FuzzY)$' '.'");
+  assert.equal(limit("cd b && go -C ../a test ./...", "a/x_test.go"), "cd b && go -C ../a test -run '^(TestX|FuzzY)$' '.'");
   assert.equal(limit("go test ./...", "a/suite_test.go"), "go test './a'", "suite methods: the whole package");
   assert.equal(limit("go test ./...", "a/x_test.go", "a/testdata/in.txt"), "go test -run '^(TestX|FuzzY)$' './a'", "helpers are not packages");
   // Not understood: the files are appended, the control fails and the result is not_run.
-  for (const c of ["go test ./... | tee out", "go test ./... -args x", "cd b && go test ./...", "make test"]) assert.equal(limit(c, "a/x_test.go"), `${c} 'a/x_test.go'`);
+  for (const c of ["go test ./... | tee out", "go test ./... -args x", "cd b && go test ./...", "go -C b test ./...", "go -C /a test ./...", "make test"]) assert.equal(limit(c, "a/x_test.go"), `${c} 'a/x_test.go'`);
 });
 
 test("a control run in which Go ran no test is inconclusive", () => {
@@ -181,6 +184,23 @@ test("red-check proves a Go test", { skip: noGo }, () => {
     const r = redCheck({ root: dir, baseRef, tests: ["sum/sum_test.go"], command: "go test ./...", timeoutSeconds: 120, isProtected: () => false });
     assert.equal(r.verdict.status, "passed", r.control.output);
     assert.match(r.red.output, /wrong sum/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("red-check and probe run Go tests of a module in a subfolder (go -C)", { skip: noGo }, () => {
+  const testOf = (name) => `package sum\n\nimport "testing"\n\nfunc ${name}(t *testing.T) {\n\tif Sum(1, 2) != 3 {\n\t\tt.Fatal("wrong sum")\n\t}\n}\n`;
+  const { dir, baseRef } = plainRepo(
+    { "apps/api/go.mod": "module example.com/m\n\ngo 1.18\n", "apps/api/sum/sum.go": "package sum\n\nfunc Sum(a, b int) int { return a - b }\n" },
+    { "apps/api/sum/sum.go": "package sum\n\nfunc Sum(a, b int) int { return a + b }\n", "apps/api/sum/sum_test.go": testOf("TestSum") });
+  const o = { root: dir, baseRef, command: "go -C apps/api test ./...", timeoutSeconds: 120, isProtected: () => false };
+  try {
+    const red = redCheck({ ...o, tests: ["apps/api/sum/sum_test.go"] });
+    assert.equal(red.verdict.status, "passed", red.control.output);
+    assert.match(red.red.output, /wrong sum/);
+    const p = probe({ ...o, files: { "apps/api/sum/probe_test.go": testOf("TestProbe") } });
+    assert.equal(p.verdict.status, "passed", p.current.output);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -10,7 +10,7 @@ allowed-tools: Bash(fabwright-state *) Read Write AskUserQuestion
 
 Arguments: $ARGUMENTS
 
-Delivery turns a `completed` workflow into a branch, one commit with the workflow's files, a push and a pull request (ADR-0033). `fabwright-state deliver` does all of it, and only from a plan approved by its hash. You never run `git commit`, `git push`, `git switch`, `gh` or `glab` yourself, not even to finish a step that failed.
+Delivery turns a `completed` workflow into a branch, one commit with the workflow's files, a push and a pull request (ADR-0033). `fabwright-state deliver` does all of it, and only from a plan approved by its hash. You never run `git commit`, `git push`, `git switch`, `gh` or `glab` yourself, not even to finish a step that failed. Run each `fabwright-state` command alone in its Bash call, without `;`, `&&`, pipes or `echo`: Claude Code may ask for permission for anything added to it.
 
 ## Workflows
 
